@@ -149,6 +149,7 @@ namespace Runout.Game
             if (GetComponent<RoadSurface>() == null) gameObject.AddComponent<RoadSurface>();   // the trail surface's look
             _rocks = GetComponent<RoadRocksView>() ?? gameObject.AddComponent<RoadRocksView>();   // the stones along it
             _marks = GetComponent<MarkingView>() ?? gameObject.AddComponent<MarkingView>();       // tape, stakes, flags
+            RideSetup.Apply(this);   // the world picked in the menu (seed, biome, route style), else the Inspector's
             Load();
         }
 
