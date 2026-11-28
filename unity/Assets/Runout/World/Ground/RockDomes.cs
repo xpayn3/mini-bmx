@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Runout.Sim;
 
 namespace Runout.World
 {
@@ -19,7 +20,8 @@ namespace Runout.World
         const double FOOTPRINT = 0.9;   // the dome a little inside the drawn outline (Godot: (sx + sc) x 0.45 of a radius-1 rock)
         const double CELL = 4.0;
 
-        sealed class Dome { public double x, z, r, top, b, sink; public long[] cells; }
+        sealed class Dome { public double x, z, r, top, b, sink; public long[] cells; public GdDict col; }
+        static long _ids;
 
         readonly Dictionary<long, List<Dome>> _cells = new Dictionary<long, List<Dome>>();
         readonly Dictionary<long, List<Dome>> _tiles = new Dictionary<long, List<Dome>>();
@@ -46,6 +48,10 @@ namespace Runout.World
                     sink = Math.Max(0.0, b - k.y),
                 };
                 if (d.r < 0.05 || d.top < b + 0.02) continue;
+                // the collider the physics' obstacle step reads (Godot's rock dict: x, z, r, top, base, sink)
+                d.col = new GdDict(8) { id = "rock" + (++_ids) };
+                d.col.set("x", d.x); d.col.set("z", d.z); d.col.set("r", d.r);
+                d.col.set("top", d.top); d.col.set("base", d.b); d.col.set("sink", d.sink);
                 long x0 = Cell(d.x - d.r), x1 = Cell(d.x + d.r), z0 = Cell(d.z - d.r), z1 = Cell(d.z + d.r);
                 d.cells = new long[(x1 - x0 + 1) * (z1 - z0 + 1)];
                 int n = 0;
@@ -80,6 +86,24 @@ namespace Runout.World
             double a = top - b + sink;
             double k = a > 1e-9 ? sink / a : 0.0;
             return b - sink + a * Math.Sqrt(1.0 - q * (1.0 - k * k));
+        }
+
+        /// the rocks within 3 m of (x, z) on each axis (Godot Terrain.colliders_near's box), appended to `into`
+        public void NearRocks(double x, double z, List<GdDict> into)
+        {
+            long x0 = Cell(x - 3.0), x1 = Cell(x + 3.0), z0 = Cell(z - 3.0), z1 = Cell(z + 3.0);
+            for (long cx = x0; cx <= x1; cx++)
+                for (long cz = z0; cz <= z1; cz++)
+                {
+                    if (!_cells.TryGetValue(Key(cx, cz), out var l)) continue;
+                    foreach (var d in l)
+                    {
+                        if (Math.Abs(d.x - x) >= 3.0 || Math.Abs(d.z - z) >= 3.0) continue;
+                        // (a dome spanning several cells is listed in each: once only)
+                        if (Math.Max(x0, Cell(d.x - d.r)) != cx || Math.Max(z0, Cell(d.z - d.r)) != cz) continue;
+                        into.Add(d.col);
+                    }
+                }
         }
 
         /// the highest rock surface over (x, z), -inf = no rock there

@@ -7,7 +7,7 @@ namespace Runout.World
     /// The ride physics' ground (IGround) over the procedural world, engine-free: Godot's Terrain query side
     /// (terrain.gd height / deck_height / surface / jump_mask) on the C# TerrainField. Sim coordinates (Godot's:
     /// y up, the Unity side maps z -> -z). One instance per thread (the field has per-instance caches).
-    /// Not yet: rope bridge decks, ruts, the scatter's colliders (trees / rocks / fences: step 7), the drawn micro
+    /// Not yet: rope bridge decks, ruts, the scatter's colliders (trees: step 7), the drawn micro
     /// detail in top_height.
     public sealed class WorldGround : IGround
     {
@@ -47,7 +47,14 @@ namespace Runout.World
         public double jump_mask(double x, double z) => field.jump_mask(x, z);
         /// what the ride can hit near (x, z) (the trail's tape and fences: MarkState), null = nothing
         public Func<double, double, List<GdDict>> colliders;
-        public List<GdDict> colliders_near(double x, double z) => colliders != null ? colliders(x, z) : NONE;
+        public List<GdDict> colliders_near(double x, double z)
+        {
+            if (rocks == null || rocks.Count == 0) return colliders != null ? colliders(x, z) : NONE;
+            // (MarkState hands back a fresh list each call: the rocks go on the end of it)
+            var l = colliders != null ? colliders(x, z) : new List<GdDict>();
+            rocks.NearRocks(x, z, l);
+            return l;
+        }
         public RayHit cast(V3 origin, V3 dir, double max_dist) => new RayHit { hit = false };
 
         /// where a ride starts: `along` metres down the trail, on its centreline, facing down it.

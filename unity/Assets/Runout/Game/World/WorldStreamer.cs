@@ -251,7 +251,7 @@ namespace Runout.Game
                 rb.Bake(f, ox, oz, r.size, roadResolution);
                 if (rb.any) t.road = rb; else GiveRoad(rb);
                 var rl = new List<RoadRocks.Rock>();
-                RoadRocks.Bake(f, ox, oz, r.size, seed, rl);
+                RoadRocks.Bake(f, ox, oz, r.size, seed, rl, Tables);
                 if (rl.Count > 0) t.rocks = rl;
                 if (Marking != null)
                 {

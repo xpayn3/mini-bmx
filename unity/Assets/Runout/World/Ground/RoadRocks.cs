@@ -54,9 +54,10 @@ namespace Runout.World
         }
 
         /// the rocks on the square [x0, x0 + size] x [z0, z0 + size] (Unity absolute x / z: Godot z = -Unity z)
-        public static void Bake(TerrainField f, double ux0, double uz0, double size, long seed, List<Rock> into)
+        public static void Bake(TerrainField f, double ux0, double uz0, double size, long seed, List<Rock> into, FieldTables course = null)
         {
             into.Clear();
+            if (course != null) Gardens(f, course, ux0, uz0, size, seed, into);
             double cxg = ux0 + size * 0.5, czg = -(uz0 + size * 0.5);
             // any trail near the square at all?
             bool near = false;
@@ -67,6 +68,60 @@ namespace Runout.World
             long kx = (long)Math.Floor(ux0 / size), kz = (long)Math.Floor(uz0 / size);
             Roadside(f, ux0, uz0, size, (int)(ROADROCK_TRIES * area), new WorldRng(Mix(kx, kz, seed, 0x5bd1e995)), into);
             Brink(f, ux0, uz0, size, (int)(BRINK_TRIES * area), new WorldRng(Mix(kx, kz, seed, 0x6a09e667)), into);
+        }
+
+        /// Godot terrain_chunk_builder.gd _rock_gardens: the stones across the trail in its rock sections (TrailCourse
+        /// KD ROCKS), 4 tries per centreline point, a clean line weaving through (line_a), every stone a collider. Same
+        /// RNG stream per Godot 48 m chunk, so they lie where Godot puts them; a chunk belongs to the tile its centre is in.
+        /// Which scan is drawn comes from a hash (Godot: _push by country + spot), never from the stream.
+        static void Gardens(TerrainField f, FieldTables c, double ux0, double uz0, double size, long seed, List<Rock> into)
+        {
+            if (c.cKD == null || c.cX == null || c.cW == null) return;
+            int n = c.cX.Length;
+            // the Godot chunks whose centre lies in this tile (Unity z = -Godot z)
+            var chunks = new Dictionary<(long cx, long cz), List<int>>();
+            for (int i = 0; i < n - 1; i++)
+            {
+                if (c.cKD[i] != TrailCourse.ROCKS) continue;
+                long cx = WorldRng.jround(c.cX[i] / CHUNK), cz = WorldRng.jround(c.cZ[i] / CHUNK);
+                double ux = cx * CHUNK, uz = -cz * CHUNK;
+                if (ux < ux0 || ux >= ux0 + size || uz < uz0 || uz >= uz0 + size) continue;
+                if (!chunks.TryGetValue((cx, cz), out var l)) chunks[(cx, cz)] = l = new List<int>();
+                l.Add(i);
+            }
+            foreach (var kv in chunks)
+            {
+                long cx = kv.Key.cx, cz = kv.Key.cz;
+                var rk = new WorldRng(unchecked((int)(cx * 83492791L)) ^ unchecked((int)(cz * 2654435761L)) ^ unchecked((int)(seed * 40503L)) ^ 0x1b873593);
+                foreach (int i in kv.Value)
+                {
+                    double tx = c.cTX[i], tz = c.cTZ[i];
+                    double w = c.cW[i] - 0.15;
+                    double line_a = Math.Sin(i * 0.23) * w * 0.55;
+                    for (int k = 0; k < 4; k++)
+                    {
+                        double a = (rk.next() * 2 - 1) * w;
+                        double u = rk.next() * TrailCourse.STEP;
+                        if (Math.Abs(a - line_a) < 0.45 && rk.next() < 0.8) continue;
+                        double x = c.cX[i] + tx * u - tz * a;
+                        double z = c.cZ[i] + tz * u + tx * a;
+                        double h = f.ground(x, z);
+                        double r1 = rk.next();
+                        double sc = 0.13 + r1 * r1 * 0.34;
+                        double sx = sc * (1 + rk.next() * 0.5);
+                        double sy = sc * (0.5 + rk.next() * 0.35);
+                        double yaw = rk.next() * 6.28;
+                        f.biome(x, z);
+                        bool dry = f.b_dry > 0.45;
+                        uint hsh = unchecked((uint)(i * 2654435761L) ^ (uint)(k * 40503) ^ (uint)seed);
+                        byte kind = (byte)(dry || (hsh & 0xff) < 140 ? STONE_A + (int)((hsh >> 8) % 5) : ROCK09);
+                        Add(into, x, h - sc * 0.3, z, sx, sy, sc, yaw, kind, dry, sc < 0.2);
+                        var last = into[into.Count - 1];
+                        last.solid = true;   // (Godot: every garden stone is a collider, the small ones too)
+                        into[into.Count - 1] = last;
+                    }
+                }
+            }
         }
 
         static long Mix(long kx, long kz, long seed, long salt) => unchecked((long)(uint)((uint)(kx * 3266489917L) ^ (uint)(kz * 668265263L) ^ (uint)(seed * 2246822519L) ^ (uint)salt));
