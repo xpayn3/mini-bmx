@@ -168,7 +168,7 @@ namespace Runout.Rider
         const double PITCH_LEVEL_RATE = 2.5;
         // air float (2026-11-29, Shuttle Bums reels): how level the body stays in the world while the bike pitches (0 = with the
         // bike), the tuck's hip drop / back (m, was 0.15 / 0.03), the tuck's chest fold (rad, was 0.28)
-        const double FLOAT_TORSO = 0.52, FLOAT_TORSO_K = 0.7, FLOAT_TORSO_MIN = -0.08, FLOAT_TUCK_FROM = 0.25, FLOAT_TUCK_TO = 0.7, FLOAT_REACH = 0.95, FLOAT_LEVEL = 0.8, FLOAT_HIP_DOWN = 0.24, FLOAT_HIP_BACK = -0.02, FLOAT_CHEST = 0.0;
+        const double FLOAT_ARM_MIN = 0.8, FLOAT_HIP_BAR = 0.5, FLOAT_TORSO = 0.52, FLOAT_TORSO_K = 0.7, FLOAT_TORSO_MIN = -0.08, FLOAT_TUCK_FROM = 0.25, FLOAT_TUCK_TO = 0.7, FLOAT_REACH = 0.95, FLOAT_LEVEL = 0.8, FLOAT_HIP_DOWN = 0.24, FLOAT_HIP_BACK = -0.02, FLOAT_CHEST = 0.0;
         // slow jumps: below SLOWJ_FROM m/s the approach is tall and light, full deep load from SLOWJ_TO; share of the preload
         // pose and of the legs' sink taken out, and how much taller he stands
         const double SLOWJ_FROM = 7.5, SLOWJ_TO = 11.5, SLOWJ_PRE = 0.7, SLOWJ_SINK = 0.6, SLOWJ_TALL = 0.04;
@@ -217,6 +217,14 @@ namespace Runout.Rider
         double _spin_calm, _hd_s; bool _hd_on; double _hd_t;
         double _so_s, _so_up, _so_t, _so_next = 1.5;
         double _fa;   // the air-float share this frame (0 on the ground)
+        double _bar_lim;   // the bars-out-in-front limit's eased weight
+        /// how far along unit `dir` point d (relative to a centre) must move to be at least r from it (0 if it already is)
+        static double _push_out(Vec2 d, Vec2 dir, double r)
+        {
+            double b = d.x * dir.x + d.y * dir.y, c = d.x * d.x + d.y * d.y - r * r;
+            if (c >= 0.0) return 0.0;
+            return -b + Math.Sqrt(maxf(0.0, b * b - c));
+        }
         double _spr_arm, sm_pitch0, sm_pitch_slow, sm_wheelie, _face_k, _fat;
         bool _hp_init; double _hp_s, _hp_v, _yr_s, _yr_v, _hy; Vec3 _neck_d, _neck_v;
         double[] _heel_yaw = new double[2], _ank_roll = new double[2];
@@ -777,6 +785,24 @@ namespace Runout.Rider
                 double tl = Math.Sqrt((chest.x - pelvis.x) * (chest.x - pelvis.x) + (chest.y - pelvis.y) * (chest.y - pelvis.y));
                 chest.x = pelvis.x + Math.Sin(a2) * tl; chest.y = pelvis.y + Math.Cos(a2) * tl;
             }
+            // keep the bars out in front (air and a steep take-off): with the bike pitched up under an upright body the bars swung
+            // back to the hips and the arms folded into a sharp backward bend. A rider holds them away on long arms with his body
+            // behind them, so the whole body (chest + hips together) goes straight BACK in the world (keeps its height) until the
+            // arms are FLOAT_ARM_MIN straight and the hips FLOAT_HIP_BAR clear of the bar (side view). Its weight eases in / out.
+            {
+                double lim_t = FLOAT_OFF ? 0.0 : maxf(_fa, sm(0.4, 0.75, raw_p) * clampf(maxf(maxf(sm_lip * 1.5, air), sm_popfx), 0.0, 1.0));
+                _bar_lim += (lim_t - _bar_lim) * (1.0 - exp_(-(lim_t > _bar_lim ? 25.0 : 6.0) * minf(dt, 0.1)));   // (on quickly at the lip, off gently)
+                if (_bar_lim > 1e-3 && p.get("handL") is Vec3 fhl && p.get("handR") is Vec3 fhr)
+                {
+                    Vec3 bar = (fhl + fhr) * 0.5;
+                    double pp3 = clampf(raw_p, -1.2, 1.4);
+                    var back = new Vec2(-Math.Cos(pp3), Math.Sin(pp3));   // (the world's horizontal back, in the bike's frame)
+                    double sMv = maxf(_push_out(new Vec2(chest.x - SHOULDER_BACK - bar.x, chest.y - SHOULDER_DOWN - bar.y), back, (L_UARM + L_FARM) * FLOAT_ARM_MIN),
+                                      _push_out(new Vec2(pelvis.x - bar.x, pelvis.y - bar.y), back, FLOAT_HIP_BAR));
+                    sMv *= _bar_lim;
+                    chest.x += back.x * sMv; chest.y += back.y * sMv; pelvis.x += back.x * sMv; pelvis.y += back.y * sMv;
+                }
+            }
             {
                 _constrain(ref pelvis, ref chest, p, standing, aero);
             }
@@ -1230,8 +1256,8 @@ namespace Runout.Rider
                     }
                 }
             }
-            pelvis.x = clampf(pelvis.x, -0.6, 0.22);
-            pelvis.y = clampf(pelvis.y, 0.42, 1.08);
+            pelvis.x = clampf(pelvis.x, lerpf(-0.6, -0.95, _bar_lim), 0.22);
+            pelvis.y = clampf(pelvis.y, 0.42, lerpf(1.08, 1.6, _bar_lim));   // (bike steep under him: "back" is up the bike's frame)
             double z_cap = lerpf(HIP_SIDE, AIR_HIP_SIDE, clampf(_num(p, "air"), 0.0, 1.0));
             pelvis.z = clampf(pelvis.z, -z_cap, z_cap);
             if (handL is Vec3 hl2 && handR is Vec3 hr2 && !standing)

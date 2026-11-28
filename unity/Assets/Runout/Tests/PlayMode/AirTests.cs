@@ -80,7 +80,7 @@ namespace Runout.Tests
             int shot = 0;
             bool wasAir = false, landed = false;
             float maxRel = 0f, maxTorso = 0f, sumTorso = 0f, maxBike = -999f, minBike = 999f; int nAir = 0;
-            float landT = -1f, handMax = 0f, handMin = 999f;
+            float landT = -1f, handMax = 0f, handMin = 999f, elbowMin = 999f, barHipMin = 999f;
             while (t < 12f)
             {
                 t += Time.deltaTime;
@@ -116,6 +116,12 @@ namespace Runout.Tests
                 if (!_h0Set) { _h0 = hRel; _h0Set = true; }
                 float hand = Quaternion.Angle(_h0, hRel);
                 handMax = Mathf.Max(handMax, hand); handMin = Mathf.Min(handMin, hand);
+                // the elbow's angle (180 = straight) and the hands' distance from the hips (bars into the lap)
+                Vector3 shL = rv.character.GetBoneTransform(HumanBodyBones.LeftUpperArm).position, elL = rv.character.GetBoneTransform(HumanBodyBones.LeftLowerArm).position;
+                Vector3 haL = rv.character.GetBoneTransform(HumanBodyBones.LeftHand).position;
+                float elbow = Vector3.Angle(shL - elL, haL - elL);
+                float barHip = Vector3.Distance((haL + rv.character.GetBoneTransform(HumanBodyBones.RightHand).position) * 0.5f, hips);
+                if (air && !landed) { elbowMin = Mathf.Min(elbowMin, elbow); barHipMin = Mathf.Min(barHipMin, barHip); }
                 if (air && !landed)
                 {
                     nAir++;
@@ -123,7 +129,7 @@ namespace Runout.Tests
                     maxTorso = Mathf.Max(maxTorso, Mathf.Abs(torso));
                     maxBike = Mathf.Max(maxBike, bike); minBike = Mathf.Min(minBike, bike);
                     maxRel = Mathf.Max(maxRel, Mathf.Abs(bike + torso));
-                    log.AppendLine($"AIRLOG t={airT:0.000} bike={bike:0.0} tilt={sim.air_tilt * Mathf.Rad2Deg:0.0} air_w={sim.air_w:0.00} torso={torso:0.0} hand={hand:0.0} y={sim.y:0.00} lean={sim.bike_lean * Mathf.Rad2Deg:0.0} tw={sim.air_tw * Mathf.Rad2Deg:0.0} lp={sim._land_pitch * Mathf.Rad2Deg:0.0} lt={sim._land_t:0.00} pro={sim.pro_flight} help={sim.air_help:0.00} own={sim._air_own:0.00}");
+                    log.AppendLine($"AIRLOG t={airT:0.000} bike={bike:0.0} tilt={sim.air_tilt * Mathf.Rad2Deg:0.0} air_w={sim.air_w:0.00} torso={torso:0.0} hand={hand:0.0} elbow={elbow:0} barhip={barHip:0.00} y={sim.y:0.00} lean={sim.bike_lean * Mathf.Rad2Deg:0.0} tw={sim.air_tw * Mathf.Rad2Deg:0.0} lp={sim._land_pitch * Mathf.Rad2Deg:0.0} lt={sim._land_t:0.00} pro={sim.pro_flight} help={sim.air_help:0.00} own={sim._air_own:0.00}");
                 }
                 // shots from just before the lip through the landing
                 bool shoot = shot < shots && (air || (lipIn < 1.0 && !landed) || (landed && t - landT < 0.6f)) && t >= nextShot;
@@ -159,7 +165,7 @@ namespace Runout.Tests
             string dir = Path.Combine(Application.dataPath, "..", "Logs");
             File.WriteAllBytes(Path.Combine(dir, $"air_{id}_{mode}{(camMode == "side" ? "" : "_" + camMode)}.png"), sheet.EncodeToPNG());
             File.WriteAllText(Path.Combine(dir, $"air_{id}_{mode}.txt"), log.ToString());
-            Debug.Log($"AIRTEST id={id} mode={mode} v0={v0 * 3.6:0.0} km/h air={airT:0.00} s bike {minBike:0}..{maxBike:0} deg, torso |mean| {(nAir > 0 ? sumTorso / nAir : 0):0} max {maxTorso:0} deg, bike vs body max {maxRel:0} deg, hand turned vs bike {handMin:0}..{handMax:0} deg, crashed={sim.crash_on} floatK={BikeSim.AIR_FLOAT_K} airFloat={sim.T.get("airFloat", -1)} airTilt={sim.T.get("airTilt", -1):0.00}");
+            Debug.Log($"AIRTEST id={id} mode={mode} v0={v0 * 3.6:0.0} km/h air={airT:0.00} s bike {minBike:0}..{maxBike:0} deg, torso |mean| {(nAir > 0 ? sumTorso / nAir : 0):0} max {maxTorso:0} deg, bike vs body max {maxRel:0} deg, hand turned vs bike {handMin:0}..{handMax:0} deg, elbow min {elbowMin:0} deg, hands-hips min {barHipMin:0.00} m, crashed={sim.crash_on} floatK={BikeSim.AIR_FLOAT_K} airFloat={sim.T.get("airFloat", -1)} airTilt={sim.T.get("airTilt", -1):0.00}");
             Object.Destroy(camGo);
             Assert.IsTrue(landed, "landed");
         }

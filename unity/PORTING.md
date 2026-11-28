@@ -119,7 +119,14 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       up to 51 deg first); now the hand rolls round the grip with the forearm (`GRIP_ROLL` 0.65 of its angle about the bar, the
       wrist the rest) and angles along it as the elbow goes in / out (`GRIP_DEV` 0.35, max 0.3 rad); the knuckles orbit the
       bar with it. `BMX_OLD_HANDROLL` = before. `AirTests` option `cam=hand`: a long-lens close-up of the left hand, no motion
-      blur / depth of field on the test camera. Slow jumps (below 7.5 .. 11.5 m/s): tall approach on
+      blur / depth of field on the test camera.
+      **Bars out in front** (same day, user: "weird arm bends, handlebar between the hips"): with the bike steep (take-off, early
+      air) under an upright body the bars swung back to the hips and the elbows folded to 45 deg. `RiderPose` now moves the
+      whole body straight back in the world (keeps its height) until the arms are `FLOAT_ARM_MIN` 0.8 straight and the hips
+      `FLOAT_HIP_BAR` 0.5 m clear of the bar; weight `_bar_lim` comes on fast at the lip / in the air (25 /s), off gently; the
+      hips box grows with it (x to -0.95, y to 1.6: "back" is up the bike's frame when it points up). Pushing along the
+      shoulder line was tried: it pushed him down under the bars. dj_video pop: elbow min 45 -> 75 deg, hands-hips min
+      0.16 -> 0.26 m; dtable_43 0.40 m. AirTests prints `elbow min` / `hands-hips min`. Slow jumps (below 7.5 .. 11.5 m/s): tall approach on
       straight legs, a light pump (preload pose x0.3, legs' sink x0.4), the deep load only for fast, long jumps. Camera: follow
       springs x `airLoose` 0.55 in the air. `BMX_OLD_AIRFLOAT` / `BMX_OLD_SLOWJUMP` = before. Test `AirTests.JumpSideView`
       (options in Temp/air_test.txt: id, v, mode none / pop / back / fwd / whip / circle): side-view contact sheet
