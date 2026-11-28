@@ -81,7 +81,7 @@ namespace Runout.Config
 
         public static bool row(string key, out TuneRow r) => _rows.TryGetValue(key, out r);
 
-        /// the values the ride reads (godot/sim's RideParams, = Godot's Tune.v); also sets RideParams.global for the
+        /// the values the ride reads (Runout.Sim's RideParams, = Godot's Tune.v); also sets RideParams.global for the
         /// static helpers. Call after any change (the ride holds the same object, so refilling it is enough)
         public RideParams fill(RideParams into)
         {

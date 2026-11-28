@@ -45,7 +45,9 @@ namespace Runout.World
         }
         public long surface(double x, double z) => field.surface_at(x, z, field.height(x, z));
         public double jump_mask(double x, double z) => field.jump_mask(x, z);
-        public List<GdDict> colliders_near(double x, double z) => NONE;
+        /// what the ride can hit near (x, z) (the trail's tape and fences: MarkState), null = nothing
+        public Func<double, double, List<GdDict>> colliders;
+        public List<GdDict> colliders_near(double x, double z) => colliders != null ? colliders(x, z) : NONE;
         public RayHit cast(V3 origin, V3 dir, double max_dist) => new RayHit { hit = false };
 
         /// where a ride starts: `along` metres down the trail, on its centreline, facing down it.

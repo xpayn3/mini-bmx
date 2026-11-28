@@ -2,7 +2,7 @@ using Runout.Sim;
 
 namespace Runout.Game
 {
-    /// The drawn suspension as the ride physics sees it (godot/sim ISusp; Godot: host.susp = the Suspension object): the
+    /// The drawn suspension as the ride physics sees it (Runout.Sim ISusp; Godot: host.susp = the Suspension object): the
     /// physics caps its travel at what the drawn fork / rear end can move (F / R min..max), reads the fork's axis and sets
     /// the sag. Riding the wheels follow the ground (BikeRig.fit_wheels), so land / update do nothing, as in Godot.
     public sealed class SuspAdapter : ISusp

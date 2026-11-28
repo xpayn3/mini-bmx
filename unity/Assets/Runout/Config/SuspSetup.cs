@@ -28,7 +28,7 @@ namespace Runout.Config
             public Unit f, r;
             public double psi_f = 23, psi_r = 26, shock_kg = 0.95;
 
-            /// what the ride reads (godot/sim SusSetup): fork [travel, sag, prog, zc, zr, hs, fric, bump], shock the same, psi f / r
+            /// what the ride reads (Runout.Sim SusSetup): fork [travel, sag, prog, zc, zr, hs, fric, bump], shock the same, psi f / r
             public SusSetup to_sim()
             {
                 var s = new SusSetup { empty = false };

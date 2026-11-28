@@ -3,7 +3,7 @@ using Runout.Sim;
 
 namespace Runout.Game
 {
-    /// BikeSim (godot/sim: the one ride physics, shared with Godot) as a fixed-step simulation for the SimHost.
+    /// BikeSim (Assets/Runout/Sim: the ride physics, ported from Godot) as a fixed-step simulation for the SimHost.
     public sealed class BikeSimStep : ISimStep
     {
         public readonly BikeSim sim;

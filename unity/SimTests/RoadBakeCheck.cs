@@ -61,6 +61,46 @@ namespace Runout.Sim.Tests
                         fs.Write(hdr, 0, hdr.Length); fs.Write(px, 0, px.Length);
                     }
                 }
+            {
+                var swm = Stopwatch.StartNew();
+                var mk = TrailMarking.Plan(w.course, w.field, S);
+                int spans = 0, caution = 0;
+                foreach (var st in mk.stakes) { if (st.prev >= 0) spans++; if (st.caution) caution++; }
+                Console.WriteLine($"MARKING plan {swm.Elapsed.TotalMilliseconds:0} ms: {mk.stakes.Count} stakes ({spans} spans, {caution} caution), {mk.fences.Count} fences, {mk.flags.Count} checkpoints over {w.course.length / 1000.0:0.0} km");
+                var mb = new MarkBake();
+                for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        var sw4 = Stopwatch.StartNew();
+                        mb.Bake(w.field.fork(), w.course, mk, (kx + dx) * S, (kz + dz) * S, S);
+                        if (mb.Vertices > 0) Console.WriteLine($"MARKING tile {kx + dx},{kz + dz}: {mb.Vertices} vertices, {mb.idx.Count / 3} triangles in {sw4.Elapsed.TotalMilliseconds:0} ms");
+                    }
+                // the fences' pieces and what the ride's collider lookup finds along the tape / fences
+                var fld = w.field.fork();
+                int panels = 0, parts = 0;
+                var pl = new List<MarkBake.FencePart>();
+                for (int fi = 0; fi < mk.fences.Count; fi++)
+                    for (int k = 0; k < mk.fences[fi].Count; k++)
+                    {
+                        pl.Clear();
+                        MarkBake.FenceParts(fld, mk, fi, k, pl);
+                        parts += pl.Count;
+                        if (MarkBake.FenceSpanOk(fld, mk, fi, k, out _, out _)) panels++;
+                    }
+                var ms = new MarkState(mk, fld);
+                int tc = 0, fc = 0, q = 0;
+                var swq = Stopwatch.StartNew();
+                for (int i = 0; i < mk.stakes.Count && q < 400; i += 3, q++)
+                    foreach (var c in ms.colliders_near(mk.stakes[i].x, mk.stakes[i].z))
+                    {
+                        if (c.has("tape")) tc++;
+                        if (c.has("fence")) fc++;
+                    }
+                for (int fi = 0; fi < mk.fences.Count; fi++)
+                    foreach (var c in ms.colliders_near(mk.fences[fi][1].x, mk.fences[fi][1].z)) if (c.has("fence")) fc++;
+                Console.WriteLine($"MARKING fences: {panels} panels, {parts} pieces; colliders near {q} stakes: {tc} tape, near the fences {fc} fence ({swq.Elapsed.TotalMilliseconds:0} ms)");
+                if (tc == 0) { Console.WriteLine("MARKING FAIL: no tape colliders"); fail++; }
+            }
             if (trailTiles == 0) { Console.WriteLine("ROADBAKE FAIL: no trail round the start"); fail++; }
             Console.WriteLine($"ROADBAKE {tiles} tiles, {trailTiles} with trail, avg {sum / tiles:0} ms, worst {worst:0} ms per tile (one worker thread), NaN texels {fail}");
             return fail > 0 ? 1 : 0;

@@ -49,6 +49,8 @@ namespace Runout.World
         Dictionary<long, List<int>> _cells = new Dictionary<long, List<int>>();
         double _L, _hill, _corr;
         long _mark_seed;
+        /// the marking's seed (fences, tape: World/Ground/TrailMarking.cs)
+        public long mark_seed => _mark_seed;
         double _forest_end = double.NegativeInfinity;
         public List<int> flow_starts = new List<int>();
 

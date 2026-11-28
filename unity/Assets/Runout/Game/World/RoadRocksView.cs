@@ -124,6 +124,27 @@ namespace Runout.Game
             _tiles[key] = new List<Cell>(cells.Values);
         }
 
+        /// the stones (not pebbles) within r of (gx, gz) (Godot / sim coordinates): (x, z, radius, base y, top y) each, for
+        /// the close pass-by sounds (RideAudio). Sizes from the scale as Godot's domes read them (radius ~ the scale, top ~0.9 x it)
+        public void StonesNear(double gx, double gz, float r, List<float[]> into)
+        {
+            var u = new Vector3((float)gx, 0f, -(float)gz);
+            int c0x = Mathf.FloorToInt((u.x - r) / cell), c1x = Mathf.FloorToInt((u.x + r) / cell);
+            int c0z = Mathf.FloorToInt((u.z - r) / cell), c1z = Mathf.FloorToInt((u.z + r) / cell);
+            foreach (var cells in _tiles.Values)
+                foreach (var c in cells)
+                {
+                    int cx = Mathf.FloorToInt(c.centre.x / cell), cz = Mathf.FloorToInt(c.centre.z / cell);
+                    if (cx < c0x || cx > c1x || cz < c0z || cz > c1z) continue;
+                    foreach (var s in c.stones)
+                    {
+                        float dx = s.p.x - u.x, dz = s.p.z - u.z;
+                        if (dx * dx + dz * dz > r * r) continue;
+                        into.Add(new[] { s.p.x, -s.p.z, Mathf.Max(s.s.x, s.s.z) * 0.9f, s.p.y - 0.1f, s.p.y + s.s.y * 0.9f });
+                    }
+                }
+        }
+
         public void RemoveTile(Vector2Int key)
         {
             if (!_tiles.TryGetValue(key, out var cells)) return;

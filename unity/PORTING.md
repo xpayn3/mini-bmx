@@ -9,10 +9,11 @@ keeps running; port from it. `godot/HANDOFF.md` describes how every system works
   vehicles, WheelColliders, Unity ragdoll joints or a bought controller. Unity's suspension (WheelCollider) is a car
   spring + damper: ours (air / coil, progression, spacers, LS / HS damping, bump stop, tyre pressure, anti-squat, dive,
   bob) is better, and its rate is ours (120 Hz steps x `suspSubsteps`, 4 = 480 Hz; 4 / 8 / 16 ride the same in Godot).
-- **One physics source.** The ride is `godot/sim/` (engine-free C#, `namespace Runout.Sim`, bit for bit what the Godot
-  game rides). Unity loads that folder as the local package `com.runout.sim` (`Packages/manifest.json`:
-  `"file:../../godot/sim"`). Fix the physics there, once; never copy it into `unity/`. Nothing in it may reference an
-  engine (`godot/tools/sim_purity.ps1`) and it must stay C# 9 (Unity's compiler; `SimTests` builds it with LangVersion 9).
+- **The ride physics is Unity's own** (2026-11-28, user: "Unity is the game now; Godot only for testing that our driving
+  matches"): `Assets/Runout/Sim/` (engine-free C#, `namespace Runout.Sim`, assembly `Runout.Sim`), copied from `godot/sim`,
+  which is no longer loaded or kept in sync. Fix the physics here. Godot is only the reference: `SimTests` rides it against
+  the Godot reference traces (`SimTests/ref`) to show the Unity riding still matches; after a deliberate physics change
+  those traces stop matching (expected: note it). Nothing in `Sim/` references Unity (`noEngineReferences`); keep it C# 9.
 - **Unity tech where it helps and is better**: skeletons (Humanoid avatar), animation, rendering, input, cameras,
   editor tooling. Our code drives them; they never decide how the bike rides. **Don't change the ride feel while
   porting**: port as it is, tune later.
@@ -22,7 +23,7 @@ keeps running; port from it. `godot/HANDOFF.md` describes how every system works
 ## Layout
 | Path | What |
 |---|---|
-| `../godot/sim/` (package `com.runout.sim`) | **The ride physics** (`BikeSim`, contracts `IGround` / `IRideHost` / `RideInput` / `RideParams` / `SusSetup`, Godot-exact maths / RNG / noise). Shared with Godot. |
+| `Assets/Runout/Sim/` | **The ride physics** (`BikeSim`, contracts `IGround` / `IRideHost` / `RideInput` / `RideParams` / `SusSetup`, Godot-exact maths / RNG / noise). Unity's own (ported from `godot/sim`). |
 | `Assets/Runout/Config/` | **Runout.Config** (engine-free): `Tune` (the 290 ride values from `TuneDefs.g.cs`, generated from `godot/scripts/core/tune.gd` by `Tools/gen_tune_defs.py`; player value x bike multiplier x Feel macros + followers -> `RideParams`), `SuspSetup` (fork / shock parts + clicks -> `SusSetup`), `FixedStepper` (120 Hz + interpolation). |
 | `Assets/Runout/Game/` | **Runout.Game**: Unity adapters. `SimHost` (steps the ride on its own clock, draws interpolated), `BikeSimStep`, `RideHost` (IRideHost), `TerrainGround` (IGround over a Unity Terrain, test scenes only), `InputReader` (Input System -> RideInput), `BikeView` (axis bridge), `RideBootstrap` (builds the DH ride), `ChaseCamera` (stand-in). |
 | `Assets/Runout/Editor/` | `ProjectBootstrap` (menu Runout > Bootstrap Project, re-runnable): HDRP, linear colour, Input System, 120 Hz fixed step, the Ride scene wired. |
@@ -30,7 +31,7 @@ keeps running; port from it. `godot/HANDOFF.md` describes how every system works
 | `Assets/Runout/Game/Playground/` | PlaygroundWorld (course -> IGround + meshes, live in the editor), PlaygroundFeature (a placeable feature); Inspector: Ride from here. Scene `Scenes/Playground.unity`. |
 | `Assets/Runout/Tests/PlayMode/` | play-mode tests (Unity Test Framework): the Ride scene rides under our physics. |
 | `Assets/Runout/Art/` | assets copied from `godot/assets`. `Art/Plants` + beech leaf cards are licensed scans: gitignored, copied from the main checkout. |
-| `SimTests/` | dotnet console project: builds `godot/sim` + Config with C# 9 and runs the checks, incl. **the Godot reference traces** (`SimTests/ref`, written by `godot/tools/port_trace.tscn`: 14 scripted runs; all match step for step). `dotnet run --project unity/SimTests`, exit code = failures. |
+| `SimTests/` | dotnet console project: builds `Assets/Runout/Sim` + Config with C# 9 and runs the checks, incl. **the Godot reference traces** (`SimTests/ref`, written by `godot/tools/port_trace.tscn`: 14 scripted runs; all match step for step). `dotnet run --project unity/SimTests`, exit code = failures. |
 
 ## Axis bridge
 The sim keeps the Godot convention: right-handed, y up, forward = (cos h, 0, -sin h), + pitch nose up, + lean / steer
@@ -55,13 +56,13 @@ Jobs (chunk builds; the height field stays exact C#) · VFX Graph (particles; th
 Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Steamworks.NET.
 
 ## Port order
-1. ~~Bike physics~~: **done** (`godot/sim`, shared). Still to bring into Unity: the crashed-bike body (`CrashBikeCs`) and
+1. ~~Bike physics~~: **done** (`Assets/Runout/Sim`, Unity's own copy). Still to bring into Unity: the crashed-bike body (`CrashBikeCs`) and
    ragdoll (`RagdollRbCs`) behind `IRideHost.crash_body_step` (step 5), the drawn suspension (`ISusp`, step 3).
-2. **Terrain field**: `TerrainFieldCs.cs` + trail course -> engine-free C# (like `godot/sim`, shared), implementing
+2. **Terrain field**: `TerrainFieldCs.cs` + trail course -> engine-free C# (like `Assets/Runout/Sim`), implementing
    `IGround`; chunk meshing as Burst jobs in Unity.
 3. **Ride scene**: the bike model (dh.glb) + BikeRig (wheels, fork, linkage, fit to ground), `ISusp`, the trail camera, HUD.
 4. **Rider**: Humanoid rig + Animation Rigging fed by the ported pose solver (`rider.gd`).
-5. **Ragdoll + crash bike** (already C# in Godot: make them engine-free and share like `godot/sim`). Hybrid (user,
+5. **Ragdoll + crash bike** (already C# in Godot: make them engine-free, like `Assets/Runout/Sim`). Hybrid (user,
    2026-11-28): our solver + behaviours (tuck, brace, pain, windmill, holds) and our crashed-bike body stay ours;
    Unity does the Humanoid skeleton (driven from the ragdoll like the riding pose), collision against the scene's
    colliders (physics queries), and getting up (Mecanim clips blended out of the ragdoll pose). Not PhysX joints.
@@ -76,7 +77,7 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
 ## Status
 - [x] Unity 6000.3.10f1 (6.3 LTS) + HDRP, installed via Unity Hub 4 (C:\Program Files\Unity\Hub\Editor).
 - [x] Project, assemblies, packages (pruned), bootstrap, Ride scene; assets copied.
-- [x] Ride physics = `godot/sim` as a package; SimTests: all 14 Godot reference runs match.
+- [x] Ride physics = `Assets/Runout/Sim` (Unity's own since 2026-11-28, was the `godot/sim` package); SimTests: all 14 Godot reference runs match.
 - [x] Play mode: the Ride scene rides under our physics (test `RideTests.PedallingMovesTheBike`).
 - [x] Test playground: `Scenes/Playground.unity` (reference lanes + bowls from Runout.Levels, exact vs Godot) and
       **PlaygroundFeature**: place any lane feature in the scene, set its numbers, press Play / Ride from here.
@@ -130,6 +131,40 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       up a band a frame (4 bands + the LOD sync: ~3 ms each, was 16 ms at once). The dirt / land edge blends through the land
       layers' own height maps (Unpack Material's Height). Brink stones come in clusters per side with bare stretches;
       boulders only in rocky stretches, >= 45 m apart, part-sunk and tilted; rocks under ~3 px aren't drawn.
+- [x] **Race tape + checkpoint flags** (2026-11-28): Godot's plan_marking ported (`World/Ground/TrailMarking.cs`: tape where
+      the trail needs marking - jump / rock / hairpin sections, the outside of road bends under 75 m, 22 m round section
+      ends; caution yellow / black in rock gardens + hairpins; none on forest singletracks or where a fence line runs; the
+      fence lines are planned but not drawn yet) + a pair of feather flags every 120 m (blue / red in turn, the user's
+      designs, `Art/Resources/Flags`). `MarkBake.cs` bakes each near tile's stakes, sagging tape and flags into one mesh on
+      the streaming workers (~1 ms); `MarkingView.cs` draws them with one material, `RunoutMarking.shadergraph` = HDRP Lit
+      + Godot's tape / feather-flag wind on the GPU (`Shaders/Marking/RunoutMarking.hlsl`, built by
+      `Tools/build_marking_graph.py`), wind from `_RunoutWind` (knobs on MarkingView).
+      **Fences + riding into it (same day)**: the ranch / picket fence lines are drawn in the same tile mesh (`MarkBake.FenceParts`:
+      Godot's _build_fence pieces, hashed per fence + post so any tile draws them the same; Godot's Wood049 scan in the shader,
+      kind 3, `Art/Resources/Wood`, painted pickets flaking to grey wood). `World/Ground/MarkState.cs` = what the ride has broken
+      (torn spans, stake lean / gone, smashed panels / posts) + the colliders the physics asks for (`WorldGround.colliders` ->
+      `colliders_near`: tape every 0.4 m, fence panels every 0.45 m, Godot's dictionaries), so BikeSim's own swept tape test and
+      fence smash run unchanged; `RideHost.smash` -> `Game/World/MarkingPlay.cs` = Godot's TapeSim (grab: the span pinned at both
+      stakes, carried on the drawn front tyre / fork, stretches, snaps at 7 %, halves recoil and fly as foil ribbons in the wind;
+      backing off = it springs back whole), stake_yank (lean / snap / pull out, a flying stake drags its tape, the span on its
+      other side hangs from it) and the fence smash (rails broken in two at the hit, pickets fly, a post only when hit at it
+      above 9 m/s). Flying pieces are our own small rigid bodies on the field (no PhysX). A change re-bakes that tile's marking
+      (`WorldStreamer.RedoMarking`). Test `Tools/run_in_editor.ps1 -Filter MarkingTests` (mark_*.png). Not done: Godot's newer
+      rail break (halves nailed on and swinging), splinters, the race number SNAP! pop on screen (logged), resetting it all on a
+      respawn, the ragdoll / crashed bike against fences.
+- [x] **Procedural ride sound** (2026-11-28): Unity's own copy of Godot's C# synths in `Assets/Runout/Audio` (assembly
+      `Runout.Audio`, engine-free: Freewheel, Gravel, RideBed, Slam, PassBy, VastAir, AirDsp; float[] stereo buffers; Godot's
+      old-model test switches left out; the wind bed made rate-independent). Godot is untouched (its synths stay its own).
+      Played the Unity way: `Game/Audio/SynthSource.cs` = an AudioSource whose OnAudioFilterRead renders the synth on
+      Unity's audio thread at the output rate (48 kHz), no read-ahead / resampling; one-shots are AudioClips.
+      `Game/Audio/RideAudio.cs` = ride_audio.gd + the procedural parts of ride_layers.gd, same rules: wind / tyre-on-gravel /
+      splash bed, the freewheel (clicks as fast as the hub overruns the cranks, knocks from rear-wheel hits, rough-ground
+      wobble), the landing slam from the pre-rendered bank (+ the clatter on hard ones), crash thud / crunch, wooden planks
+      breaking on a fence smash, the open-landscape air, the whoosh between checkpoint flags, close pass-bys of fence posts /
+      roadside stones at the rider's head. Hooks: RideHost.on_landing / start_crash / smash. Test
+      `Tools/run_in_editor.ps1 -Filter AudioTests` (reads Unity's mixed output). Not done: an AudioMixer asset (groups +
+      snapshots; the mix is RideAudio's sliders for now), the player's freewheel presets (Stock hub), the recorded layers
+      (chain rub, shifter clips, breathing), the Garmin beeps (no HUD yet), sounds in replays, trees / bushes as pass-bys.
 - Note: keep the project on a short path (D:\Runout): deep paths hit Windows' 260-character limit in HDRP's import.
 
 ## Commands
@@ -140,7 +175,7 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
 & "C:\Program Files\Unity\Hub\Editor\6000.3.10f1\Editor\Unity.exe" -batchmode -projectPath unity -executeMethod Runout.EditorTools.ProjectBootstrap.Run -quit -logFile unity/Logs/bootstrap.log
 # play-mode tests, headless
 & "C:\Program Files\Unity\Hub\Editor\6000.3.10f1\Editor\Unity.exe" -batchmode -projectPath unity -runTests -testPlatform PlayMode -testResults unity/Logs/playmode.xml -logFile unity/Logs/playmode.log
-# physics checks (no Unity needed): C# 9 build of godot/sim + the Godot reference traces
+# physics checks (no Unity needed): C# 9 build of Assets/Runout/Sim + the Godot reference traces
 dotnet run --project unity/SimTests
 # new reference traces from Godot (after a physics change on purpose)
 & "C:\Users\Luka\Godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe" --headless --path godot res://tools/port_trace.tscn -- out=<repo>/unity/SimTests/ref

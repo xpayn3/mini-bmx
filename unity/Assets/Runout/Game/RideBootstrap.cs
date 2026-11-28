@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Runout.Game
 {
-    /// Builds a ride in a scene: BikeSim (godot/sim, the ride physics shared with Godot, untouched) on this scene's
+    /// Builds a ride in a scene: BikeSim (Assets/Runout/Sim, the ride physics as Godot rode it) on this scene's
     /// ground, plugged into the SimHost. The DH's numbers until bikes / the garage are ported: geometry = dh.glb's
     /// extras (as godot/tools/slope_stress.gd uses them), the stock cassette, the stock suspension setup.
     [RequireComponent(typeof(SimHost))]
@@ -135,6 +135,33 @@ namespace Runout.Game
                 }
             }
             else Debug.LogWarning("RideBootstrap: no bike extras / model found: the bike is drawn as one rigid piece");
+            // the trail's marking: riding into the tape catches it (it stretches over the front and snaps), stakes get knocked
+            // over, fences smashed (MarkingPlay; the hits come from the physics' own collider tests through IRideHost.smash)
+            if (world != null)
+            {
+                var mp = world.GetComponent<MarkingPlay>() ?? world.gameObject.AddComponent<MarkingPlay>();
+                mp.world = world;
+                mp.flash = host.flash;
+                host.onSmash = mp.Smash;
+                var sim = Sim;
+                var rg = rig;
+                mp.pushAt = () =>
+                {
+                    if (sim.crash_on || rg == null || rg.wheel_f == null) return null;
+                    float hd = (float)sim.heading;
+                    var axisU = rg.steer_n != null && rg.steer_n.parent != null ? rg.steer_n.parent.TransformDirection(GodotSpace.M(rg.steer_axis)) : Vector3.up;
+                    return new MarkingPlay.Front
+                    {
+                        axle = GodotSpace.PInv(rg.wheel_f.position), fwd = new Vector3(Mathf.Cos(hd), 0f, -Mathf.Sin(hd)),
+                        axis = GodotSpace.W(axisU).normalized, r = rg.wheel_rf
+                    };
+                };
+            }
+            // the ride's procedural sound (Runout.Audio's synths)
+            var ra = gameObject.GetComponent<RideAudio>() ?? gameObject.AddComponent<RideAudio>();
+            ra.sim = Sim;
+            ra.world = world;
+            host.audio = ra;
             // gears (Q / E, LB / RB), the drawn chain, the rider's heart rate + a stand-in readout
             gameObject.AddComponent<RideGears>().Init(Sim, rig, sh.drawer != null ? sh.drawer.rider : null, sh.input);
         }
