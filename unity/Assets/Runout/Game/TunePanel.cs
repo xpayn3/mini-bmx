@@ -89,14 +89,15 @@ namespace Runout.Game
             var title = new Label("RIDE FEEL") { style = { color = FG, fontSize = 20, unityFontStyleAndWeight = FontStyle.Bold, flexGrow = 1 } };
             head.Add(title);
             head.Add(new Label("P closes") { style = { color = DIM, fontSize = 12, unityTextAlign = TextAnchor.MiddleRight } });
+            head.style.flexShrink = 0;
             _box.Add(head);
 
-            _search = new TextField { style = { marginTop = 6, marginBottom = 6 } };
+            _search = new TextField { style = { marginTop = 6, marginBottom = 6, flexShrink = 0 } };
             _search.textEdition.placeholder = "search every slider...";
             _search.RegisterValueChangedCallback(_ => ShowRows());
             _box.Add(_search);
 
-            _tabs = new VisualElement { style = { flexDirection = FlexDirection.Row, flexWrap = Wrap.Wrap, marginBottom = 6 } };
+            _tabs = new VisualElement { style = { flexDirection = FlexDirection.Row, flexWrap = Wrap.Wrap, marginBottom = 6, flexShrink = 0 } };   // (no shrink: wrapped onto several rows it slid under the list)
             _box.Add(_tabs);
             BuildTabs();
 

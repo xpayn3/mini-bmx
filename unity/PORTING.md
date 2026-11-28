@@ -126,7 +126,15 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       `FLOAT_HIP_BAR` 0.5 m clear of the bar; weight `_bar_lim` comes on fast at the lip / in the air (25 /s), off gently; the
       hips box grows with it (x to -0.95, y to 1.6: "back" is up the bike's frame when it points up). Pushing along the
       shoulder line was tried: it pushed him down under the bars. dj_video pop: elbow min 45 -> 75 deg, hands-hips min
-      0.16 -> 0.26 m; dtable_43 0.40 m. AirTests prints `elbow min` / `hands-hips min`. Slow jumps (below 7.5 .. 11.5 m/s): tall approach on
+      0.16 -> 0.26 m; dtable_43 0.40 m. AirTests prints `elbow min` / `hands-hips min`.
+      **Sliders for all of it** (same day): P panel groups **Air float** (airFloat, airFloatPull, airFloatK, airFloatZeta,
+      camAirLoose), **Air float: rider** (floatTorso, floatTorsoK, floatTorsoMin, floatLevel, floatTuckFrom / To, floatHipDown,
+      floatHipBack, floatChest, floatReach, floatArmMin, floatHipBar), **Slow jumps** (slowJumpFrom / To, slowJumpPre / Sink /
+      Tall), **Hands on bars** (gripRoll, gripDev, gripDevMax); defaults = the values above. The pose ones are `RiderPose.TUNED`
+      (style keys), copied from the Tune into the pose's style every frame by RiderView, so they're live; the sim / camera ones
+      are read with `T.get`. The panel's group tabs no longer shrink under the list (they overlapped once wrapped to 6 rows).
+      Also: 8944e61 had re-exported dh.ride.txt from Godot with the 9-50T cassette (the SRAM mech can't run it: "MECH CAN'T RUN
+      THIS CASSETTE"); back to 10-24. Slow jumps (below 7.5 .. 11.5 m/s): tall approach on
       straight legs, a light pump (preload pose x0.3, legs' sink x0.4), the deep load only for fast, long jumps. Camera: follow
       springs x `airLoose` 0.55 in the air. `BMX_OLD_AIRFLOAT` / `BMX_OLD_SLOWJUMP` = before. Test `AirTests.JumpSideView`
       (options in Temp/air_test.txt: id, v, mode none / pop / back / fwd / whip / circle): side-view contact sheet

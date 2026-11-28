@@ -150,7 +150,7 @@ namespace Runout.Game
             transform.rotation *= r;
         }
         /// the follow springs' rate in the air (the ride's own eased air blend, so a skip off a bump doesn't loosen it)
-        float AirLoose() => _sim != null ? Mathf.Lerp(1f, Mathf.Clamp(airLoose, 0.2f, 1f), Mathf.Clamp01((float)_sim.air_k)) : 1f;
+        float AirLoose() => _sim != null ? Mathf.Lerp(1f, Mathf.Clamp((float)_sim.T.get("camAirLoose", airLoose), 0.2f, 1f), Mathf.Clamp01((float)_sim.air_k)) : 1f;
         static float N(float t, float row) => Mathf.PerlinNoise(t, row) * 2f - 1f;
 
         void Follow()

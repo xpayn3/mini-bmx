@@ -3822,7 +3822,7 @@ namespace Runout.Sim
 								aim_k = lerpf(aim_k, maxf(fk, land_prep), clampf(float_k, 0.0, 1.0));
 								if (!(pro_flight && !_OLD_PULLUP))
 								{
-									fl_pull = AIR_FLOAT_PULL * float_k * smooth01(air_time / 0.12) * (1.0 - smooth01((prog - 0.05) / 0.35)) * (1.0 - _air_own);
+									fl_pull = T.get("airFloatPull", AIR_FLOAT_PULL) * float_k * smooth01(air_time / 0.12) * (1.0 - smooth01((prog - 0.05) / 0.35)) * (1.0 - _air_own);
 								}
 							}
 							double help_s = lerpf(air_help, maxf(air_help, SHORT_HELP * (1.0 - _air_own) * ((air_help > 0.0 ? 1.0 : 0.0))), short_k);
@@ -3837,7 +3837,7 @@ namespace Runout.Sim
 							kt_base = lerpf(lerpf(lerpf(T.get("airAimSpeed", 14.0), SHORT_SPEED, short_k), 45.0, off_k), 70.0, land_prep);
 							if (float_k > 0.0 && !(pro_flight && !_OLD_PULLUP))
 							{
-								kt_base = maxf(kt_base, lerpf(kt_base, AIR_FLOAT_K, clampf(float_k, 0.0, 1.0)));   // (floating: it keeps up with the flight)
+								kt_base = maxf(kt_base, lerpf(kt_base, T.get("airFloatK", AIR_FLOAT_K), clampf(float_k, 0.0, 1.0)));   // (floating: it keeps up with the flight)
 							}
 						}
 						double scoop = (_OLD_LIPLOAD ? 0.0 : SCOOP_TILT * (1.0 - _air_own));
@@ -3851,7 +3851,7 @@ namespace Runout.Sim
 						{
 							kt = maxf(kt, lerpf(55.0, 90.0, maxf(_pull_k, land_prep)));
 						}
-						double zeta = lerpf(0.85, AIR_FLOAT_ZETA, clampf(float_k, 0.0, 1.0) * (1.0 - land_prep));   // (floating: it swings a little past and settles; dead-beat for the landing)
+						double zeta = lerpf(0.85, T.get("airFloatZeta", AIR_FLOAT_ZETA), clampf(float_k, 0.0, 1.0) * (1.0 - land_prep));   // (floating: it swings a little past and settles; dead-beat for the landing)
 						air_tilt_v += (kt * (tgt - air_tilt) - 2.0 * sqrt(kt) * zeta * air_tilt_v) * h;
 						air_tilt += air_tilt_v * h;
 						double t_lo = t_lim + scoop;

@@ -168,10 +168,10 @@ namespace Runout.Rider
         const double PITCH_LEVEL_RATE = 2.5;
         // air float (2026-11-29, Shuttle Bums reels): how level the body stays in the world while the bike pitches (0 = with the
         // bike), the tuck's hip drop / back (m, was 0.15 / 0.03), the tuck's chest fold (rad, was 0.28)
-        const double FLOAT_ARM_MIN = 0.8, FLOAT_HIP_BAR = 0.5, FLOAT_TORSO = 0.52, FLOAT_TORSO_K = 0.7, FLOAT_TORSO_MIN = -0.08, FLOAT_TUCK_FROM = 0.25, FLOAT_TUCK_TO = 0.7, FLOAT_REACH = 0.95, FLOAT_LEVEL = 0.8, FLOAT_HIP_DOWN = 0.24, FLOAT_HIP_BACK = -0.02, FLOAT_CHEST = 0.0;
+        double FLOAT_ARM_MIN = 0.8, FLOAT_HIP_BAR = 0.5, FLOAT_TORSO = 0.52, FLOAT_TORSO_K = 0.7, FLOAT_TORSO_MIN = -0.08, FLOAT_TUCK_FROM = 0.25, FLOAT_TUCK_TO = 0.7, FLOAT_REACH = 0.95, FLOAT_LEVEL = 0.8, FLOAT_HIP_DOWN = 0.24, FLOAT_HIP_BACK = -0.02, FLOAT_CHEST = 0.0;
         // slow jumps: below SLOWJ_FROM m/s the approach is tall and light, full deep load from SLOWJ_TO; share of the preload
         // pose and of the legs' sink taken out, and how much taller he stands
-        const double SLOWJ_FROM = 7.5, SLOWJ_TO = 11.5, SLOWJ_PRE = 0.7, SLOWJ_SINK = 0.6, SLOWJ_TALL = 0.04;
+        double SLOWJ_FROM = 7.5, SLOWJ_TO = 11.5, SLOWJ_PRE = 0.7, SLOWJ_SINK = 0.6, SLOWJ_TALL = 0.04;
         static readonly bool FLOAT_OFF = System.Environment.GetEnvironmentVariable("BMX_OLD_AIRFLOAT") != null;
         static readonly bool SLOWJ_OFF = System.Environment.GetEnvironmentVariable("BMX_OLD_SLOWJUMP") != null;
         const double FACE_SINK = 0.35;
@@ -198,7 +198,7 @@ namespace Runout.Rider
         public const int SPINE_BONES = 5;
         // the hand rolling round the grip with the forearm (share of the forearm's angle about the bar the hand takes, the
         // rest is the wrist), its angle along the bar (share of the forearm's angle out of square to the bar, capped rad)
-        const double GRIP_ROLL = 0.65, GRIP_DEV = 0.35, GRIP_DEV_MAX = 0.3;
+        double GRIP_ROLL = 0.65, GRIP_DEV = 0.35, GRIP_DEV_MAX = 0.3;
         static readonly bool HANDROLL_OFF = System.Environment.GetEnvironmentVariable("BMX_OLD_HANDROLL") != null;
         const double WRIST_BEND = 0.0, WRIST_MAX = 0.9, GRIP_TILT = 0.12, KNEE_CLEAR = 0.12;
         const double ELBOW_MIN = 12.0, ELBOW_MAX = 150.0, KNEE_MIN = 4.0, KNEE_MAX = 160.0, BEND_RATE = 6.0;
@@ -314,8 +314,55 @@ namespace Runout.Rider
         }
 
         // ---------------- the pose ----------------
+        /// the air-float / slow-jump / grip-roll knobs above: their style keys (= Tune rows, the P panel, live) and defaults
+        public static readonly (string key, double def)[] TUNED = {
+            ("floatArmMin", 0.8),
+            ("floatHipBar", 0.5),
+            ("floatTorso", 0.52),
+            ("floatTorsoK", 0.7),
+            ("floatTorsoMin", -0.08),
+            ("floatTuckFrom", 0.25),
+            ("floatTuckTo", 0.7),
+            ("floatReach", 0.95),
+            ("floatLevel", 0.8),
+            ("floatHipDown", 0.24),
+            ("floatHipBack", -0.02),
+            ("floatChest", 0.0),
+            ("slowJumpFrom", 7.5),
+            ("slowJumpTo", 11.5),
+            ("slowJumpPre", 0.7),
+            ("slowJumpSink", 0.6),
+            ("slowJumpTall", 0.04),
+            ("gripRoll", 0.65),
+            ("gripDev", 0.35),
+            ("gripDevMax", 0.3)
+        };
+        void _load_tuned()
+        {
+            FLOAT_ARM_MIN = S("floatArmMin", 0.8);
+            FLOAT_HIP_BAR = S("floatHipBar", 0.5);
+            FLOAT_TORSO = S("floatTorso", 0.52);
+            FLOAT_TORSO_K = S("floatTorsoK", 0.7);
+            FLOAT_TORSO_MIN = S("floatTorsoMin", -0.08);
+            FLOAT_TUCK_FROM = S("floatTuckFrom", 0.25);
+            FLOAT_TUCK_TO = S("floatTuckTo", 0.7);
+            FLOAT_REACH = S("floatReach", 0.95);
+            FLOAT_LEVEL = S("floatLevel", 0.8);
+            FLOAT_HIP_DOWN = S("floatHipDown", 0.24);
+            FLOAT_HIP_BACK = S("floatHipBack", -0.02);
+            FLOAT_CHEST = S("floatChest", 0.0);
+            SLOWJ_FROM = S("slowJumpFrom", 7.5);
+            SLOWJ_TO = S("slowJumpTo", 11.5);
+            SLOWJ_PRE = S("slowJumpPre", 0.7);
+            SLOWJ_SINK = S("slowJumpSink", 0.6);
+            SLOWJ_TALL = S("slowJumpTall", 0.04);
+            GRIP_ROLL = S("gripRoll", 0.65);
+            GRIP_DEV = S("gripDev", 0.35);
+            GRIP_DEV_MAX = S("gripDevMax", 0.3);
+        }
         public void update_pose(double dt, PoseInput p)
         {
+            _load_tuned();
             double v = _num(p, "v");
             double pedal = clampf(_num(p, "pedal"), 0, 1);
             double t = _num(p, "t");
@@ -1375,7 +1422,7 @@ namespace Runout.Rider
             }
         }
 
-        static Basis orient_grip(Vec3 el, Vec3 at, Vec3 gx, Vec3 gz, double bend, double yaw)
+        Basis orient_grip(Vec3 el, Vec3 at, Vec3 gx, Vec3 gz, double bend, double yaw)
         {
             Vec3 z = gz.normalized();
             Vec3 x = (gx - z * gx.dot(z)).normalized();
