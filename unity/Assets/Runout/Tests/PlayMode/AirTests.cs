@@ -18,6 +18,8 @@ namespace Runout.Tests
     /// shots (16), dt (0.07 s between shots).
     public class AirTests
     {
+        Quaternion _h0; bool _h0Set;
+
         [UnityTest]
         public IEnumerator JumpSideView()
         {
@@ -30,7 +32,7 @@ namespace Runout.Tests
                     if (e > 0) opt[line.Substring(0, e).Trim()] = line.Substring(e + 1).Trim();
                 }
             string Opt(string k, string d) => opt.TryGetValue(k, out var s) ? s : d;
-            string id = Opt("id", "dtable_43"), mode = Opt("mode", "none");
+            string id = Opt("id", "dtable_43"), mode = Opt("mode", "none"), camMode = Opt("cam", "side");
             int shots = int.Parse(Opt("shots", "16"));
             float sdt = float.Parse(Opt("dt", "0.07"), System.Globalization.CultureInfo.InvariantCulture);
 
@@ -54,7 +56,17 @@ namespace Runout.Tests
             var rv = Object.FindFirstObjectByType<RiderView>();
             var camGo = new GameObject("AirCam");
             var cam = camGo.AddComponent<Camera>();
-            cam.fieldOfView = 34f;
+            cam.fieldOfView = camMode == "hand" ? 9f : 34f;
+            {
+                // (sharp frames: no motion blur / depth of field on the test camera)
+                var hd = camGo.AddComponent<UnityEngine.Rendering.HighDefinition.HDAdditionalCameraData>();
+                hd.customRenderingSettings = true;
+                foreach (var fs in new[] { UnityEngine.Rendering.HighDefinition.FrameSettingsField.MotionBlur, UnityEngine.Rendering.HighDefinition.FrameSettingsField.DepthOfField })
+                {
+                    hd.renderingPathCustomFrameSettingsOverrideMask.mask[(uint)fs] = true;
+                    hd.renderingPathCustomFrameSettings.SetEnabled(fs, false);
+                }
+            }
             var rt = new RenderTexture(640, 360, 24);
             cam.targetTexture = rt;
             int cols = 4, rows = (shots + cols - 1) / cols;
@@ -68,7 +80,7 @@ namespace Runout.Tests
             int shot = 0;
             bool wasAir = false, landed = false;
             float maxRel = 0f, maxTorso = 0f, sumTorso = 0f, maxBike = -999f, minBike = 999f; int nAir = 0;
-            float landT = -1f;
+            float landT = -1f, handMax = 0f, handMin = 999f;
             while (t < 12f)
             {
                 t += Time.deltaTime;
@@ -98,6 +110,12 @@ namespace Runout.Tests
                 Vector3 dd = neck - hips;
                 float torso = Mathf.Atan2(Vector3.Dot(dd, fwd), dd.y) * Mathf.Rad2Deg;
                 float bike = (float)(sim.pitch * Mathf.Rad2Deg);
+                // the right hand's turn against the bike (should change through a jump: it rolls round the grip)
+                var hr = rv.character.GetBoneTransform(HumanBodyBones.LeftHand);
+                Quaternion hRel = Quaternion.Inverse(draw.rig.model.rotation) * hr.rotation;
+                if (!_h0Set) { _h0 = hRel; _h0Set = true; }
+                float hand = Quaternion.Angle(_h0, hRel);
+                handMax = Mathf.Max(handMax, hand); handMin = Mathf.Min(handMin, hand);
                 if (air && !landed)
                 {
                     nAir++;
@@ -105,7 +123,7 @@ namespace Runout.Tests
                     maxTorso = Mathf.Max(maxTorso, Mathf.Abs(torso));
                     maxBike = Mathf.Max(maxBike, bike); minBike = Mathf.Min(minBike, bike);
                     maxRel = Mathf.Max(maxRel, Mathf.Abs(bike + torso));
-                    log.AppendLine($"AIRLOG t={airT:0.000} bike={bike:0.0} tilt={sim.air_tilt * Mathf.Rad2Deg:0.0} air_w={sim.air_w:0.00} torso={torso:0.0} y={sim.y:0.00} lean={sim.bike_lean * Mathf.Rad2Deg:0.0} tw={sim.air_tw * Mathf.Rad2Deg:0.0} lp={sim._land_pitch * Mathf.Rad2Deg:0.0} lt={sim._land_t:0.00} pro={sim.pro_flight} help={sim.air_help:0.00} own={sim._air_own:0.00}");
+                    log.AppendLine($"AIRLOG t={airT:0.000} bike={bike:0.0} tilt={sim.air_tilt * Mathf.Rad2Deg:0.0} air_w={sim.air_w:0.00} torso={torso:0.0} hand={hand:0.0} y={sim.y:0.00} lean={sim.bike_lean * Mathf.Rad2Deg:0.0} tw={sim.air_tw * Mathf.Rad2Deg:0.0} lp={sim._land_pitch * Mathf.Rad2Deg:0.0} lt={sim._land_t:0.00} pro={sim.pro_flight} help={sim.air_help:0.00} own={sim._air_own:0.00}");
                 }
                 // shots from just before the lip through the landing
                 bool shoot = shot < shots && (air || (lipIn < 1.0 && !landed) || (landed && t - landT < 0.6f)) && t >= nextShot;
@@ -113,8 +131,17 @@ namespace Runout.Tests
                 {
                     Vector3 c = draw.FollowPos + Vector3.up * 0.8f;
                     Vector3 side = Vector3.Cross(Vector3.up, fwd).normalized;
-                    cam.transform.position = c + side * 6.5f + Vector3.up * 0.4f;
-                    cam.transform.LookAt(c);
+                    if (camMode == "hand")
+                    {
+                        Vector3 hp = rv.character.GetBoneTransform(HumanBodyBones.LeftHand).position;
+                        cam.transform.position = hp + side * 4.5f + Vector3.up * 0.3f;
+                        cam.transform.LookAt(hp);
+                    }
+                    else
+                    {
+                        cam.transform.position = c + side * 6.5f + Vector3.up * 0.4f;
+                        cam.transform.LookAt(c);
+                    }
                     cam.Render();
                     RenderTexture.active = rt;
                     frame.ReadPixels(new Rect(0, 0, 640, 360), 0, 0);
@@ -130,9 +157,9 @@ namespace Runout.Tests
             }
             sheet.Apply();
             string dir = Path.Combine(Application.dataPath, "..", "Logs");
-            File.WriteAllBytes(Path.Combine(dir, $"air_{id}_{mode}.png"), sheet.EncodeToPNG());
+            File.WriteAllBytes(Path.Combine(dir, $"air_{id}_{mode}{(camMode == "side" ? "" : "_" + camMode)}.png"), sheet.EncodeToPNG());
             File.WriteAllText(Path.Combine(dir, $"air_{id}_{mode}.txt"), log.ToString());
-            Debug.Log($"AIRTEST id={id} mode={mode} v0={v0 * 3.6:0.0} km/h air={airT:0.00} s bike {minBike:0}..{maxBike:0} deg, torso |mean| {(nAir > 0 ? sumTorso / nAir : 0):0} max {maxTorso:0} deg, bike vs body max {maxRel:0} deg, crashed={sim.crash_on} floatK={BikeSim.AIR_FLOAT_K} airFloat={sim.T.get("airFloat", -1)} airTilt={sim.T.get("airTilt", -1):0.00}");
+            Debug.Log($"AIRTEST id={id} mode={mode} v0={v0 * 3.6:0.0} km/h air={airT:0.00} s bike {minBike:0}..{maxBike:0} deg, torso |mean| {(nAir > 0 ? sumTorso / nAir : 0):0} max {maxTorso:0} deg, bike vs body max {maxRel:0} deg, hand turned vs bike {handMin:0}..{handMax:0} deg, crashed={sim.crash_on} floatK={BikeSim.AIR_FLOAT_K} airFloat={sim.T.get("airFloat", -1)} airTilt={sim.T.get("airTilt", -1):0.00}");
             Object.Destroy(camGo);
             Assert.IsTrue(landed, "landed");
         }

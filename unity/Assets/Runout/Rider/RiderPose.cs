@@ -196,6 +196,10 @@ namespace Runout.Rider
         const double AIR_HIP_SHARE = 0.3, AIR_CHEST_CAP = 0.75;
         const double BAR_CHEST = 0.32, BAR_HEAD = 0.31, TORSO_VMAX = 2.5;
         public const int SPINE_BONES = 5;
+        // the hand rolling round the grip with the forearm (share of the forearm's angle about the bar the hand takes, the
+        // rest is the wrist), its angle along the bar (share of the forearm's angle out of square to the bar, capped rad)
+        const double GRIP_ROLL = 0.65, GRIP_DEV = 0.35, GRIP_DEV_MAX = 0.3;
+        static readonly bool HANDROLL_OFF = System.Environment.GetEnvironmentVariable("BMX_OLD_HANDROLL") != null;
         const double WRIST_BEND = 0.0, WRIST_MAX = 0.9, GRIP_TILT = 0.12, KNEE_CLEAR = 0.12;
         const double ELBOW_MIN = 12.0, ELBOW_MAX = 150.0, KNEE_MIN = 4.0, KNEE_MAX = 160.0, BEND_RATE = 6.0;
         const double SHIN_INTO = 0.04;
@@ -1353,6 +1357,27 @@ namespace Runout.Rider
             x = (x * Math.Cos(GRIP_TILT + bend) - up * Math.Sin(GRIP_TILT + bend)).normalized();
             if (absf(yaw) > 1e-4) x = x.rotated(up, yaw);
             Vec3 fore = (at - el).normalized();
+            if (!HANDROLL_OFF)
+            {
+                // a real hand isn't locked to the bar: as the forearm's angle changes (leaning back / forward, the bike
+                // pitching under the body, the bars turning) the hand rolls round the grip with it, the wrist only takes
+                // part of it; and it angles a little along the bar (ulnar / radial deviation) as the elbow goes in / out
+                Vec3 fp = fore - z * fore.dot(z);
+                if (fp.length_squared() > 0.01)
+                {
+                    fp = fp.normalized();
+                    double a = Math.Atan2(x.cross(fp).dot(z), x.dot(fp));
+                    x = x.rotated(z, a * GRIP_ROLL);
+                }
+                Vec3 up2 = z.cross(x).normalized();
+                Vec3 fq = fore - up2 * fore.dot(up2);
+                if (fq.length_squared() > 0.01)
+                {
+                    fq = fq.normalized();
+                    double a2 = Math.Atan2(x.cross(fq).dot(up2), x.dot(fq));
+                    x = x.rotated(up2, clampf(a2 * GRIP_DEV, -GRIP_DEV_MAX, GRIP_DEV_MAX));
+                }
+            }
             double ang = fore.angle_to(x);
             if (ang > WRIST_MAX) x = fore.slerp(x, WRIST_MAX / ang);
             Vec3 zz = (z - x * z.dot(x)).normalized();

@@ -114,7 +114,12 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       `GameResearch/jump/...hLL72gTTkqI...` (13:52-14:05, neutral + pop): torso in the world = 30 deg - 0.7 x the bike's pitch
       (upright behind a +45 deg bike off the lip, ~30 deg at the peak, ~50 deg pushing it down for the landing), never hung back
       past -5 deg; the body levels about the feet (hips over the pedals); the tuck waits until the bike comes round from
-      steep (0.25 .. 0.7 rad). Slow jumps (below 7.5 .. 11.5 m/s): tall approach on
+      steep (0.25 .. 0.7 rad).
+      **Hands roll on the grips** (same day): `RiderPose.orient_grip` held each hand at one angle to the bar (the wrist bent
+      up to 51 deg first); now the hand rolls round the grip with the forearm (`GRIP_ROLL` 0.65 of its angle about the bar, the
+      wrist the rest) and angles along it as the elbow goes in / out (`GRIP_DEV` 0.35, max 0.3 rad); the knuckles orbit the
+      bar with it. `BMX_OLD_HANDROLL` = before. `AirTests` option `cam=hand`: a long-lens close-up of the left hand, no motion
+      blur / depth of field on the test camera. Slow jumps (below 7.5 .. 11.5 m/s): tall approach on
       straight legs, a light pump (preload pose x0.3, legs' sink x0.4), the deep load only for fast, long jumps. Camera: follow
       springs x `airLoose` 0.55 in the air. `BMX_OLD_AIRFLOAT` / `BMX_OLD_SLOWJUMP` = before. Test `AirTests.JumpSideView`
       (options in Temp/air_test.txt: id, v, mode none / pop / back / fwd / whip / circle): side-view contact sheet
