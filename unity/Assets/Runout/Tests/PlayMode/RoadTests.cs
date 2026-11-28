@@ -68,6 +68,34 @@ var rv = world.GetComponent<RoadRocksView>();
             road.debugView = 0; road.on = 0f; road.Push();
             Shot("road_off.png", c - fwd * 3f + Vector3.up * 1.7f, c + fwd * 18f, 60f);
             road.on = 1f; road.Push();
+            // the marking: the nearest checkpoint flags and a taped stretch to the start, seen from the trail
+            var mk = world.Marking;
+            var mv = world.GetComponent<MarkingView>();
+            Debug.Log($"ROADTEST marking: {mk.stakes.Count} stakes, {mk.flags.Count} checkpoints, meshes made {(mv != null ? mv.Count : -1)}");
+            var spawn = world.Spawn();
+            int fi = mk.flags[0];
+            var C = world.Course;
+            {
+                int j = Mathf.Min(fi + 2, (int)C.n - 1);
+                var at = GodotSpace.P(new Vector3((float)C.X[j], (float)world.Field.height(C.X[j], C.Z[j]), (float)C.Z[j]));
+                var dir = new Vector3(C.TX[j], 0f, -C.TZ[j]).normalized;
+                Shot("road_flags.png", at - dir * 14f + Vector3.up * 1.8f, at + Vector3.up * 2.5f, 55f);
+            }
+            int best = -1; double bd = 1e18;
+            for (int k = 0; k < mk.stakes.Count; k++)
+            {
+                var st = mk.stakes[k];
+                if (st.prev < 0) continue;
+                double d = (st.x - spawn.x) * (st.x - spawn.x) + (st.z - spawn.z) * (st.z - spawn.z);
+                if (d < bd) { bd = d; best = k; }
+            }
+            if (best >= 0)
+            {
+                var st = mk.stakes[best];
+                var sp = GodotSpace.P(new Vector3((float)st.x, (float)world.Field.height(st.x, st.z) + 0.9f, (float)st.z));
+                var cen = GodotSpace.P(new Vector3((float)spawn.x, (float)world.Field.height(spawn.x, spawn.z) + 1.0f, (float)spawn.z));
+                Shot("road_tape.png", sp + (cen - sp).normalized * 4f + Vector3.up * 0.6f, sp, 60f);
+            }
             Debug.Log($"ROADTEST shots in {Path.GetFullPath(Shots)}");
 
             // what it costs: the main camera's GPU time standing at the start, road on vs off (same view, same tiles)

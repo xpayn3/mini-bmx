@@ -70,6 +70,10 @@ namespace Runout.Game
         public TrailCourse Course { get; private set; }
         public TerrainField Field { get; private set; }
         public WorldGround Ground { get; private set; }
+        public TrailMarking Marking { get; private set; }
+        /// what the ride has broken of it (torn tape, stakes knocked over, smashed fence panels) + the colliders it finds there
+        public MarkState MarkState { get; private set; }
+        readonly HashSet<(long, long)> _redoMark = new HashSet<(long, long)>();
 
         sealed class Ring
         {
@@ -98,6 +102,8 @@ namespace Runout.Game
             public RoadBake road;           // worker -> stage 2: the trail surface's data (near tiles)
             public Texture2D[] roadTex;     // its textures while the tile lives
             public List<RoadRocks.Rock> rocks;   // worker -> stage 2: the stones along the trail (near tiles)
+            public MarkBake mark;           // worker -> stage 2: the tape, stakes, fences and flags on it (near tiles)
+            public GameObject markGo;       // their mesh while the tile lives
         }
 
         Ring _near, _far;
@@ -142,6 +148,7 @@ namespace Runout.Game
             if (GetComponent<WorldOrigin>() == null) gameObject.AddComponent<WorldOrigin>();   // big world: floating origin
             if (GetComponent<RoadSurface>() == null) gameObject.AddComponent<RoadSurface>();   // the trail surface's look
             _rocks = GetComponent<RoadRocksView>() ?? gameObject.AddComponent<RoadRocksView>();   // the stones along it
+            _marks = GetComponent<MarkingView>() ?? gameObject.AddComponent<MarkingView>();       // tape, stakes, flags
             Load();
         }
 
@@ -157,6 +164,9 @@ namespace Runout.Game
             Field = w.field;
             Course = w.course;
             Ground = new WorldGround(Field) { drawn = DrawnHeight };
+            Marking = TrailMarking.Plan(Course, Field, tileSize);
+            MarkState = new MarkState(Marking, Field) { dirty = (kx, kz) => _redoMark.Add((kx, kz)) };
+            Ground.colliders = MarkState.colliders_near;
             var main = Field;
             _forks = new ThreadLocal<TerrainField>(() => { lock (main) return main.fork(); });
             Debug.Log($"WorldStreamer: world seed {seed} built in {sw.Elapsed.TotalMilliseconds:0} ms ({Course.length / 1000.0:0.0} km of trail, {Tables.route_feats.Count} route features)");
@@ -242,6 +252,12 @@ namespace Runout.Game
                 var rl = new List<RoadRocks.Rock>();
                 RoadRocks.Bake(f, ox, oz, r.size, seed, rl);
                 if (rl.Count > 0) t.rocks = rl;
+                if (Marking != null)
+                {
+                    var mb = new MarkBake();
+                    mb.Bake(f, Course, Marking, ox, oz, r.size, MarkState);
+                    if (mb.Vertices > 0) t.mark = mb;
+                }
             }
             t.stage = 1;
         }
@@ -416,10 +432,13 @@ namespace Runout.Game
 
         /// the trail surface's textures on a near tile (one texel per heightmap vertex: bilinear, clamped, no mips)
         RoadRocksView _rocks;
+        MarkingView _marks;
 
         void ApplyRoad(Tile t)
         {
             if (t.rocks != null && _rocks != null) { _rocks.SetTile(t.key, t.rocks); t.rocks = null; }
+            if (t.mark != null && _marks != null && t.terrain != null) { _psw.Restart(); t.markGo = _marks.Make(t.terrain, t.mark, MIN_Y); Part("marking"); }
+            t.mark = null;
             var rb = t.road;
             t.road = null;
             _mpb ??= new MaterialPropertyBlock();
@@ -504,8 +523,25 @@ namespace Runout.Game
             return t.terrain.SampleHeight(u) + t.terrain.transform.position.y;
         }
 
+        /// tiles whose marking changed (MarkState.dirty: a tape torn, a stake knocked over, a fence smashed) drawn again, here
+        /// on the main thread (one tile ~1-9 ms)
+        void RedoMarking()
+        {
+            if (_redoMark.Count == 0 || _near == null) return;
+            foreach (var (kx, kz) in _redoMark)
+            {
+                if (!_near.tiles.TryGetValue(new Vector2Int((int)kx, (int)kz), out var t) || t.terrain == null) continue;
+                var mb = new MarkBake();
+                mb.Bake(Field, Course, Marking, kx * (double)_near.size, kz * (double)_near.size, _near.size, MarkState);
+                if (t.markGo != null) { var mf = t.markGo.GetComponent<MeshFilter>(); if (mf != null) Destroy(mf.sharedMesh); Destroy(t.markGo); }
+                t.markGo = mb.Vertices > 0 ? _marks.Make(t.terrain, mb, MIN_Y) : null;
+            }
+            _redoMark.Clear();
+        }
+
         void Update()
         {
+            RedoMarking();
             if (Field == null || _near == null) return;
             long a0 = AllocProbe.Mark();
             Stream();
@@ -620,6 +656,7 @@ namespace Runout.Game
             if (t.alphas != null) { GiveA(t.alphas); t.alphas = null; }
             if (t.road != null) { GiveRoad(t.road); t.road = null; }
             t.rocks = null;
+            t.mark = null;
         }
 
         string _whatKind = "";

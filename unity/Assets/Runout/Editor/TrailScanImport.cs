@@ -21,6 +21,32 @@ namespace Runout.EditorTools
                 tr.textureCompression = TextureImporterCompression.CompressedHQ;
                 return;
             }
+            if (path.Contains("/Resources/Flags/"))
+            {
+                // the checkpoint flag prints (Godot assets/textures/flags: the user's pixel-art designs, 2 x 1024 x 3712):
+                // full size, colour, mipmapped
+                var tf = (TextureImporter)assetImporter;
+                tf.sRGBTexture = true;
+                tf.mipmapEnabled = true;
+                tf.anisoLevel = 4;
+                tf.wrapMode = UnityEngine.TextureWrapMode.Clamp;
+                tf.maxTextureSize = 4096;
+                tf.textureCompression = TextureImporterCompression.CompressedHQ;
+                return;
+            }
+            if (path.Contains("/Resources/Wood/"))
+            {
+                // the fence wood (Godot assets/textures/wood_plank = ambientCG Wood049) + the grime scan its paint flakes by
+                var tw = (TextureImporter)assetImporter;
+                tw.textureType = TextureImporterType.Default;
+                tw.sRGBTexture = path.EndsWith("_col.jpg");
+                tw.mipmapEnabled = true;
+                tw.anisoLevel = 8;
+                tw.wrapMode = UnityEngine.TextureWrapMode.Repeat;
+                tw.maxTextureSize = 1024;
+                tw.textureCompression = TextureImporterCompression.CompressedHQ;
+                return;
+            }
             if (!path.Contains("/Resources/TrailScan/")) return;
             var ti = (TextureImporter)assetImporter;
             ti.textureType = TextureImporterType.Default;

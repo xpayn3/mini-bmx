@@ -27,7 +27,9 @@ namespace Runout.Game
 
         public void flash(string text) => Debug.Log("RIDE " + text);
         public bool msg_idle() => true;
-        public bool smash(GdDict c, V3 vel, V3 pos) => false;
+        /// the bike hit a breakable (tape, fence: the world's MarkingPlay.Smash): true = it broke (the physics slows a little)
+        public System.Func<GdDict, V3, V3, bool> onSmash;
+        public bool smash(GdDict c, V3 vel, V3 pos) => onSmash != null && onSmash(c, vel, pos);
         public void rock_chips(GdDict c) { }
         public void burst(V3 pos, long n, long surf, double power) { }
         /// the crash (Godot Game.start_crash): the physics' crash state, then our crashed-bike body and the ragdoll

@@ -130,6 +130,27 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       up a band a frame (4 bands + the LOD sync: ~3 ms each, was 16 ms at once). The dirt / land edge blends through the land
       layers' own height maps (Unpack Material's Height). Brink stones come in clusters per side with bare stretches;
       boulders only in rocky stretches, >= 45 m apart, part-sunk and tilted; rocks under ~3 px aren't drawn.
+- [x] **Race tape + checkpoint flags** (2026-11-28): Godot's plan_marking ported (`World/Ground/TrailMarking.cs`: tape where
+      the trail needs marking - jump / rock / hairpin sections, the outside of road bends under 75 m, 22 m round section
+      ends; caution yellow / black in rock gardens + hairpins; none on forest singletracks or where a fence line runs; the
+      fence lines are planned but not drawn yet) + a pair of feather flags every 120 m (blue / red in turn, the user's
+      designs, `Art/Resources/Flags`). `MarkBake.cs` bakes each near tile's stakes, sagging tape and flags into one mesh on
+      the streaming workers (~1 ms); `MarkingView.cs` draws them with one material, `RunoutMarking.shadergraph` = HDRP Lit
+      + Godot's tape / feather-flag wind on the GPU (`Shaders/Marking/RunoutMarking.hlsl`, built by
+      `Tools/build_marking_graph.py`), wind from `_RunoutWind` (knobs on MarkingView).
+      **Fences + riding into it (same day)**: the ranch / picket fence lines are drawn in the same tile mesh (`MarkBake.FenceParts`:
+      Godot's _build_fence pieces, hashed per fence + post so any tile draws them the same; Godot's Wood049 scan in the shader,
+      kind 3, `Art/Resources/Wood`, painted pickets flaking to grey wood). `World/Ground/MarkState.cs` = what the ride has broken
+      (torn spans, stake lean / gone, smashed panels / posts) + the colliders the physics asks for (`WorldGround.colliders` ->
+      `colliders_near`: tape every 0.4 m, fence panels every 0.45 m, Godot's dictionaries), so BikeSim's own swept tape test and
+      fence smash run unchanged; `RideHost.smash` -> `Game/World/MarkingPlay.cs` = Godot's TapeSim (grab: the span pinned at both
+      stakes, carried on the drawn front tyre / fork, stretches, snaps at 7 %, halves recoil and fly as foil ribbons in the wind;
+      backing off = it springs back whole), stake_yank (lean / snap / pull out, a flying stake drags its tape, the span on its
+      other side hangs from it) and the fence smash (rails broken in two at the hit, pickets fly, a post only when hit at it
+      above 9 m/s). Flying pieces are our own small rigid bodies on the field (no PhysX). A change re-bakes that tile's marking
+      (`WorldStreamer.RedoMarking`). Test `Tools/run_in_editor.ps1 -Filter MarkingTests` (mark_*.png). Not done: Godot's newer
+      rail break (halves nailed on and swinging), splinters, the race number SNAP! pop on screen (logged), resetting it all on a
+      respawn, the ragdoll / crashed bike against fences.
 - Note: keep the project on a short path (D:\Runout): deep paths hit Windows' 260-character limit in HDRP's import.
 
 ## Commands
