@@ -29,7 +29,15 @@ namespace Runout.Game
         public bool msg_idle() => true;
         /// the bike hit a breakable (tape, fence: the world's MarkingPlay.Smash): true = it broke (the physics slows a little)
         public System.Func<GdDict, V3, V3, bool> onSmash;
-        public bool smash(GdDict c, V3 vel, V3 pos) => onSmash != null && onSmash(c, vel, pos);
+        public bool smash(GdDict c, V3 vel, V3 pos)
+        {
+            bool broke = onSmash != null && onSmash(c, vel, pos);
+            // wooden planks breaking (a torn tape is silent; Godot Game.smash)
+            if (broke && audio != null && c.has("fence")) audio.WoodCrash(System.Math.Clamp(System.Math.Sqrt(vel.x * vel.x + vel.z * vel.z) / 12.0, 0.3, 1.5));
+            return broke;
+        }
+        /// the ride's procedural sound (Game/Audio/RideAudio), null = silent
+        public RideAudio audio;
         public void rock_chips(GdDict c) { }
         public void burst(V3 pos, long n, long surf, double power) { }
         /// the crash (Godot Game.start_crash): the physics' crash state, then our crashed-bike body and the ragdoll
@@ -40,6 +48,7 @@ namespace Runout.Game
         public void start_crash(string reason)
         {
             Debug.Log("CRASH " + reason);
+            audio?.Crash();
             sim.begin_crash();
             crash?.Begin(reason.Contains("BAIL"));
             onCrash?.Invoke(reason);
@@ -54,7 +63,10 @@ namespace Runout.Game
         public void on_style(long points, string text) { }
         public void on_trick(string trick) { }
         public void on_takeoff() { }
-        public void on_landing(double air_time, double impact) { }
+        public void on_landing(double air_time, double impact)
+        {
+            if (audio != null && air_time > 0.15) audio.Landing(impact, sim.land_yaw);
+        }
         public void on_bad_landing(double k) { }
         public void ride_fx(double dt, V3 f, double va, bool in_water) { }
         public void log(string text) => Debug.Log(text);
