@@ -40,7 +40,7 @@ convert.
 ## Godot tools -> Unity editor
 | Godot | Unity |
 |---|---|
-| Tuning card (P / K / L) | Editor window generated from `TuneDefs` (same groups / sliders, live in Play mode, saved in the project) |
+| Tuning card (P / K / L) | Ride tab done: **P** in a ride = `Game/TunePanel.cs` (UI Toolkit overlay, editor + development builds only): every `TuneDefs` slider by group + search, live (`Tune.changed` refills `Sim.T`), orange = changed, "rides x" = after the bike's multipliers. Sliders saved by `TuneStore` in `<persistentDataPath>/tune.txt` (beats the ride file's); buttons load Godot's `%APPDATA%\Mini BMX\tune.cfg` or the ride file's. The ride file now carries `base.*` (Godot's sliders) + `mult.*` (bike multipliers) beside `tune.*`; `SimTests` `TUNE_CHECK=1` = rebuilt from them they equal Godot's `tune.*` exactly. Test `TunePanelTests` (screenshot `Logs/tune_panel.png`). Rider / Look tabs not ported |
 | Pose Lab, pose morph keys, Anim Studio | No custom app: additive clips on the Humanoid in Unity's **Animation window** / Animator / Timeline; our code sets each clip's time (the jump phase 0..1) and weight (its trigger) |
 | Level builder plugin | Native scene editing: **Splines** for trails, our jump / drop / rock pieces as components with gizmos, bake / checks as menu items |
 | Land Lab | Editor window with the land knobs + Scene-view preview |

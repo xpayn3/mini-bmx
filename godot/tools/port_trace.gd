@@ -95,6 +95,13 @@ func _write_ride(path: String, tune, cfg: Dictionary) -> void:
 	var keys: Array = tune.v.keys()
 	keys.sort()
 	for k in keys: lines.append("tune.%s=" % k + _num(tune.v[k]))
+	# the parts Unity's tuning panel recomputes tune.* from: the player's sliders (Tune.base) and the bike's multipliers
+	var bk: Array = tune.base.keys()
+	bk.sort()
+	for k in bk: lines.append("base.%s=" % k + _num(tune.base[k]))
+	var rk: Array = cfg.ride.keys()
+	rk.sort()
+	for k in rk: lines.append("mult.%s=" % k + _num(cfg.ride[k]))
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	f.store_string("\n".join(lines) + "\n")
 	f.close()

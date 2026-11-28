@@ -46,13 +46,21 @@ namespace Runout.Game
             // effective Tune values (the player's sliders x the bike's multipliers) and the bike config. None: Tune defaults
             var ride = BikeExtras.Parse(rideConfig != null ? rideConfig.text : "");
             Tune = new Tune();
-            var tv = new Dictionary<string, double>();
-            foreach (var row in TuneDefs.Rows) if (ride.has("tune." + row.key)) tv[row.key] = ride.f("tune." + row.key);
-            foreach (var k in Tune.FOLLOW.Keys) if (ride.has("tune." + k)) tv[k] = ride.f("tune." + k);
-            if (tv.Count > 0) Tune.set_effective(tv);
+            if (!TuneStore.Load(Tune, ride))
+            {
+                // an older ride file (effective values only): ride exactly those, no live tuning of the parts
+                var tv = new Dictionary<string, double>();
+                foreach (var row in TuneDefs.Rows) if (ride.has("tune." + row.key)) tv[row.key] = ride.f("tune." + row.key);
+                foreach (var k in Tune.FOLLOW.Keys) if (ride.has("tune." + k)) tv[k] = ride.f("tune." + k);
+                if (tv.Count > 0) Tune.set_effective(tv);
+            }
             Sim = new BikeSim(host);
             host.sim = Sim;
             Sim.T = Tune.fill(new RideParams());
+            Tune.changed += () => Tune.fill(Sim.T);   // a slider moved: the ride reads the new values from the next tick
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            gameObject.AddComponent<TunePanel>().Init(Tune, ride);   // P: the ride-feel sliders (dev only)
+#endif
 
             // the bike model + its numbers (the glb's extras) -> the drawn rig, and the same geometry for the physics
             var sh = GetComponent<SimHost>();

@@ -13,6 +13,7 @@ namespace Runout.Sim.Tests
 
         static int Main()
         {
+            if (Environment.GetEnvironmentVariable("TUNE_CHECK") == "1") return TuneCheck.Run();
             if (Environment.GetEnvironmentVariable("ALLOC_PROFILE") == "1") { AllocProfile.Run(); return 0; }
             if (Environment.GetEnvironmentVariable("ROAD_BAKE") == "1") return RoadBakeCheck.Run();
             // the world port vs Godot (WORLD_ONLY=1: just this)

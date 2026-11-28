@@ -51,11 +51,14 @@ namespace Runout.Game
             transform.rotation = Quaternion.LookRotation(tp + Vector3.up * lookUp - transform.position, Vector3.up);
         }
 
+        bool _uiDrag;
         void ReadMouse()
         {
             var m = Mouse.current;
             float dt = Time.unscaledDeltaTime;
             if (Keyboard.current != null && Keyboard.current.vKey.wasPressedThisFrame) _hold = !_hold;
+            if (UiPointer.over && !_uiDrag) m = null;   // over the tuning panel: its wheel / drag (a drag begun outside goes on)
+            _uiDrag = m != null && m.rightButton.isPressed;
             if (m != null && m.rightButton.isPressed)
             {
                 Vector2 dlt = m.delta.ReadValue();
