@@ -110,7 +110,11 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       rad (the old cap kept the bike from ever reaching the landing slope; TuneDefs.g.cs is hand-edited now). Pose (`RiderPose`):
       in the air the torso holds `FLOAT_TORSO` 0.42 rad forward of upright IN THE WORLD whatever the bike does (it folded ~65 deg
       over the bars once the pop's stand-tall wore off), the body levels 0.8 of the bike's pitch both ways, the tuck drops the hips
-      0.24 m with the chest up, arms may reach 0.95 of their length. Slow jumps (below 7.5 .. 11.5 m/s): tall approach on
+      0.24 m with the chest up, arms may reach 0.95 of their length. Matched to the slow-motion side view in
+      `GameResearch/jump/...hLL72gTTkqI...` (13:52-14:05, neutral + pop): torso in the world = 30 deg - 0.7 x the bike's pitch
+      (upright behind a +45 deg bike off the lip, ~30 deg at the peak, ~50 deg pushing it down for the landing), never hung back
+      past -5 deg; the body levels about the feet (hips over the pedals); the tuck waits until the bike comes round from
+      steep (0.25 .. 0.7 rad). Slow jumps (below 7.5 .. 11.5 m/s): tall approach on
       straight legs, a light pump (preload pose x0.3, legs' sink x0.4), the deep load only for fast, long jumps. Camera: follow
       springs x `airLoose` 0.55 in the air. `BMX_OLD_AIRFLOAT` / `BMX_OLD_SLOWJUMP` = before. Test `AirTests.JumpSideView`
       (options in Temp/air_test.txt: id, v, mode none / pop / back / fwd / whip / circle): side-view contact sheet

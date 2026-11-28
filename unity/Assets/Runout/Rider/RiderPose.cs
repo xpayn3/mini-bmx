@@ -168,7 +168,7 @@ namespace Runout.Rider
         const double PITCH_LEVEL_RATE = 2.5;
         // air float (2026-11-29, Shuttle Bums reels): how level the body stays in the world while the bike pitches (0 = with the
         // bike), the tuck's hip drop / back (m, was 0.15 / 0.03), the tuck's chest fold (rad, was 0.28)
-        const double FLOAT_TORSO = 0.42, FLOAT_REACH = 0.95, FLOAT_LEVEL = 0.8, FLOAT_HIP_DOWN = 0.24, FLOAT_HIP_BACK = -0.02, FLOAT_CHEST = 0.0;
+        const double FLOAT_TORSO = 0.52, FLOAT_TORSO_K = 0.7, FLOAT_TORSO_MIN = -0.08, FLOAT_TUCK_FROM = 0.25, FLOAT_TUCK_TO = 0.7, FLOAT_REACH = 0.95, FLOAT_LEVEL = 0.8, FLOAT_HIP_DOWN = 0.24, FLOAT_HIP_BACK = -0.02, FLOAT_CHEST = 0.0;
         // slow jumps: below SLOWJ_FROM m/s the approach is tall and light, full deep load from SLOWJ_TO; share of the preload
         // pose and of the legs' sink taken out, and how much taller he stands
         const double SLOWJ_FROM = 7.5, SLOWJ_TO = 11.5, SLOWJ_PRE = 0.7, SLOWJ_SINK = 0.6, SLOWJ_TALL = 0.04;
@@ -438,6 +438,10 @@ namespace Runout.Rider
             // top tube, knees up, chest kept up (not folded flat over the bars)
             double fa = FLOAT_OFF ? 0.0 : air_st * clampf(S("airFloat", 1.0), 0.0, 1.5);
             _fa = clampf(fa, 0.0, 1.0);
+            // (the reference stands on straight legs while the bike points up off the lip and only tucks as it comes round:
+            // with the bike steep the tuck's hip drop sat him back in a chair)
+            j_tuck *= 1.0 - _fa * sm(FLOAT_TUCK_FROM, FLOAT_TUCK_TO, wrapf(_num(p, "pitch"), -PI, PI));
+            tuck_out = j_tuck;
             pelvis.y -= lerpf(0.15, FLOAT_HIP_DOWN, clampf(fa, 0.0, 1.0)) * j_tuck;
             pelvis.x += lerpf(0.03, FLOAT_HIP_BACK, clampf(fa, 0.0, 1.0)) * j_tuck;
             {
@@ -559,7 +563,7 @@ namespace Runout.Rider
             }
             if (pit != 0.0)
             {
-                double c = Math.Cos(-pit), sn = Math.Sin(-pit), y0 = 0.3;
+                double c = Math.Cos(-pit), sn = Math.Sin(-pit), y0 = lerpf(0.3, 0.0, _fa);   // (air float: levelled about the feet: hips stay over the pedals)
                 pelvis = RotPitch(pelvis, c, sn, y0);
                 chest = RotPitch(chest, c, sn, y0);
                 double down = maxf(0.0, -baseP);
@@ -756,11 +760,14 @@ namespace Runout.Rider
             }
             if (_fa > 0.0)
             {
-                // air float: the torso holds its own angle in the WORLD (FLOAT_TORSO forward of upright) whatever the bike's pitch
-                // does under it; the bike frame's up is tilted back by the drawn pitch, so the angle in the frame is that + pitch.
+                // air float: the torso's angle in the WORLD = FLOAT_TORSO forward of upright - FLOAT_TORSO_K x the bike's pitch (the bike
+                // swings a lot, the body a little); the bike frame's up is tilted back by the drawn pitch, so the angle in the frame is that + pitch.
                 // Fades for the landing reach and in flips (they own the body there)
-                double fk2 = _fa * (1.0 - 0.6 * sm_reach) * (1.0 - clampf(_num(p, "flipExt") + _num(p, "flipArch"), 0.0, 1.0)) * (1.0 - sm(0.9, 1.4, absf(raw_p)));
-                double ta2 = clampf(raw_p, -1.0, 1.0) + FLOAT_TORSO;
+                double fk2 = _fa * (1.0 - 0.3 * sm_reach) * (1.0 - clampf(_num(p, "flipExt") + _num(p, "flipArch"), 0.0, 1.0)) * (1.0 - sm(1.35, 1.75, absf(raw_p)));
+                // (measured off a slow-motion side view of a dirt jump, research/jump hLL72gTTkqI 13:52-14:05: bike +45 deg off the lip
+                // -> torso ~upright behind it; +15 at the peak -> ~30 forward; -30 coming down -> ~50 forward, pushing the bike away)
+                double rp2 = clampf(raw_p, -1.0, 1.2);
+                double ta2 = maxf(FLOAT_TORSO - FLOAT_TORSO_K * rp2, FLOAT_TORSO_MIN) + rp2;   // (never hung back past FLOAT_TORSO_MIN)
                 double cur = Math.Atan2(chest.x - pelvis.x, chest.y - pelvis.y);
                 double a2 = cur + wrapf(ta2 - cur, -PI, PI) * fk2;
                 double tl = Math.Sqrt((chest.x - pelvis.x) * (chest.x - pelvis.x) + (chest.y - pelvis.y) * (chest.y - pelvis.y));
