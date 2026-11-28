@@ -62,12 +62,14 @@ namespace Runout.EditorTools
 
             Directory.CreateDirectory(Path.GetDirectoryName(MAT));
             var m = AssetDatabase.LoadAssetAtPath<Material>(MAT);
-            var sh = Shader.Find("HDRP/TerrainLit");
+            // our terrain Shader Graph (HDRP's terrain graph + the trail surface, Tools/build_terrain_graph.py); HDRP's own as a fallback
+            var sh = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Runout/Shaders/Terrain/RunoutTerrain.shadergraph") ?? Shader.Find("HDRP/TerrainLit");
             if (m == null) { m = new Material(sh); AssetDatabase.CreateAsset(m, MAT); }
             m.shader = sh;
             m.SetFloat("_EnableHeightBlend", 1f);
             m.SetFloat("_HeightTransition", 0.15f);
             m.SetFloat("_EnableInstancedPerPixelNormal", 1f);
+            m.SetFloat("_SupportDecals", 0f);   // (HDRP 17.3 terrain graph + decal surface gradient doesn't compile; see build_terrain_graph.py)
             HDMaterial.ValidateMaterial(m);
             EditorUtility.SetDirty(m);
 

@@ -101,6 +101,35 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       Not done: a long-cage (Eagle-class) mech for 10-52+ cassettes (the HDA's "built" rd_type 0 is the way), a
       procedural cassette per build (the wheel's is fixed), the ring mesh for other chainrings, the physics changing
       gear before the chain has climbed (it switches at once), shift clips + the mech load only in the editor.
+- [x] **Trail surface** (2026-11-28): Godot's ground.gdshader road on Unity's terrain. `RunoutTerrain.shadergraph` = HDRP's own
+      terrain graph + one Custom Function node (`Shaders/Terrain/RunoutRoad.hlsl`), built by `Tools/build_terrain_graph.py`
+      (re-run after an HDRP upgrade). Per near tile `World/Ground/RoadBake.cs` bakes the trail frame on the streaming workers
+      (across / along / racing line / run-off skids, road, dry, jump, air, corner load, dirt colour, forest; ~110 ms a tile);
+      the shader draws the ragged warped edge, the Poly Haven scans (Art/Resources/TrailScan, CC0) height-blended with
+      parallax, nine ridden lines, prints, stray lines, playful marks, skids, damp soil + puddles (real SSR water), stony
+      shoulder, forest litter, jump tracks, regional drift; the dirt's brightness follows Unity's land layers. Knobs + debug
+      views on `RoadSurface` (auto-added to the WorldStreamer). Cost ~0.25 ms GPU with the trail filling the view. Test:
+      `Tools/run_in_editor.ps1 -Filter RoadTests` (shots in Logs/road_*.png). Terrain decals are off: HDRP 17.3's terrain
+      graph doesn't compile with decal surface gradients. Not done: Godot's swept edge profile (bank / verge / gutter) in the
+      heights (needs 0.25 m near tiles), live tyre prints / ruts, snow and tundra ground, narrower trails.
+      **Land + rocks (same day)**: Unity's land layers are hex-tiled (`RunoutLayerHex.shadersubgraph` = Shader Graph's terrain
+      "Layer Standard" with its three samples as `RunoutHexTile.hlsl`: three offset reads on a triangle grid, Heitz / Mikkelsen),
+      so the 2 m layer tiles no longer line up into a grid from afar; the trail scans are hex-tiled up close the same way (they
+      drew diagonal stripes); slow land colour patches (Godot's ground_macro + a ~110 m warm / cool shift). Rocks along the
+      trail = Godot's _roadside_rocks / _brink_rocks / _brink_stone (`World/Ground/RoadRocks.cs`, same rules, tries scaled to
+      the 128 m tile, ~1-10 ms a tile on the workers), drawn by `Game/World/RoadRocksView.cs` with GPU instancing (32 m cells,
+      full scan within 25 m, light mesh to 320 m, pebbles to 45 m, no pebble shadows), the Poly Haven rock scans prepared by
+      `Tools/prep_rock_scans.py` (Godot's rock look baked into the textures, plain HDRP Lit). Not done: the rocks' colliders
+      (visual only), a per-rock tint from the ground, Godot's "blocked" spots (no signs / fences in Unity yet).
+      **Edge profile (same day)**: near tiles are 0.25 m (`resolution` 513) and carry Godot's drawn-only detail
+      (`TerrainField.drawn_detail` = micro_detail: the trail's swept edge cross-section - shoulder, bank step, grass top,
+      gutter - plus grain / potholes / rills); the bank step and gutter are widened to >= 0.5 m in the heights
+      (`WorldStreamer.GRID_BANK`: a one-cell step caught the sun as rows of dots) and the shader draws the sharp profile per
+      pixel from its numbers (RoadBake E / F textures): bare soil on the bank face, shade at its foot, rain water in the gutter,
+      the sharp slope only up close; the 0.3 m grain is left out of the heights (aliased). Tyres ride what's drawn. Heights go
+      up a band a frame (4 bands + the LOD sync: ~3 ms each, was 16 ms at once). The dirt / land edge blends through the land
+      layers' own height maps (Unpack Material's Height). Brink stones come in clusters per side with bare stretches;
+      boulders only in rocky stretches, >= 45 m apart, part-sunk and tilted; rocks under ~3 px aren't drawn.
 - Note: keep the project on a short path (D:\Runout): deep paths hit Windows' 260-character limit in HDRP's import.
 
 ## Commands

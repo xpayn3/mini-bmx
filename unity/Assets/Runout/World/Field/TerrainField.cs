@@ -1342,6 +1342,10 @@ public sealed partial class TerrainField
 	const double CORNER_K0 = 0.0125;
 	const double CORNER_K1 = 0.07;
 
+	/// (road bake) where a run-off skid sits across the trail / how strong it is, at course point i + t (after query())
+	public double runoff_place(long i, double t) => cRO[i] + (cRO[i + 1] - cRO[i]) * t;
+	public double runoff_strength(long i, double t) => cROS[i] + (cROS[i + 1] - cROS[i]) * t;
+
 	/// where the ridden line sits across the trail (TerrainField.line_off)
 	public double line_off(double x, double z)
 	{
@@ -2693,13 +2697,35 @@ public sealed partial class TerrainField
 	/// running down banked faces. Zero away from the trail.
 	private double _gut_last;
 	private double _bank_last;   // micro_detail's bank step face at the last point (0..1): ground.gdshader draws bare soil there   // micro_detail's gutter at the last point asked, 0..1 of a deep one (fine_ground passes it to the shader)
+	/// (Unity) the drawn ground's detail at a point (micro_detail: grain, potholes, ragged edge, rills, the swept edge profile);
+	/// afterwards pf_* hold the edge profile's numbers there (0 = no profile: away from the trail / on a jump)
+	/// (Unity: noFineGrain leaves out the 0.3 m grain: on a 0.25 m heightmap it aliases into rows of dots; the shader draws it)
+	/// gridBank > 0 widens the bank step and the gutter to at least that (m) for a heightmap: a 15 cm step one 0.25 m cell
+	/// wide caught the sun as rows of single bright pixels far off; the road shader draws the sharp part per pixel
+	public double drawn_detail(double x, double z, bool noFineGrain = false, double gridBank = 0.0)
+	{
+		_no_fine = noFineGrain;
+		_grid_bank = gridBank;
+		double d = micro_detail(x, z);
+		_no_fine = false;
+		_grid_bank = 0.0;
+		return d;
+	}
+	private bool _no_fine;
+	private double _grid_bank;
+	/// the swept edge profile at the last drawn_detail point (m): shoulder width / rise, bank width / step, flat top, gutter
+	/// depth, the trail's half-width, how much of it applies (1 - jump)
+	public double pf_sw, pf_sh, pf_bw, pf_bh, pf_top, pf_gd, pf_w, pf_k;
+
 	private double micro_detail(double x, double z)
 	{
 		_gut_last = 0.0;
 		_bank_last = 0.0;
+		pf_sw = pf_sh = pf_bw = pf_bh = pf_top = pf_gd = pf_w = pf_k = 0.0;
 		query(x, z);
 		double w = q_w;
 		double dtr = q_d;
+		if (double.IsNaN(w) || double.IsNaN(dtr) || double.IsInfinity(dtr)) return 0.0;   // (no trail near: Godot only asked near one)
 		double near = 1.0 - sm(w + 5.0, w + 16.0, dtr);
 		if (near <= 0.0)
 			return 0.0;
@@ -2714,7 +2740,7 @@ public sealed partial class TerrainField
 			query(x, z);
 		}
 		double keep = (1.0 - 0.85 * wear) * rf;
-		double d = (0.012 * noise(x * 3.1 + 7.7, z * 3.1 - 2.3) + 0.026 * noise(x * 0.9 + 3.1, z * 0.9 + 11.3)) * near * (0.35 + 0.65 * onT) * keep;
+		double d = ((_no_fine ? 0.0 : 0.012 * noise(x * 3.1 + 7.7, z * 3.1 - 2.3)) + 0.026 * noise(x * 0.9 + 3.1, z * 0.9 + 11.3)) * near * (0.35 + 0.65 * onT) * keep;
 		// (no washboard: a 0.75 m ripple is finer than this 0.25 m mesh can carry and aliased into ~2 m stripes across the trail)
 		// potholes / washouts on the road
 		double cell = Math.Floor(qs / 37.0);
@@ -2771,15 +2797,21 @@ public sealed partial class TerrainField
 				double bw = 0.14 + 0.16 * (1.0 - n2) + 0.6 * wSm;                          // bank width (steep = narrow)
 				double bh = (0.06 + 0.16 * n2) * (0.5 + 0.5 * wk) * (wBk + 0.6 * wGu);     // bank step
 				double top = 1.5 + 1.5 * nv;                                               // flat grass top before it eases out
+				double jmk = 1.0 - jump_mask(x, z);
+				pf_sw = sw; pf_sh = sh; pf_bw = bw; pf_bh = bh; pf_top = top; pf_w = w; pf_k = jmk;
+				pf_gd = (wGu > 0.0 && w > 0.5) ? (0.03 + 0.04 * n2) * wGu : 0.0;
+				query(x, z);   // (jump_mask moved the trail lookup)
 				if (bh > 0.015)
 					_bank_last = Math.Clamp(1.0 - Math.Abs(o - (sw + bw * 0.5)) / (bw * 0.5 + 0.03), 0.0, 1.0) * Math.Min(1.0, bh / 0.07) * (1.0 - jump_mask(x, z));
+				double bwg = Math.Max(bw, _grid_bank);   // (Unity heightmap: the step widened, the shader sharpens it)
 				double prof = sh * sm(-0.15, sw, o)
-					+ bh * sm(sw, sw + bw, o)
-					- (sh + bh) * sm(sw + bw + top, sw + bw + top + 2.0, o);
+					+ bh * sm(sw, sw + bwg, o)
+					- (sh + bh) * sm(sw + bwg + top, sw + bwg + top + 2.0, o);
 				// the gutter: dug along the foot of the bank
 				if (wGu > 0.0 && w > 0.5)
 				{
-					double gc = 1.0 - Math.Abs(o - (sw - 0.12)) / 0.24;
+					double gw = Math.Max(0.24, _grid_bank * 0.8);
+					double gc = 1.0 - Math.Abs(o - (sw - 0.12)) / gw;
 					if (gc > 0.0)
 					{
 						double gd = (0.03 + 0.04 * n2) * wGu * gc * gc * (3.0 - 2.0 * gc);

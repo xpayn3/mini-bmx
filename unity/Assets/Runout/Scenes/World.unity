@@ -776,7 +776,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Runout.Game::Runout.Game.WorldStreamer
   tables: World/setup_4242.rwd
   tileSize: 128
-  resolution: 257
+  resolution: 513
   radius: 3
   terrainMaterial: {fileID: 2100000, guid: f23545b15954e1f48915d5c3143b77d9, type: 2}
   layers:

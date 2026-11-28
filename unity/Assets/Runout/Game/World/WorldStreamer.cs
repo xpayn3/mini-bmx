@@ -41,7 +41,8 @@ namespace Runout.Game
         [Tooltip("0 any, 1 green hills, 2 rocky mountains, 3 dune sea, 4 red canyons")] [Range(0, 4)] public int biome = 0;
         [Header("Near land")]
         [Tooltip("metres per tile side")] public float tileSize = 128f;
-        [Tooltip("height samples per tile side (2^n + 1): 257 over 128 m = 0.5 m")] public int resolution = 257;
+        [Tooltip("height samples per tile side (2^n + 1): 513 over 128 m = 0.25 m (the trail's swept edge profile needs it)")] public int resolution = 513;
+        [Tooltip("the trail surface's data per tile side (257 over 128 m = 0.5 m)")] public int roadResolution = 257;
         [Tooltip("splat texels per tile side (256 over 128 m = 0.5 m)")] public int splatResolution = 256;
         [Tooltip("tiles kept each side of the one under the camera (3 = 0.5 m land ~450 m out)")] public int radius = 3;
         [Tooltip("Unity terrain pixel error: lower = finer LOD further out")] public float pixelError = 3f;
@@ -55,6 +56,9 @@ namespace Runout.Game
         [Header("Look")]
         [Tooltip("drawn terrain material (none = HDRP's default Terrain Lit)")] public Material terrainMaterial;
         public TerrainLayer[] layers;
+        [Tooltip("the trail surface on near tiles (RoadBake data for Shaders/Terrain/RunoutRoad.hlsl); off = Unity's splat trail")]
+        public bool roadSurface = true;
+        [Tooltip("near tiles carry the drawn ground's detail (the trail's swept edge profile, grain, potholes)")] public bool drawnDetail = true;
         [Tooltip("print streaming timings (worst main-thread stage)")] public bool log = true;
 
         public const float MIN_Y = -200f, SIZE_Y = 1000f;   // heights stored 0..1 over this range (~1.5 cm steps)
@@ -76,6 +80,8 @@ namespace Runout.Game
             public readonly ConcurrentQueue<Tile> done = new ConcurrentQueue<Tile>();
             public readonly Queue<Tile> splatQ = new Queue<Tile>();
             public readonly Queue<Tile> objQ = new Queue<Tile>();   // heights in, Terrain object next
+            public Tile uploading;          // its heights going to the GPU a band a frame (a 0.25 m tile at once was ~16 ms)
+            public float[,] band;           // (main thread) one band of rows
         }
 
         sealed class Tile
@@ -88,6 +94,10 @@ namespace Runout.Game
             public int stage;               // 0 filling, 1 heights ready, 2 drawn without splat, 3 done
             public TerrainData data;        // stage 1a: heights in, no Terrain yet
             public bool holesDirty;         // far: the near tiles over it changed
+            public int upBand;              // heights upload progress (UploadStep)
+            public RoadBake road;           // worker -> stage 2: the trail surface's data (near tiles)
+            public Texture2D[] roadTex;     // its textures while the tile lives
+            public List<RoadRocks.Rock> rocks;   // worker -> stage 2: the stones along the trail (near tiles)
         }
 
         Ring _near, _far;
@@ -130,6 +140,8 @@ namespace Runout.Game
         void Awake()
         {
             if (GetComponent<WorldOrigin>() == null) gameObject.AddComponent<WorldOrigin>();   // big world: floating origin
+            if (GetComponent<RoadSurface>() == null) gameObject.AddComponent<RoadSurface>();   // the trail surface's look
+            _rocks = GetComponent<RoadRocksView>() ?? gameObject.AddComponent<RoadRocksView>();   // the stones along it
             Load();
         }
 
@@ -212,11 +224,25 @@ namespace Runout.Game
                 for (int i = 0; i < n; i++)
                 {
                     double y = f.height(ox + i * step, -uz) - r.drop;
+                    // near tiles: the drawn ground's detail (Godot's fine mesh: the trail's swept edge profile - shoulder, bank
+                    // step, grass top, gutter - grain, potholes, rills). Drawn only: the physics rides the smooth field; the tyres
+                    // read what's drawn (DrawnHeight), as Godot's tyre fit
+                    if (!r.far && drawnDetail) y += f.drawn_detail(ox + i * step, -uz, noFineGrain: true, gridBank: GRID_BANK);
                     h[j, i] = Mathf.Clamp01((float)((y - MIN_Y) / SIZE_Y));
                 }
             }
             t.heights = h;
-            if (layers != null && layers.Length == LAYERS.Length) t.alphas = Splat(f, r, ox, oz, h, step);
+            bool road = roadSurface && !r.far;
+            if (layers != null && layers.Length == LAYERS.Length) t.alphas = Splat(f, r, ox, oz, h, step, road);
+            if (road)
+            {
+                var rb = TakeRoad();
+                rb.Bake(f, ox, oz, r.size, roadResolution);
+                if (rb.any) t.road = rb; else GiveRoad(rb);
+                var rl = new List<RoadRocks.Rock>();
+                RoadRocks.Bake(f, ox, oz, r.size, seed, rl);
+                if (rl.Count > 0) t.rocks = rl;
+            }
             t.stage = 1;
         }
 
@@ -224,7 +250,7 @@ namespace Runout.Game
 
         /// the ground layers from the field: the trail's packed core and loose edge (trail()), rock on faces steeper than
         /// ~32-42 deg, mud at the water's edge, forest floor / dry gravel by biome, grass elsewhere
-        float[,,] Splat(TerrainField f, Ring r, double ox, double oz, float[,] hn, double hstep)
+        float[,,] Splat(TerrainField f, Ring r, double ox, double oz, float[,] hn, double hstep, bool road)
         {
             int n = r.splat, hres = r.res, L = LAYERS.Length;
             var a = TakeA(n, L);
@@ -242,7 +268,8 @@ namespace Runout.Game
                     double y = hn[hj, hi] * SIZE_Y + MIN_Y + r.drop;
                     f.biome(x, z);
                     System.Array.Clear(w, 0, L);
-                    float trail = (float)System.Math.Max(f.trail(x, z), f.jump_mask(x, z));
+                    // (with the road surface on, the trail is drawn by the shader per pixel: the splat is the land under it)
+                    float trail = road ? 0f : (float)System.Math.Max(f.trail(x, z), f.jump_mask(x, z));
                     float core = Sm(0.55, 0.92, trail);
                     w[PACKED] = core;
                     w[GRAVEL] = (trail - core) * 1.2f;
@@ -271,24 +298,52 @@ namespace Runout.Game
         /// stage 1: the Terrain with its heights, over two frames (MakeData: heights; MakeTerrain: the Terrain object)
         void MakeTerrain(Tile t)
         {
-            if (t.data == null) MakeData(t);
+            if (t.data == null || t.upBand <= BANDS) MakeData(t);
             MakeObject(t);
         }
 
         void MakeData(Tile t)
         {
+            while (!UploadStep(t)) { }
+        }
+
+        const int BANDS = 4;
+        /// m: the trail's bank step / gutter at least this wide in the heights (RunoutRoad.hlsl ROAD_GRID_BANK: the same)
+        public const double GRID_BANK = 0.5;
+
+        /// one step of a tile's heights reaching Unity: BANDS bands of rows (SetHeightsDelayLOD), then the LOD rebuild
+        /// (SyncHeightmap) as a step of its own; true once the TerrainData is ready
+        bool UploadStep(Tile t)
+        {
             var r = t.ring;
             _psw.Restart();
-            var td = new TerrainData { heightmapResolution = r.res };
-            td.size = new Vector3(r.size, SIZE_Y, r.size);
-            td.SetHeightsDelayLOD(0, 0, t.heights);
+            if (t.data == null)
+            {
+                t.data = new TerrainData { heightmapResolution = r.res };
+                t.data.size = new Vector3(r.size, SIZE_Y, r.size);
+                t.upBand = 0;
+            }
+            var td = t.data;
+            int n = r.res, rows = (n - 1) / BANDS + 1;
+            if (t.upBand < BANDS)
+            {
+                if (r.band == null || r.band.GetLength(0) != rows || r.band.GetLength(1) != n) r.band = new float[rows, n];
+                int y0 = t.upBand * (rows - 1);
+                for (int j = 0; j < rows; j++)
+                    for (int i = 0; i < n; i++) r.band[j, i] = t.heights[y0 + j, i];
+                td.SetHeightsDelayLOD(0, y0, r.band);
+                t.upBand++;
+                Part(r.far ? "far heights" : "heights");
+                return false;
+            }
             td.SyncHeightmap();
-            Part(r.far ? "far heights" : "heights");
+            Part(r.far ? "far sync" : "sync");
             GiveH(t.heights);
             t.heights = null;
             if (layers != null && layers.Length > 0) td.terrainLayers = layers;
             td.baseMapResolution = 32;   // (never drawn: basemapDistance is past the far ring; keeps it free if Unity bakes one)
-            t.data = td;
+            t.upBand = BANDS + 1;
+            return true;
         }
 
         void MakeObject(Tile t)
@@ -313,7 +368,7 @@ namespace Runout.Game
             if (r.far) ter.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.TwoSided;
             if (terrainMaterial != null) ter.materialTemplate = terrainMaterial;
             t.terrain = ter;
-            t.stage = t.alphas != null ? 2 : 3;
+            t.stage = t.alphas != null || t.road != null ? 2 : 3;
             Part(r.far ? "far create" : "create");
             if (r.far) t.holesDirty = true;   // (its holes: a stage of their own, next frames)
             else MarkFar(t.key);
@@ -347,7 +402,59 @@ namespace Runout.Game
                 GiveA(t.alphas);
             }
             t.alphas = null;
+            if (t.terrain != null) ApplyRoad(t);
             t.stage = 3;
+        }
+
+        readonly ConcurrentBag<RoadBake> _roadPool = new ConcurrentBag<RoadBake>();
+        RoadBake TakeRoad() => _roadPool.TryTake(out var b) ? b : new RoadBake();
+        void GiveRoad(RoadBake b) => _roadPool.Add(b);
+        MaterialPropertyBlock _mpb;
+        static readonly int RoadA = Shader.PropertyToID("_RoadA"), RoadB = Shader.PropertyToID("_RoadB"),
+            RoadC = Shader.PropertyToID("_RoadC"), RoadD = Shader.PropertyToID("_RoadD"), RoadOn = Shader.PropertyToID("_RoadOn"),
+            RoadE = Shader.PropertyToID("_RoadE"), RoadF = Shader.PropertyToID("_RoadF");
+
+        /// the trail surface's textures on a near tile (one texel per heightmap vertex: bilinear, clamped, no mips)
+        RoadRocksView _rocks;
+
+        void ApplyRoad(Tile t)
+        {
+            if (t.rocks != null && _rocks != null) { _rocks.SetTile(t.key, t.rocks); t.rocks = null; }
+            var rb = t.road;
+            t.road = null;
+            _mpb ??= new MaterialPropertyBlock();
+            _mpb.Clear();
+            if (rb != null)
+            {
+                _psw.Restart();
+                int n = rb.n;
+                Texture2D Make(TextureFormat fmt, string name)
+                {
+                    var tx = new Texture2D(n, n, fmt, false, true) { name = name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                    return tx;
+                }
+                var a = Make(TextureFormat.RGBAFloat, "RoadA"); a.SetPixelData(rb.a, 0); a.Apply(false, true);
+                var b = Make(TextureFormat.RGBA32, "RoadB"); b.SetPixelData(rb.b, 0); b.Apply(false, true);
+                var c = Make(TextureFormat.RGBA32, "RoadC"); c.SetPixelData(rb.c, 0); c.Apply(false, true);
+                var d = Make(TextureFormat.RGBA32, "RoadD"); d.SetPixelData(rb.d, 0); d.Apply(false, true);
+                var e = Make(TextureFormat.RGBAFloat, "RoadE"); e.SetPixelData(rb.e, 0); e.Apply(false, true);
+                var fp = Make(TextureFormat.RGBAFloat, "RoadF"); fp.SetPixelData(rb.fp, 0); fp.Apply(false, true);
+                t.roadTex = new[] { a, b, c, d, e, fp };
+                _mpb.SetTexture(RoadE, e); _mpb.SetTexture(RoadF, fp);
+                _mpb.SetTexture(RoadA, a); _mpb.SetTexture(RoadB, b); _mpb.SetTexture(RoadC, c); _mpb.SetTexture(RoadD, d);
+                _mpb.SetFloat(RoadOn, 1f);
+                GiveRoad(rb);
+                Part("road");
+            }
+            else _mpb.SetFloat(RoadOn, 0f);
+            t.terrain.SetSplatMaterialPropertyBlock(_mpb);
+        }
+
+        static void DropRoad(Tile t)
+        {
+            if (t.roadTex == null) return;
+            foreach (var tx in t.roadTex) if (tx != null) Destroy(tx);
+            t.roadTex = null;
         }
 
         /// the far tile under a near tile needs its holes redone
@@ -455,13 +562,28 @@ namespace Runout.Game
                 }
                 if (o.data != null) { Destroy(o.data); o.data = null; }
             }
+            // a tile's heights on their way up (a band a frame, then the LOD rebuild)
+            if (r.uploading != null)
+            {
+                var u = r.uploading;
+                if (!r.tiles.TryGetValue(u.key, out var cu) || cu != u)
+                {
+                    r.uploading = null;
+                    if (u.data != null) { Destroy(u.data); u.data = null; }
+                    Recycle(u);
+                    return false;
+                }
+                bool ready = UploadStep(u);
+                What(r.far ? "far heights" : "near heights", u.key);
+                if (ready) { r.uploading = null; r.objQ.Enqueue(u); if (r.far) _farGap = farEvery; }
+                return true;
+            }
             if (r.far && _farGap > 0) return false;   // far heights spaced out (each is a GPU upload spike)
             while (r.done.TryDequeue(out var t))
             {
                 if (!r.tiles.TryGetValue(t.key, out var cur) || cur != t) { Recycle(t); continue; }   // dropped meanwhile
-                MakeData(t);
-                if (r.far) _farGap = farEvery;
-                r.objQ.Enqueue(t);
+                r.uploading = t;
+                UploadStep(t);
                 What(r.far ? "far heights" : "near heights", t.key);
                 return true;
             }
@@ -484,6 +606,8 @@ namespace Runout.Game
                 var o = r.tiles[k];
                 r.tiles.Remove(k);
                 if (o.terrain != null) { Destroy(o.terrain.terrainData); Destroy(o.terrain.gameObject); o.terrain = null; }
+                DropRoad(o);
+                if (!r.far && _rocks != null) _rocks.RemoveTile(k);
                 Recycle(o);
                 if (!r.far) MarkFar(k);
                 LinkAround(r, k);
@@ -494,6 +618,8 @@ namespace Runout.Game
         {
             if (t.heights != null) { GiveH(t.heights); t.heights = null; }
             if (t.alphas != null) { GiveA(t.alphas); t.alphas = null; }
+            if (t.road != null) { GiveRoad(t.road); t.road = null; }
+            t.rocks = null;
         }
 
         string _whatKind = "";
@@ -536,7 +662,10 @@ namespace Runout.Game
             foreach (var r in new[] { _near, _far })
                 if (r != null)
                     foreach (var t in r.tiles.Values)
+                    {
                         if (t.terrain != null) Destroy(t.terrain.terrainData);
+                        DropRoad(t);
+                    }
             _forks?.Dispose();
         }
     }
