@@ -19,6 +19,7 @@ namespace Runout.Tests
     public class AirTests
     {
         Quaternion _h0; bool _h0Set;
+        double _hd0, _yawAcc; bool _hd0Set;
 
         [UnityTest]
         public IEnumerator JumpSideView()
@@ -80,7 +81,7 @@ namespace Runout.Tests
             int shot = 0;
             bool wasAir = false, landed = false;
             float maxRel = 0f, maxTorso = 0f, sumTorso = 0f, maxBike = -999f, minBike = 999f; int nAir = 0;
-            float landT = -1f, handMax = 0f, handMin = 999f, elbowMin = 999f, barHipMin = 999f;
+            float landT = -1f, handMax = 0f, handMin = 999f, elbowMin = 999f, barHipMin = 999f, yawMax = 0f, leanMax = 0f, twMax = 0f;
             while (t < 12f)
             {
                 t += Time.deltaTime;
@@ -90,12 +91,25 @@ namespace Runout.Tests
                 inp.v.Clear();
                 if (!air && !wasAir && sim.v < v0 - 0.2 && lipIn > 8.0) inp.set("throttle", 1.0);   // (coasts the last 8 m: cranks level)
                 if (mode == "pop" && !air && !wasAir) inp.set("hop", lipIn > 0.4 ? 1.0 : 0.0);
+                // tricks wound up at the lip (stick into it, as the game asks), held in the air
+                bool atLip = !air && !wasAir && lipIn < 4.0;
+                if (atLip || air)
+                {
+                    inp.set("pad", 1.0);
+                    float a0 = airT;
+                    if (mode == "spin" && a0 < 1.15f) inp.set("body_lean", 1.0);
+                    if (mode == "flip" && a0 < 1.1f) inp.set("body_fwd", -1.0);
+                    if (mode == "whiplip" && a0 < 0.5f) inp.set("body_lean", 0.75);
+                }
                 if (air)
                 {
                     float a = airT;
                     if (mode == "back") inp.set("body_fwd", a < 0.5f ? -0.8 : 0.0);
                     if (mode == "fwd") inp.set("body_fwd", a < 0.5f ? 0.8 : 0.0);
                     if (mode == "whip") inp.set("body_lean", a < 0.55f ? 0.75 : 0.0);
+                    if (mode == "table") inp.set("body_lean", a < 0.6f ? 0.65 : 0.0);
+                    if (mode == "turndown") { if (a < 0.6f) { inp.set("body_lean", 0.6); inp.set("body_fwd", 0.6); } }
+                    if (mode == "nose") inp.set("body_fwd", a < 0.6f ? 1.0 : 0.0);
                     if (mode == "circle") { inp.set("body_lean", 0.7 * Mathf.Sin(a * 6f)); inp.set("body_fwd", 0.7 * Mathf.Cos(a * 6f)); }
                     inp.set("pad", 1.0);
                 }
@@ -129,6 +143,11 @@ namespace Runout.Tests
                     maxTorso = Mathf.Max(maxTorso, Mathf.Abs(torso));
                     maxBike = Mathf.Max(maxBike, bike); minBike = Mathf.Min(minBike, bike);
                     maxRel = Mathf.Max(maxRel, Mathf.Abs(bike + torso));
+                    if (!_hd0Set) { _hd0 = sim.heading; _hd0Set = true; }
+                    _yawAcc += BikeSim.ang_diff(_hd0, sim.heading); _hd0 = sim.heading;   // (summed frame by frame: heading wraps at +-180)
+                    yawMax = Mathf.Max(yawMax, Mathf.Abs((float)(_yawAcc * Mathf.Rad2Deg)));
+                    leanMax = Mathf.Max(leanMax, Mathf.Abs((float)(sim.bike_lean * Mathf.Rad2Deg)));
+                    twMax = Mathf.Max(twMax, Mathf.Abs((float)(sim.air_tw * Mathf.Rad2Deg)));
                     log.AppendLine($"AIRLOG t={airT:0.000} bike={bike:0.0} tilt={sim.air_tilt * Mathf.Rad2Deg:0.0} air_w={sim.air_w:0.00} torso={torso:0.0} hand={hand:0.0} elbow={elbow:0} barhip={barHip:0.00} y={sim.y:0.00} lean={sim.bike_lean * Mathf.Rad2Deg:0.0} tw={sim.air_tw * Mathf.Rad2Deg:0.0} lp={sim._land_pitch * Mathf.Rad2Deg:0.0} lt={sim._land_t:0.00} pro={sim.pro_flight} help={sim.air_help:0.00} own={sim._air_own:0.00}");
                 }
                 // shots from just before the lip through the landing
@@ -165,6 +184,7 @@ namespace Runout.Tests
             string dir = Path.Combine(Application.dataPath, "..", "Logs");
             File.WriteAllBytes(Path.Combine(dir, $"air_{id}_{mode}{(camMode == "side" ? "" : "_" + camMode)}.png"), sheet.EncodeToPNG());
             File.WriteAllText(Path.Combine(dir, $"air_{id}_{mode}.txt"), log.ToString());
+            Debug.Log($"AIRTRICK id={id} mode={mode} pitch {minBike:0}..{maxBike:0} lay-over {leanMax:0} whip {twMax:0} heading turned {yawMax:0} deg, landed={landed} crashed={sim.crash_on}");
             Debug.Log($"AIRTEST id={id} mode={mode} v0={v0 * 3.6:0.0} km/h air={airT:0.00} s bike {minBike:0}..{maxBike:0} deg, torso |mean| {(nAir > 0 ? sumTorso / nAir : 0):0} max {maxTorso:0} deg, bike vs body max {maxRel:0} deg, hand turned vs bike {handMin:0}..{handMax:0} deg, elbow min {elbowMin:0} deg, hands-hips min {barHipMin:0.00} m, crashed={sim.crash_on} floatK={BikeSim.AIR_FLOAT_K} airFloat={sim.T.get("airFloat", -1)} airTilt={sim.T.get("airTilt", -1):0.00}");
             Object.Destroy(camGo);
             Assert.IsTrue(landed, "landed");
