@@ -157,6 +157,7 @@ namespace Runout.Game
             Field = w.field;
             Course = w.course;
             Ground = new WorldGround(Field) { drawn = DrawnHeight };
+            Ground.rocks = new RockDomes();   // the drawn brink stones / boulders as domes the tyres ride (ApplyRoad / unload)
             var main = Field;
             _forks = new ThreadLocal<TerrainField>(() => { lock (main) return main.fork(); });
             Debug.Log($"WorldStreamer: world seed {seed} built in {sw.Elapsed.TotalMilliseconds:0} ms ({Course.length / 1000.0:0.0} km of trail, {Tables.route_feats.Count} route features)");
@@ -419,6 +420,7 @@ namespace Runout.Game
 
         void ApplyRoad(Tile t)
         {
+            if (t.rocks != null && Ground != null && Ground.rocks != null) Ground.rocks.SetTile(t.key.x, t.key.y, t.rocks, Field);
             if (t.rocks != null && _rocks != null) { _rocks.SetTile(t.key, t.rocks); t.rocks = null; }
             var rb = t.road;
             t.road = null;
@@ -608,6 +610,7 @@ namespace Runout.Game
                 if (o.terrain != null) { Destroy(o.terrain.terrainData); Destroy(o.terrain.gameObject); o.terrain = null; }
                 DropRoad(o);
                 if (!r.far && _rocks != null) _rocks.RemoveTile(k);
+                if (!r.far && Ground != null && Ground.rocks != null) Ground.rocks.RemoveTile(k.x, k.y);
                 Recycle(o);
                 if (!r.far) MarkFar(k);
                 LinkAround(r, k);

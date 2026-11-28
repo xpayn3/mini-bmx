@@ -15,8 +15,8 @@ namespace Runout.World
     ///             at a low chance, >= BOULDER_GAP m apart, sunk a fifth into the ground and tilted the way they settled
     /// Mesh kinds = Poly Haven scans: dry country (b_dry > 0.45) the Namaqualand boulder + stone set, else boulder_01 /
     /// rock_09 + the stones. Godot coordinates (x, z), y = the ground's height.
-    /// Not ported: Godot's "blocked" spots (signs, fences, sheds: Unity has none yet) and the rocks' colliders (the
-    /// physics reads the field; Godot's brink stones are dome colliders you can hit when running wide).
+    /// Not ported: Godot's "blocked" spots (signs, fences, sheds: Unity has none yet). The brink stones' colliders are
+    /// RockDomes (domes in the ride's ground height, sized from the drawn meshes).
     public static class RoadRocks
     {
         public const int BOULDER01 = 0, NBOULDER02 = 1, ROCK09 = 2, STONE_A = 3;   // STONE_A .. STONE_A + 4: the stone set
@@ -30,6 +30,7 @@ namespace Runout.World
             public byte kind;
             public bool dry;      // the country's tone (warm sandstone grey / cool grey)
             public bool pebble;   // small: drawn only near the camera, light mesh
+            public bool solid;    // a brink stone / boulder the ride hits (Godot: a dome collider; RockDomes)
         }
 
         const double ROADROCK_OUT = 4.5;
@@ -199,6 +200,7 @@ namespace Runout.World
             Add(into, x, h - u * tall * sink, z, u * (0.9 + rn.next() * 0.25), u * tall, u, yaw, kind, dry, false);
             var last = into[into.Count - 1];
             last.tiltX = (float)(Math.Cos(ta) * tilt); last.tiltZ = (float)(Math.Sin(ta) * tilt);
+            last.solid = true;   // (sc >= 0.2: Godot's brink stones carry a collider)
             into[into.Count - 1] = last;
         }
 
