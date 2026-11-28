@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Runout.Game
 {
-    /// Builds a ride in a scene: BikeSim (godot/sim, the ride physics shared with Godot, untouched) on this scene's
+    /// Builds a ride in a scene: BikeSim (Assets/Runout/Sim, the ride physics as Godot rode it) on this scene's
     /// ground, plugged into the SimHost. The DH's numbers until bikes / the garage are ported: geometry = dh.glb's
     /// extras (as godot/tools/slope_stress.gd uses them), the stock cassette, the stock suspension setup.
     [RequireComponent(typeof(SimHost))]
@@ -148,6 +148,11 @@ namespace Runout.Game
                     };
                 };
             }
+            // the ride's procedural sound (Runout.Audio's synths)
+            var ra = gameObject.GetComponent<RideAudio>() ?? gameObject.AddComponent<RideAudio>();
+            ra.sim = Sim;
+            ra.world = world;
+            host.audio = ra;
             // gears (Q / E, LB / RB), the drawn chain, the rider's heart rate + a stand-in readout
             gameObject.AddComponent<RideGears>().Init(Sim, rig, sh.drawer != null ? sh.drawer.rider : null, sh.input);
         }

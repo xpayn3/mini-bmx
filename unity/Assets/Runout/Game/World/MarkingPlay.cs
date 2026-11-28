@@ -9,7 +9,7 @@ namespace Runout.Game
 {
     /// What riding into the trail's marking does (Godot: TapeSim, Terrain.break_collider / stake_yank, TerrainDebris), the
     /// same behaviour:
-    ///   tape    the ride's swept tyre test (godot/sim BikeSim, unchanged) hits a span -> it isn't torn at once: it becomes a
+    ///   tape    the ride's swept tyre test (BikeSim, unchanged) hits a span -> it isn't torn at once: it becomes a
     ///           strip pinned at both stakes with its middle carried on the bike's front (the tyre, or the fork above the tyre),
     ///           pulls taut, stretches, and tears at SNAP_STRAIN past its length; the halves whip back towards their stakes
     ///           (RECOIL) and fly as light foil ribbons in the wind (Verlet: wind, drag, lift, the ground). Back off before that

@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Runout.Game
 {
-    /// The plug: owns one ISimStep (the ride from godot/sim), steps it at a fixed 120 Hz on its own accumulator (not
+    /// The plug: owns one ISimStep (the ride: Assets/Runout/Sim), steps it at a fixed 120 Hz on its own accumulator (not
     /// Unity's FixedUpdate / PhysX: the ride feel is our code) and hands the interpolated pose to the views every frame.
     [DefaultExecutionOrder(-100)]
     public sealed class SimHost : MonoBehaviour

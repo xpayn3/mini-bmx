@@ -21,7 +21,7 @@ namespace Runout.Tests
             var host = Object.FindFirstObjectByType<SimHost>();
             Assert.NotNull(host, "SimHost in the Ride scene");
             var boot = host.GetComponent<RideBootstrap>();
-            Assert.NotNull(boot.Sim, "RideBootstrap built the ride (godot/sim BikeSim)");
+            Assert.NotNull(boot.Sim, "RideBootstrap built the ride (BikeSim)");
             var drawn = Object.FindFirstObjectByType<BikeDraw>();
             Assert.NotNull(drawn, "the full bike drawing (BikeRig + suspension) is built");
             var bike = drawn.rig.model;   // (the model is placed directly; the Bike object stays put)
