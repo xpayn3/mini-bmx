@@ -10,6 +10,13 @@ namespace Runout.Game
     {
         InputAction _pedal, _brake, _brakeF, _brakeR, _steer, _hop, _sprint, _body, _gearEasier, _gearHarder;
         bool _pad;
+        /// the ride (its state shapes the controls as Godot's Game._read_input does: in the air, at a lip)
+        [System.NonSerialized] public BikeSim sim;
+        [Tooltip("pad steering curve (Godot Settings pad_expo): the first stick travel tips the bike in gently")]
+        public float padExpo = 1.8f;
+        [Tooltip("steering response (Godot Settings steer_sens)")]
+        public float steerSens = 1.0f;
+        const float KB_SIDE = 0.75f;   // the arrow keys' side lean: short of the stick's spin edge (BikeSim SPIN_EDGE 0.85)
 
         void Awake()
         {
@@ -58,19 +65,53 @@ namespace Runout.Game
         {
             Vector2 body = _body.ReadValue<Vector2>();
             var g = Gamepad.current;
+            // Godot Game._read_input, step for step
+            float steer = Mathf.Clamp(_steer.ReadValue<float>(), -1f, 1f);
+            float expo = _pad ? padExpo : 1f;
+            steer = Mathf.Sign(steer) * Mathf.Pow(Mathf.Abs(steer), expo / Mathf.Max(0.3f, steerSens));
+            float bf = body.y, bl = -body.x;
+            bool inAir = sim != null && sim.air;
+            float mag = new Vector2(bf, bl).magnitude;
+            if (mag < 0.1f) { bf = 0f; bl = 0f; }
+            else
+            {
+                // near an axis the other one is faded out (a side lean can't pull a manual / tuck by accident); not in the air
+                float ang = Mathf.Atan2(Mathf.Abs(bf), Mathf.Abs(bl));
+                float k = (mag - 0.1f) / 0.9f / mag;
+                float fade = inAir ? 0f : 1f;
+                bf *= k * Mathf.Lerp(1f, Smooth01((ang - 15f * Mathf.Deg2Rad) / (20f * Mathf.Deg2Rad)), fade);
+                bl *= k * Mathf.Lerp(1f, Smooth01((Mathf.PI / 2 - ang - 15f * Mathf.Deg2Rad) / (20f * Mathf.Deg2Rad)), fade);
+            }
+            float bm = Mathf.Max(Mathf.Abs(bf), Mathf.Abs(bl));
+            if (bm > 0.01f)
+            {
+                // round stick gate -> square, so diagonals reach full
+                float sq = Mathf.Min(new Vector2(bf, bl).magnitude / bm, 1.4142f);
+                bf = Mathf.Clamp(bf * sq, -1f, 1f); bl = Mathf.Clamp(bl * sq, -1f, 1f);
+            }
+            if (!_pad && sim != null)
+            {
+                // keys are all or nothing: held back rolling sits on the manual's balance point (full only at a lip / in
+                // the air), side lean short of the spin edge
+                if (bf < 0f && !sim.air && sim.lip_state != 2) bf = Mathf.Max(bf, -(float)BikeSim.kb_back_cap());
+                bl = Mathf.Clamp(bl, -KB_SIDE, KB_SIDE);
+            }
             _inp.set("throttle", _pedal.ReadValue<float>());
             _inp.set("brake", _brake.ReadValue<float>());
             _inp.set("brake_front", _brakeF.ReadValue<float>());
             _inp.set("brake_rear", _brakeR.ReadValue<float>());
-            _inp.set("steer", Mathf.Clamp(_steer.ReadValue<float>(), -1f, 1f));
+            _inp.set("steer", Mathf.Clamp(steer, -1f, 1f));
             _inp.set("hop", _hop.ReadValue<float>() > 0.5f);
             _inp.set("sprint", _sprint.ReadValue<float>() > 0.5f);
-            _inp.set("body_fwd", body.y);
-            _inp.set("body_lean", -body.x);
+            _inp.set("body_fwd", bf);
+            _inp.set("body_lean", bl);
             _inp.set("left_back", g != null ? Mathf.Max(0f, -g.leftStick.ReadValue().y) : 0f);
             _inp.set("pad", _pad);
             return _inp;
         }
+
+        /// GDScript BikePhysics.smooth01
+        static float Smooth01(float x) { x = Mathf.Clamp01(x); return x * x * (3f - 2f * x); }
 
         /// +1 = shift easier, -1 = harder, 0 = none, pressed this frame (no key repeat)
         public int ShiftPressed()

@@ -64,6 +64,7 @@ namespace Runout.Game
 
             // the bike model + its numbers (the glb's extras) -> the drawn rig, and the same geometry for the physics
             var sh = GetComponent<SimHost>();
+            if (sh.input != null) sh.input.sim = Sim;   // the controls are shaped by the ride's state (in the air, at a lip)
             BikeExtras bx = BikeExtras.Parse(bikeExtras != null ? bikeExtras.text : "");
             BikeRig rig = null;
             Transform bikeObj = sh.bikeView != null ? sh.bikeView.transform : null;
