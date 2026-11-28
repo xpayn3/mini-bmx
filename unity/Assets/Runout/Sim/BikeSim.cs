@@ -418,6 +418,10 @@ namespace Runout.Sim
 		public const double SHORT_RAMP = 0.3;   // (short flights: when / how fast / how firmly he aims)
 		public const double SHORT_HELP = 0.9;   // (short flights: when / how fast / how firmly he aims)
 		public const double SHORT_SPEED = 40.0;   // (short flights: when / how fast / how firmly he aims)
+		public bool _OLD_AIRFLOAT = Env.raw("BMX_OLD_AIRFLOAT") != "";   // (tests: the bike held, then aimed late, as before the air float)
+		public const double AIR_FLOAT_PULL = 0.22;   // rad the rider lets the nose come up off a lip, hands off, before he turns it down (air float)
+		public const double AIR_FLOAT_ZETA = 0.6;
+		public const double AIR_FLOAT_K = 34.0;      // stiffness of that spring while floating (1/s^2; airAimSpeed 14 was slow for a 1 s flight)    // damping of the bike-vs-body spring while floating (0.85 = the old dead-beat; lower = it swings past and settles)
 		public bool _OLD_SHORTAIM = Env.raw("BMX_OLD_SHORTAIM") != "";   // (tests: the same slow hands-off aim on every flight)
 		public bool _OLD_FADE = Env.raw("BMX_OLD_FADE") != "";   // (tests: before the brakes could fade)
 		public bool _OLD_SPEEDTUCK = Env.raw("BMX_OLD_SPEEDTUCK") != "";
@@ -3778,6 +3782,7 @@ namespace Runout.Sim
 								air_w *= 1.0 - minf(1.0, T.f("airSpinStop") * h) * arc;
 							}
 						}
+						double float_k = (_OLD_AIRFLOAT ? 0.0 : T.get("airFloat", 1.0));
 						double tgt = 0.0;
 						double kt_base = 70.0;
 						if (absf(flip_in) > 0.05)
@@ -3806,8 +3811,23 @@ namespace Runout.Sim
 							{
 								aim_k = maxf(smooth01((air_time - PULL_HOLD) / 0.35), land_prep);
 							}
+							// air float: hands off the rider doesn't hold the take-off attitude and then snap it to the landing; the
+							// bike turns all through the flight, from the lip's angle (nose let up a little first) to the landing's
+							// slope, by how far along the predicted flight he is (Shuttle Bums / real riders: the bike keeps moving)
+							double fl_pull = 0.0;
+							if (float_k > 0.0 && !is_nan(_land_pitch) && _land_t > 0.0)
+							{
+								double prog = air_time / maxf(air_time + _land_t, 0.1);
+								double fk = smooth01((prog - 0.12) / 0.62);
+								aim_k = lerpf(aim_k, maxf(fk, land_prep), clampf(float_k, 0.0, 1.0));
+								if (!(pro_flight && !_OLD_PULLUP))
+								{
+									fl_pull = AIR_FLOAT_PULL * float_k * smooth01(air_time / 0.12) * (1.0 - smooth01((prog - 0.05) / 0.35)) * (1.0 - _air_own);
+								}
+							}
 							double help_s = lerpf(air_help, maxf(air_help, SHORT_HELP * (1.0 - _air_own) * ((air_help > 0.0 ? 1.0 : 0.0))), short_k);
 							tgt *= aim_k * (((pro_flight && !_OLD_PULLUP) ? maxf(air_help, 0.95 * (1.0 - _air_own)) : help_s));   // landing help: hands off only, airAssist of it (a pro flight: he puts it down himself)
+							tgt += fl_pull;
 							_pull_k = 0.0;
 							if (!_OLD_PULLUP && _air_pop > 0.0)
 							{
@@ -3815,6 +3835,10 @@ namespace Runout.Sim
 								tgt += AIR_PULL_UP * _air_pop * _pull_k;
 							}
 							kt_base = lerpf(lerpf(lerpf(T.get("airAimSpeed", 14.0), SHORT_SPEED, short_k), 45.0, off_k), 70.0, land_prep);
+							if (float_k > 0.0 && !(pro_flight && !_OLD_PULLUP))
+							{
+								kt_base = maxf(kt_base, lerpf(kt_base, AIR_FLOAT_K, clampf(float_k, 0.0, 1.0)));   // (floating: it keeps up with the flight)
+							}
 						}
 						double scoop = (_OLD_LIPLOAD ? 0.0 : SCOOP_TILT * (1.0 - _air_own));
 						tgt = clampf(tgt, -T.f("airTilt") - scoop, T.f("airTilt"));
@@ -3827,7 +3851,8 @@ namespace Runout.Sim
 						{
 							kt = maxf(kt, lerpf(55.0, 90.0, maxf(_pull_k, land_prep)));
 						}
-						air_tilt_v += (kt * (tgt - air_tilt) - 2.0 * sqrt(kt) * 0.85 * air_tilt_v) * h;
+						double zeta = lerpf(0.85, AIR_FLOAT_ZETA, clampf(float_k, 0.0, 1.0) * (1.0 - land_prep));   // (floating: it swings a little past and settles; dead-beat for the landing)
+						air_tilt_v += (kt * (tgt - air_tilt) - 2.0 * sqrt(kt) * zeta * air_tilt_v) * h;
 						air_tilt += air_tilt_v * h;
 						double t_lo = t_lim + scoop;
 						if (air_tilt > t_lim || air_tilt < -t_lo)

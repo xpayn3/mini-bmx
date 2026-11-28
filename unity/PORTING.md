@@ -102,6 +102,21 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       Not done: a long-cage (Eagle-class) mech for 10-52+ cassettes (the HDA's "built" rd_type 0 is the way), a
       procedural cassette per build (the wheel's is fixed), the ring mesh for other chainrings, the physics changing
       gear before the chain has climbed (it switches at once), shift clips + the mech load only in the editor.
+- [x] **Air float** (2026-11-29, from Shuttle Bums' reels frame by frame: the bike swings 60-120 deg through a flight under a
+      rider who stays upright and compact). Sim (`BikeSim`, air block): hands off the bike no longer holds its take-off attitude
+      for `airAimDelay` and then snaps to the landing: it turns all through the flight by how far along the predicted flight it is
+      (`airFloat` 1, 0 = old), the nose let up `AIR_FLOAT_PULL` off the lip first, the bike-vs-body spring stiffer
+      (`AIR_FLOAT_K` 34) and a little underdamped (`AIR_FLOAT_ZETA` 0.6, dead-beat again for the landing); `airTilt` 0.45 -> 0.9
+      rad (the old cap kept the bike from ever reaching the landing slope; TuneDefs.g.cs is hand-edited now). Pose (`RiderPose`):
+      in the air the torso holds `FLOAT_TORSO` 0.42 rad forward of upright IN THE WORLD whatever the bike does (it folded ~65 deg
+      over the bars once the pop's stand-tall wore off), the body levels 0.8 of the bike's pitch both ways, the tuck drops the hips
+      0.24 m with the chest up, arms may reach 0.95 of their length. Slow jumps (below 7.5 .. 11.5 m/s): tall approach on
+      straight legs, a light pump (preload pose x0.3, legs' sink x0.4), the deep load only for fast, long jumps. Camera: follow
+      springs x `airLoose` 0.55 in the air. `BMX_OLD_AIRFLOAT` / `BMX_OLD_SLOWJUMP` = before. Test `AirTests.JumpSideView`
+      (options in Temp/air_test.txt: id, v, mode none / pop / back / fwd / whip / circle): side-view contact sheet
+      Logs/air_<id>_<mode>.png + AIRLOG lines. dtable_43 hands off: torso max 69 -> 40 deg; dj_video: bike 57 deg off the lip,
+      turned 45 deg down against the body by touch-down. Not ridden by the user yet; roll (whip / tabletop) body steadiness not
+      changed beyond what was there.
 - [x] **Trail surface** (2026-11-28): Godot's ground.gdshader road on Unity's terrain. `RunoutTerrain.shadergraph` = HDRP's own
       terrain graph + one Custom Function node (`Shaders/Terrain/RunoutRoad.hlsl`), built by `Tools/build_terrain_graph.py`
       (re-run after an HDRP upgrade). Per near tile `World/Ground/RoadBake.cs` bakes the trail frame on the streaming workers

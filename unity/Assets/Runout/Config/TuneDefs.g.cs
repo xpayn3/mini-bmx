@@ -1,4 +1,4 @@
-// GENERATED from godot/scripts/core/tune.gd DEFS by unity/Tools/gen_tune_defs.py. Do not edit by hand.
+// First generated from godot/scripts/core/tune.gd DEFS by unity/Tools/gen_tune_defs.py; Unity owns it now (edited by hand: airTilt, airFloat).
 // Row = group, key, label, default, min, max, step, unit.
 namespace Runout.Config
 {
@@ -97,7 +97,7 @@ namespace Runout.Config
             new TuneRow("Air", "airTwist", "Hip twist in the air", 0.45, 0.0, 1.4, 0.05, "rad"),
             new TuneRow("Air", "flipRate", "Lip throw: max spin (W / S at the lip)", 6.5, 1.0, 12.0, 0.1, "rad/s"),
             new TuneRow("Air", "flipAccel", "Lip throw: pull", 26.0, 2.0, 60.0, 0.5, "rad/s²"),
-            new TuneRow("Air", "airTilt", "Body shift tilts the bike (air W / S)", 0.45, 0.0, 0.9, 0.05, "rad"),
+            new TuneRow("Air", "airTilt", "Body shift tilts the bike (air W / S)", 0.9, 0.0, 1.4, 0.05, "rad"),
             new TuneRow("Air", "airArcade", "Arcade air control (0 = real physics)", 1.0, 0.0, 1.0, 0.05, ""),
             new TuneRow("Air", "airSpinRate", "Air tilt speed (W / S held)", 3.5, 0.5, 9.0, 0.1, "rad/s"),
             new TuneRow("Air", "tuckSpin", "Tuck spins faster (Space)", 0.35, 0.0, 0.6, 0.05, ""),
@@ -169,6 +169,7 @@ namespace Runout.Config
             new TuneRow("Jumping", "landPrepTime", "Reach for landing", 0.35, 0.05, 1.0, 0.05, "s"),
             new TuneRow("Jumping", "airAimDelay", "Wait before aiming at the landing", 1.0, 0.0, 2.0, 0.05, "s"),
             new TuneRow("Jumping", "airAimSpeed", "Aim at the landing: softness", 14.0, 4.0, 70.0, 1.0, ""),
+            new TuneRow("Jumping", "airFloat", "Air float: the bike turns through the flight under a steady rider (0 = hold, then aim)", 1.0, 0.0, 1.5, 0.05, ""),
             new TuneRow("Jumping", "airAssist", "Landing help in the air, hands off (0 = all yours)", 0.6, 0.0, 1.0, 0.05, ""),
             new TuneRow("Jumping", "shortAim", "Short hops: how much sooner he lines the bike up (0 = off)", 0.0, 0.0, 1.0, 0.05, ""),
             new TuneRow("Speed", "topSpeed", "Top speed", 1.2, 0.5, 2.0, 0.05, "×"),

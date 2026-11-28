@@ -13,6 +13,8 @@ namespace Runout.Game
     {
         public Transform target;
         public float distance = 4.2f, height = 1.6f, lookUp = 0.8f, follow = 4.5f;
+        [Tooltip("in the air the camera follows this much more loosely (x its spring rate; 1 = as on the ground): the bike and rider float in the frame")]
+        public float airLoose = 0.55f;
         [Tooltip("degrees per pixel of mouse drag")] public float orbitSpeed = 0.25f;
         [Tooltip("s after letting go before the view eases back behind the bike")] public float recentreAfter = 1.5f;
         public float recentreRate = 2.0f;
@@ -147,6 +149,8 @@ namespace Runout.Game
             }
             transform.rotation *= r;
         }
+        /// the follow springs' rate in the air (the ride's own eased air blend, so a skip off a bump doesn't loosen it)
+        float AirLoose() => _sim != null ? Mathf.Lerp(1f, Mathf.Clamp(airLoose, 0.2f, 1f), Mathf.Clamp01((float)_sim.air_k)) : 1f;
         static float N(float t, float row) => Mathf.PerlinNoise(t, row) * 2f - 1f;
 
         void Follow()
@@ -171,7 +175,7 @@ namespace Runout.Game
             Vector3 off = back * (d * Mathf.Cos(pitch * Mathf.Deg2Rad)) + Vector3.up * (d * Mathf.Sin(pitch * Mathf.Deg2Rad));
             Vector3 want = tp + off;
             bool dragging = _idle == 0f;
-            float k = dragging ? 1f : 1f - Mathf.Exp(-follow * Time.unscaledDeltaTime);
+            float k = dragging ? 1f : 1f - Mathf.Exp(-follow * AirLoose() * Time.unscaledDeltaTime);
             transform.position = Vector3.Lerp(transform.position, want, k);
             Vector3 aim = tp + Vector3.up * lookUp;
             transform.rotation = Quaternion.LookRotation(aim - transform.position, Vector3.up);
@@ -316,7 +320,7 @@ namespace Runout.Game
             double owx = -bx * dist * System.Math.Cos(pr), owy = dist * System.Math.Sin(pr), owz = -bz * dist * System.Math.Cos(pr);
             // the camera floats on a spring on its OFFSET from the rider (a world-space spring trailed metres behind at speed)
             if (!_tInit) { _psx = owx; _psy = owy; _psz = owz; _pvx = _pvy = _pvz = 0; }
-            double w = 5.5 * Clamp(followK, 0.4, 2.5), damp = System.Math.Exp(-2 * w * dt);
+            double w = 5.5 * Clamp(followK, 0.4, 2.5) * AirLoose(), damp = System.Math.Exp(-2 * w * dt);
             _pvx = (_pvx + (owx - _psx) * w * w * dt) * damp; _psx += _pvx * dt;
             _pvy = (_pvy + (owy - _psy) * w * w * dt) * damp; _psy += _pvy * dt;
             _pvz = (_pvz + (owz - _psz) * w * w * dt) * damp; _psz += _pvz * dt;

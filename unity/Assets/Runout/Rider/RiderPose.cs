@@ -166,6 +166,14 @@ namespace Runout.Rider
         const double SPIN_CALM_FROM = 85.0, SPIN_CALM_FULL = 125.0, SPIN_CALM_LEFT = 0.08;
         const double SPIN_LOOK_DOWN = 0.5;
         const double PITCH_LEVEL_RATE = 2.5;
+        // air float (2026-11-29, Shuttle Bums reels): how level the body stays in the world while the bike pitches (0 = with the
+        // bike), the tuck's hip drop / back (m, was 0.15 / 0.03), the tuck's chest fold (rad, was 0.28)
+        const double FLOAT_TORSO = 0.42, FLOAT_REACH = 0.95, FLOAT_LEVEL = 0.8, FLOAT_HIP_DOWN = 0.24, FLOAT_HIP_BACK = -0.02, FLOAT_CHEST = 0.0;
+        // slow jumps: below SLOWJ_FROM m/s the approach is tall and light, full deep load from SLOWJ_TO; share of the preload
+        // pose and of the legs' sink taken out, and how much taller he stands
+        const double SLOWJ_FROM = 7.5, SLOWJ_TO = 11.5, SLOWJ_PRE = 0.7, SLOWJ_SINK = 0.6, SLOWJ_TALL = 0.04;
+        static readonly bool FLOAT_OFF = System.Environment.GetEnvironmentVariable("BMX_OLD_AIRFLOAT") != null;
+        static readonly bool SLOWJ_OFF = System.Environment.GetEnvironmentVariable("BMX_OLD_SLOWJUMP") != null;
         const double FACE_SINK = 0.35;
         const double TUCK_ANG = 1.2, TUCK_HIP_BACK = 0.16, TUCK_HIP_DOWN = 0.10;
         static readonly Vec2 TUCK_HEAD = new Vec2(0.07, -0.08);
@@ -204,6 +212,7 @@ namespace Runout.Rider
         double[] _arm_pull = new double[2];
         double _spin_calm, _hd_s; bool _hd_on; double _hd_t;
         double _so_s, _so_up, _so_t, _so_next = 1.5;
+        double _fa;   // the air-float share this frame (0 on the ground)
         double _spr_arm, sm_pitch0, sm_pitch_slow, sm_wheelie, _face_k, _fat;
         bool _hp_init; double _hp_s, _hp_v, _yr_s, _yr_v, _hy; Vec3 _neck_d, _neck_v;
         double[] _heel_yaw = new double[2], _ank_roll = new double[2];
@@ -372,7 +381,10 @@ namespace Runout.Rider
             sm_fold += (fold_in - sm_fold) * (1.0 - exp_(-(fold_in > sm_fold ? 26.0 : 7.0) * jh));
             sm_reach += (clampf(_num(p, "landReach"), 0.0, 1.0) - sm_reach) * (1.0 - exp_(-14.0 * jh));
             double j_fold = sm_fold * S("landFold", 1.0);
-            double j_pre = sm_pre * S("jumpPreload", 1.0);
+            // slow approach to a jump (Shuttle Bums / real dirt jumping at low speed): cranks level, legs nearly straight, only a
+            // small dip to pump the lip, then the pop on straight legs. The deep load is for fast, long jumps (from SLOWJ_TO up)
+            double slow_j = SLOWJ_OFF ? 0.0 : (1.0 - sm(SLOWJ_FROM, SLOWJ_TO, absf(v))) * (1.0 - clampf(air, 0.0, 1.0)) * clampf(maxf(sm_lip * 1.5, sm_pre * 2.0), 0.0, 1.0) * S("slowJump", 1.0);
+            double j_pre = sm_pre * S("jumpPreload", 1.0) * (1.0 - SLOWJ_PRE * slow_j);
             double j_ext = sm_ext * S("jumpExtend", 1.0);
             double j_sq = sm_squash * S("jumpSquash", 1.0);
             double bstick = clampf(_num(p, "bodyStick"), -1.0, 1.0);
@@ -422,8 +434,12 @@ namespace Runout.Rider
             sm_tuck += (clampf(_num(p, "airPull"), 0.0, 1.0) * air * (1.0 - clampf(j_tall, 0.0, 1.0)) - sm_tuck) * (1.0 - exp_(-10.0 * jh));
             double j_tuck = sm_tuck * (1.0 - sm_reach) * S("airTuck", 1.0);
             tuck_out = j_tuck;
-            pelvis.y -= 0.15 * j_tuck;
-            pelvis.x += 0.03 * j_tuck;
+            // air float: the body stays steady in the world, the bike moves under it; the tuck is hips dropped low to the
+            // top tube, knees up, chest kept up (not folded flat over the bars)
+            double fa = FLOAT_OFF ? 0.0 : air_st * clampf(S("airFloat", 1.0), 0.0, 1.5);
+            _fa = clampf(fa, 0.0, 1.0);
+            pelvis.y -= lerpf(0.15, FLOAT_HIP_DOWN, clampf(fa, 0.0, 1.0)) * j_tuck;
+            pelvis.x += lerpf(0.03, FLOAT_HIP_BACK, clampf(fa, 0.0, 1.0)) * j_tuck;
             {
                 double jp = j_pre * (1.0 - clampf(j_ext * 1.5, 0.0, 1.0));
                 pelvis.x += -0.06 * jp + 0.10 * j_ext - 0.16 * j_sq - 0.07 * j_fold - 0.02 * sm_reach;
@@ -439,7 +455,7 @@ namespace Runout.Rider
             ang += 0.2 * clampf(-bstick, 0.0, 1.0) * stk_stick;
             ang = lerpf(ang, TUCK_ANG, stk);
             ang -= FLIP_LEAN * clampf(_num(p, "flipArch"), 0.0, 1.0);
-            ang += 0.22 * (1.0 - clampf(j_ext * 1.5, 0.0, 1.0)) * j_pre - 0.3 * j_ext + 0.38 * j_sq - 0.35 * sm_popfx * air + (-0.22) * sm_popfx * air + 0.28 * j_tuck + 0.42 * j_fold - 0.18 * sm_reach;
+            ang += 0.22 * (1.0 - clampf(j_ext * 1.5, 0.0, 1.0)) * j_pre - 0.3 * j_ext + 0.38 * j_sq - 0.35 * sm_popfx * air + (-0.22) * sm_popfx * air + lerpf(0.28, FLOAT_CHEST, clampf(fa, 0.0, 1.0)) * j_tuck + 0.42 * j_fold - 0.18 * sm_reach;
             double spin_style = sm(0.8, 3.5, absf(_num(p, "airSpin"))) * air * (1.0 - clampf(_num(p, "flipExt"), 0.0, 1.0));
             ang = lerpf(ang, 0.42, 0.7 * spin_style);
             double relax = clampf(_num(p, "relax"), 0.0, 1.0);
@@ -473,6 +489,8 @@ namespace Runout.Rider
             double absorb = _num(p, "absorb");
             double fs_k = sm(0.25, 0.55, clampf(wrapf(_num(p, "pitch"), -PI, PI), 0.0, 1.2)) * (1.0 - sm(6.5, 9.5, absf(_num(p, "v"))));
             if (absorb < 0.0) absorb *= 1.0 - (1.0 - FACE_SINK) * clampf(sm_lip, 0.0, 1.0) * (1.0 - air) * fs_k;
+            if (absorb < 0.0) absorb *= 1.0 - SLOWJ_SINK * slow_j;   // (slow: the legs' sink into the transition drawn small)
+            pelvis.y += SLOWJ_TALL * slow_j; chest.y += SLOWJ_TALL * slow_j;
             absorb = lerpf(absorb, maxf(absorb, 0.08), j_ext);
             double deep_c = comp + maxf(0.0, -absorb) + 0.09 * j_fold - (0.22 + 0.10 * clampf(j_fold * 1.5, 0.0, 1.0));
             if (deep_c > 0.0) absorb += deep_c;
@@ -524,7 +542,7 @@ namespace Runout.Rider
             sm_wheelie = move_toward(sm_wheelie, wh_t, 2.5 * minf(dt, 0.1));
             double wheelie = sm_wheelie;
             double baseP = pitch0 - wheelie;
-            double pit = baseP * (baseP > 0 ? 0.2 : _num(p, "bodyLevel", 0.85)) + wheelie * 0.75;
+            double pit = baseP * (baseP > 0 ? lerpf(0.2, FLOAT_LEVEL, clampf(fa, 0.0, 1.0)) : lerpf(_num(p, "bodyLevel", 0.85), FLOAT_LEVEL, clampf(fa, 0.0, 1.0))) + wheelie * 0.75;
             double face_k = has_slope ? sm(0.1, 0.4, sm_lip) * sm(0.04, 0.15, slope0) : 0.0;
             double rel_p = wrapf(raw_p - slope0 * face_k, -PI, PI);
             if (!spring_init) sm_pitch_slow = rel_p;
@@ -735,6 +753,18 @@ namespace Runout.Rider
                 Vec2 ch_t = ph_t + new Vec2(Math.Sin(ta), Math.Cos(ta)) * S("torso");
                 pelvis.x = lerpf(pelvis.x, ph_t.x, fk); pelvis.y = lerpf(pelvis.y, ph_t.y, fk);
                 chest.x = lerpf(chest.x, ch_t.x, fk); chest.y = lerpf(chest.y, ch_t.y, fk);
+            }
+            if (_fa > 0.0)
+            {
+                // air float: the torso holds its own angle in the WORLD (FLOAT_TORSO forward of upright) whatever the bike's pitch
+                // does under it; the bike frame's up is tilted back by the drawn pitch, so the angle in the frame is that + pitch.
+                // Fades for the landing reach and in flips (they own the body there)
+                double fk2 = _fa * (1.0 - 0.6 * sm_reach) * (1.0 - clampf(_num(p, "flipExt") + _num(p, "flipArch"), 0.0, 1.0)) * (1.0 - sm(0.9, 1.4, absf(raw_p)));
+                double ta2 = clampf(raw_p, -1.0, 1.0) + FLOAT_TORSO;
+                double cur = Math.Atan2(chest.x - pelvis.x, chest.y - pelvis.y);
+                double a2 = cur + wrapf(ta2 - cur, -PI, PI) * fk2;
+                double tl = Math.Sqrt((chest.x - pelvis.x) * (chest.x - pelvis.x) + (chest.y - pelvis.y) * (chest.y - pelvis.y));
+                chest.x = pelvis.x + Math.Sin(a2) * tl; chest.y = pelvis.y + Math.Cos(a2) * tl;
             }
             {
                 _constrain(ref pelvis, ref chest, p, standing, aero);
@@ -1167,6 +1197,7 @@ namespace Runout.Rider
                 double reach = (L_UARM + L_FARM) * clampf(0.9 - 0.2 * S("armBend"), 0.55, 0.98);
                 reach = lerpf(reach, (L_UARM + L_FARM) * FACE_REACH, maxf(_face_k, clampf(_num(p, "flipExt"), 0.0, 1.0)));
                 reach = lerpf(reach, (L_UARM + L_FARM) * LEAN_REACH, maxf(clampf(absf(_body_roll) / 0.35, 0.0, 1.0), _stop_long));
+                reach = lerpf(reach, (L_UARM + L_FARM) * FLOAT_REACH, _fa);   // (air float: arms long, the chest isn't pulled down to the bars)
                 double worst = 0.0;
                 for (int si = 0; si < 2; si++)
                 {
