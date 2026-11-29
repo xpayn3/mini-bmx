@@ -51,7 +51,8 @@ namespace Runout.Sim.Tests
             public double top_height(double x, double z) => height(x, z);
             public long surface(double x, double z) => surf;
             public double jump_mask(double x, double z) => 0.0;
-            public List<GdDict> colliders_near(double x, double z) => new List<GdDict>();
+            public List<GdDict> extra;   // (LEANHIT_ONLY: rocks beside the line)
+            public List<GdDict> colliders_near(double x, double z) => extra != null ? new List<GdDict>(extra) : new List<GdDict>();
             public RayHit cast(V3 o, V3 d, double m) => new RayHit();
             public double land_height(double x, double z) => height(x, z);
         }
@@ -69,7 +70,7 @@ namespace Runout.Sim.Tests
             public object getup_anim => null;
             public List<double> pedal_a0 => _a0;
             public bool has_method(string name) => true;
-            public void flash(string text) { }
+            public List<string> flashes; public void flash(string text) { flashes?.Add(text); }
             public bool msg_idle() => false;
             public bool smash(GdDict c, V3 vel, V3 pos) => false;
             public void rock_chips(GdDict c) { }
