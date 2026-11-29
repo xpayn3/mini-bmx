@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace Runout.Game.Vegetation
@@ -9,10 +10,20 @@ namespace Runout.Game.Vegetation
     {
         public const string PATH = "ScanPlantSet";
 
-        [Tooltip("grass tufts for Unity's terrain details: one mesh + one material on the root each (a variant's LOD1, in metres)")]
-        public GameObject[] grassDetails = new GameObject[0];
-        [Tooltip("bushes for Unity's terrain details, the same way (a variant's LOD1, in metres)")]
-        public GameObject[] bushDetails = new GameObject[0];
+        /// one variant of a scanned plant, ready to draw instanced (Game/World/GrassView): each LOD baked into ONE mesh in
+        /// metres with its pivot on the base's centre, finest first; the last may be the scan's billboard (camera-facing card)
+        [Serializable]
+        public class Plant
+        {
+            public string name;
+            public Mesh[] lods = new Mesh[0];
+            public Material[] materials = new Material[0];   // per LOD (the billboard has its own)
+            public bool billboard;                            // the last LOD is a billboard card
+            public float height;                              // m, the finest LOD as scanned
+        }
+
+        public Plant[] grass = new Plant[0];
+        public Plant[] bushes = new Plant[0];
         [Tooltip("every LOD-grouped prefab (grass, shrubs, rocks, stumps...)")]
         public GameObject[] prefabs = new GameObject[0];
     }

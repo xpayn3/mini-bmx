@@ -277,22 +277,27 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
 - [x] **F8 ride log** (2026-11-29, Godot's F8): `Game/RideLog.cs` keeps the last 60 s of every physics step (state + every
       input) in memory; F8 / pad right stick click (`SimHost`) writes `Logs/ridelogs/ride_<date>.csv` + `_notes.txt` (the
       ride's log lines, crash reasons). Editor + development builds only.
-- [x] **Verge grass + bushes** (2026-11-29): Megascans on **Unity's terrain details** (Instanced Mesh, the only kind HDRP
-      draws): Wild Grass (Fab `wild_grass_vlkhcbxia`, the "High" FBX: 8 variants with LODs; Raw = 10-100k tris a tuft, Low
-      starts at LOD2), Rough Meadow Grass (`skfjj`, tall with seed heads, rare: Inspector `tallGrass` 0.12 = its share next to
-      a short tuft) and Blackberry bushes (`vkmofctha`, 8 shapes). `World/Ground/GrassScatter.cs` (engine-free, the streamer's
-      workers) bakes per 0.5 m cell of each near tile: a full verge along the trail (to `VERGE_OUT` 4.5 m, up to
-      `MAX_PER_CELL` 4 tufts), thinning out gradually (`NEAR` 0.6 -> `OPEN` 0.06 by `FADE_TO` 17 m out, meadow patches),
-      bramble patches `BUSH_IN`..`BUSH_OUT` 1.2-6 m back from the dirt (`BUSH_CELL`), only where the ground is painted grass
-      (dry country only a little thinner), never on dirt, jumps, water, rock faces (user: "full on the road side, then slowly
-      less and less"). `WorldStreamer.ApplyGrass` = one detail layer per variant (grass by weight, then bushes); each plant
-      scaled by its own size (grass <= 0.8 m, bushes <= 1.4 m); Inspector `grass`, `grassCells`, `grassDensity`,
-      `grassDistance` (70 m), `tallGrass`. The importer makes each grass / shrub variant's LOD1 as one mesh in metres
-      (`_Detail` prefabs) + `_Prefabs/Resources/ScanPlantSet.asset` (gitignored with the scans: no import = no plants), and
-      only touches folders the packer made (the land layers live in Art/Megascans too). Downloads unzipped in
+- [x] **Verge grass + bushes** (2026-11-29): Megascans Wild Grass (Fab `wild_grass_vlkhcbxia`, the "High" FBX: 8 variants
+      with LODs; Raw = 10-100k tris a tuft, Low starts at LOD2), Rough Meadow Grass (`skfjj`, tall with seed heads, rare:
+      `tallGrass` 0.12 = its share next to a short tuft) and Blackberry bushes (`vkmofctha`, 8 shapes).
+      **Where** = `World/Ground/GrassScatter.cs` (engine-free, the streamer's workers): per 0.5 m cell of each near tile a full
+      verge along the trail (to `VERGE_OUT` 4.5 m, up to `MAX_PER_CELL` 4 tufts), thinning out gradually (`NEAR` 0.6 -> `OPEN`
+      0.06 by `FADE_TO` 17 m out, meadow patches), bramble patches `BUSH_IN`..`BUSH_OUT` 1.2-6 m back from the dirt
+      (`BUSH_CELL`), only where the ground is painted grass (dry country a little thinner), never on dirt, jumps, water, rock
+      faces (user: "full on the road side, then slowly less and less"); each tuft jittered, standing on the drawn ground.
+      **Drawn** by `Game/World/GrassView.cs` (ours: Unity's terrain details have no LODs in HDRP and drew 27 M triangles):
+      16 m cells, per camera only those in range and in view, by distance the scan's LOD1 (< `nearTo` 12 m), LOD2 (to 70 m;
+      the scans' billboard cards read as flat bright shapes: `billboards` off), plants under `minPixels` 2.5 px skipped, GPU
+      instancing; tilt / turn / scale prepared on the workers (`Prepare`), the main thread only stores a tile; grass casts no
+      shadow, bushes within 25 m. Measured (GrassPerf, Green Hills 20 s, nothing else on the GPU): 99 fps / 641 ms worst / 59
+      spikes with Unity details -> 107 fps / 26 ms / 5 spikes (no grass: 134 fps / 25 ms / 4); grass ~9.7 M triangles, ~1.9 ms
+      GPU (alpha-cut overdraw). The importer bakes each grass / shrub variant's LODs into one mesh each in metres
+      (`<asset>_<V>_lod<n>.asset`) listed in `_Prefabs/Resources/ScanPlantSet.asset` (gitignored with the scans: no import = no
+      plants) and only touches folders the packer made (the land layers live in Art/Megascans too). Downloads unzipped in
       `E:\Megascans\Unity\<asset>` (pack: `python Tools/pack_megascans.py E:/Megascans/Unity Assets/Runout/Art/Megascans`;
-      more of the user's Megascans zips are in Downloads). Test `GrassTests` (scene world + Green Hills: grass_*.png on / off).
-      Not done: wind (HDRP details have none: needs our grass shader), frame cost with a real GPU, bush colliders.
+      more of the user's Megascans zips are in Downloads). Tests `GrassTests` (shots scene world + Green Hills) and
+      `GrassPerf` (drawn / placed only / none: run in the editor, Tools/run_in_editor.ps1 -Filter GrassPerf, with no other
+      Unity playing). Not done: wind (needs our grass shader), bush colliders.
 - Note: keep the project on a short path (D:\Runout): deep paths hit Windows' 260-character limit in HDRP's import.
 
 ## Commands
