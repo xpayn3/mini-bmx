@@ -334,7 +334,7 @@ namespace Runout.Config
             new TuneRow("Demo rider", "demoLine", "Racing line (cut the corners)", 0.5, 0.0, 1.0, 0.05, ""),
             new TuneRow("Demo rider", "demoPump", "Pumps the lips", 1.0, 0.0, 1.0, 1.0, ""),
             new TuneRow("Demo rider", "demoSmooth", "Smooth hands (higher = softer)", 1.0, 0.3, 2.5, 0.05, "×"),
-            new TuneRow("Dust look", "dustOpacity", "Thickness", 0.6, 0.1, 3.0, 0.05, ""),
+            new TuneRow("Dust look", "dustOpacity", "Thickness", 0.45, 0.1, 3.0, 0.05, ""),
             new TuneRow("Dust look", "dustWisps", "Wispy edges", 1.15, 0.0, 2.5, 0.05, ""),
             new TuneRow("Dust look", "dustRise", "Rises into the air", 0.55, 0.0, 1.5, 0.05, "m/s"),
             new TuneRow("Dust look", "dustSwirl", "Swirl strength", 6.5, 0.0, 15.0, 0.25, ""),
