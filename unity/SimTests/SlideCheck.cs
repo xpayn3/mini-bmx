@@ -24,29 +24,30 @@ namespace Runout.Sim.Tests
 
         public static int Run()
         {
-            foreach (var m in new[] { "into", "into+pedal", "letgo", "counter" })
+            foreach (var m in new[] { "into", "into+pedal", "letgo", "counter", "big" })
                 foreach (bool old in new[] { true, false })
                 {
-                    BikeSim._OLD_SLIDEFREE = old;
+                    BikeSim._OLD_SLIDEFREE = old; BikeSim._OLD_REFLEX = old;
                     var p = Make();
-                    double outT = 0, smax = 0; var line = new System.Text.StringBuilder();
+                    double outT = 0, smax = 0, rmax = 0, own = 0; var line = new System.Text.StringBuilder();
                     for (int i = 0; i < 480; i++)
                     {
                         double t = i / 120.0;
                         var inp = new RideInput(); inp.set("pad", 1.0);
                         double st = 0;
                         if (t > 0.5) st = 0.6;
-                        if (t > 1.0 && t < 1.4) inp.set("brake_rear", 1.0);
-                        if (t >= 1.4) st = m.StartsWith("into") ? 0.6 : (m == "letgo" ? 0.0 : -0.4);
+                        if (t > 1.0 && t < (m == "big" ? 2.0 : 1.4)) inp.set("brake_rear", 1.0);
+                        if (m == "big" && t > 0.5) st = 1.0;
+                        if (t >= 1.4) st = m == "big" ? 1.0 : (m.StartsWith("into") ? 0.6 : (m == "letgo" ? 0.0 : -0.4));
                         inp.set("steer", st);
-                        if (m == "into+pedal" && t >= 1.4) inp.set("throttle", 1.0);
+                        if ((m == "into+pedal" || (m == "big" && t >= 2.0)) && t >= 1.4) inp.set("throttle", 1.0);
                         if (t < 1.4) p.v = 10.0;
                         p.step(1.0 / 120.0, inp);
                         if (t >= 1.4 && Math.Abs(p.slip) > 0.14) outT += 1 / 120.0;
-                        if (t >= 1.4) smax = Math.Max(smax, Math.Abs(p.slip));
+                        if (t >= 1.4) { smax = Math.Max(smax, Math.Abs(p.slip)); rmax = Math.Max(rmax, p.risk); own = Math.Max(own, p._own_trouble); }
                         if (i % 24 == 0 && t >= 1.0) line.Append($" {t - 1.4:0.0}:{p.slip * 57.3:0}");
                     }
-                    Console.WriteLine($"SLIDE {m,-8} {(old ? "old" : "new")} rear out {outT:0.00} s after the brake, max {smax * 57.3:0} deg, crash={p.crash_on} | t:slip deg{line}");
+                    Console.WriteLine($"SLIDE {m,-8} {(old ? "old" : "new")} rear out {outT:0.00} s after the brake, max {smax * 57.3:0} deg, risk {rmax:0.00} own {own:0.00}, crash={p.crash_on} | t:slip deg{line}");
                 }
             return 0;
         }
