@@ -47,16 +47,30 @@ void RunoutMarkingVertex_float(float3 Pos, float3 Nrm, float4 UV0, float4 UV1, f
         // tape (stakes have uv0.x = 0: they stay put). side = the span's horizontal side vector
         float3 side = Nrm;
         float4 fl = UV0, vr = UV1;
-        float3 wind = float3(wd.x, 0.0, wd.y) * ws;
-        float push = dot(wind, side);
+        // Real race tape in wind: a tensioned foil ribbon. It bows downwind by the wind's pressure (~ speed^2), the span
+        // swings sideways ~0.5-1.5 Hz, small waves run along it at 2-3 Hz and the ribbon flaps / twists about its own axis
+        // fast (7-10 Hz: aerodynamic flutter). The frequencies are fixed (only the sizes follow the wind), so a change of
+        // wind never makes the motion speed up or jump. fl.x = sin(pi t) (0 at the stakes), fl.y = metres along x 1.6 +
+        // the span's phase, fl.z = +-1 top / bottom edge, vr = the span's own variation (0.6-1.2, 0.6-1.7, 0.3-1.7).
         float g = rm_gust(Pos.xz, T);
-        float tt = T * vr.x, pp = T * vr.x, ph = fl.y * vr.y;
-        float wave = sin(pp - ph) * 0.55 + sin(pp * 1.53 - ph * 1.9 + vr.z * 4.0) * 0.3 + sin(tt * 2.2 - ph * 0.45 + vr.y * 7.0) * 0.35;
-        float gust = 0.7 + 0.3 * g;
-        float amp = fl.x * (0.025 + 0.012 * ws) * gust;
-        float tw = sin(pp * 0.4 - ph * 0.8 + vr.y * 3.0) * vr.z;
-        OutPos += side * (fl.x * push * 0.035 * gust + amp * wave + fl.x * fl.z * 0.0375 * sin(tw));
-        OutPos.y += fl.x * (0.012 * ws * sin(pp * 0.7 - ph * 0.7) - 0.02) - fl.x * fl.z * 0.0375 * (1.0 - cos(tw));
+        float wsp = ws * (0.8 + 0.45 * g);
+        float s = fl.x, sq = sqrt(s);
+        float x = fl.y * 0.625;                         // metres along the span (+ its phase)
+        float ph = vr.y * 5.0 + vr.z * 3.0;
+        float across = dot(float3(wd.x, 0.0, wd.y), side);
+        // steady bow downwind (pressure ~ v^2, capped)
+        float bow = s * min(0.2, 0.0035 * wsp * wsp + 0.006 * wsp) * across;
+        // the whole span swinging, irregular (incommensurate sines)
+        float sway = s * (0.006 + 0.0045 * wsp) * (sin(T * 3.7 * vr.x + ph) + 0.55 * sin(T * 6.1 + ph * 1.7) + 0.3 * sin(T * 9.3 * vr.x + ph * 0.3));
+        // waves running along the span, both ways
+        float trav = sq * (0.003 + 0.0025 * wsp) * (0.5 + g) * (sin(x * 2.6 - T * 15.7 + ph) + 0.6 * sin(x * 4.1 + T * 21.4 + ph * 2.1));
+        // the ribbon flapping about its own axis, in bursts with the gusts
+        float burst = 0.55 + 0.45 * sin(T * 1.9 + x * 0.7 + ph) * sin(T * 0.83 + ph * 0.4);
+        float tA = min(1.1, 0.08 + 0.085 * wsp) * (0.5 + 0.7 * g) * burst * sq;
+        float tw = tA * (sin(x * 5.5 - T * 47.0 + ph) * 0.65 + sin(x * 8.3 - T * 66.0 + ph * 1.3) * 0.35);
+        float hw = 0.0375;                              // half the tape's width
+        OutPos += side * (bow + sway + trav + fl.z * hw * sin(tw));
+        OutPos.y += -abs(bow) * 0.35 + 0.5 * trav - fl.z * hw * (1.0 - cos(tw));
         return;
     }
     // feather flag: local frame (unscaled), pole foot at the origin, cloth on +x, face -z (Unity)

@@ -160,10 +160,29 @@ namespace Runout.World
             double ya = ha + TAPE_H, yb = hb + TAPE_H;
             double sag = 0.1 + TapeHash(kk, side, 4) * 0.08;
             var pts = new List<V3>(TAPE_SEG + 1);
+            var need = new double[TAPE_SEG + 1];
             for (int i = 0; i <= TAPE_SEG; i++)
             {
                 double t = (double)i / TAPE_SEG, x = ax + dx * t, z = az + dz * t;
-                pts.Add(new V3(x, Math.Max(ya + (yb - ya) * t - Math.Sin(Math.PI * t) * sag, f.height(x, z) + 0.35), z));
+                double y = ya + (yb - ya) * t - Math.Sin(Math.PI * t) * sag;
+                need[i] = Math.Max(0.0, f.height(x, z) + 0.35 - y);
+                pts.Add(new V3(x, y, z));
+            }
+            // ground rising under the span: the tape is pulled taut over the highest spot, straight from each stake to it
+            // (it used to be clamped point by point and followed every bump: a crumpled zigzag)
+            for (int j = 1; j < TAPE_SEG; j++)
+            {
+                if (need[j] <= 0.0) continue;
+                double tj = (double)j / TAPE_SEG;
+                for (int i = 1; i < TAPE_SEG; i++)
+                {
+                    double ti = (double)i / TAPE_SEG;
+                    double k = i <= j ? ti / tj : (1.0 - ti) / (1.0 - tj);
+                    double up = need[j] * k;
+                    var p = pts[i];
+                    double lift = up - (p.y - (ya + (yb - ya) * ti - Math.Sin(Math.PI * ti) * sag));
+                    if (lift > 0.0) pts[i] = new V3(p.x, p.y + lift, p.z);
+                }
             }
             return pts;
         }
