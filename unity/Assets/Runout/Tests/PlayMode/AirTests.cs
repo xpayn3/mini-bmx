@@ -20,6 +20,8 @@ namespace Runout.Tests
     {
         Quaternion _h0; bool _h0Set;
         double _hd0, _yawAcc; bool _hd0Set;
+        readonly List<float> airAcc = new List<float>();
+        Vector3 _hb1, _hb2, _pb1, _pb2; int _hbN; float _dtPrev = 0.016f; float _landT_pred = 9f;
 
         [UnityTest]
         public IEnumerator JumpSideView()
@@ -37,6 +39,7 @@ namespace Runout.Tests
             int shots = int.Parse(Opt("shots", "16"));
             float sdt = float.Parse(Opt("dt", "0.07"), System.Globalization.CultureInfo.InvariantCulture);
 
+            RiderView.NoInterp = Opt("interp", "1") == "0";
             SceneManager.LoadScene("Playground");
             yield return null;
             yield return null;
@@ -81,7 +84,7 @@ namespace Runout.Tests
             int shot = 0;
             bool wasAir = false, landed = false;
             float maxRel = 0f, maxTorso = 0f, sumTorso = 0f, maxBike = -999f, minBike = 999f; int nAir = 0;
-            float landT = -1f, handMax = 0f, handMin = 999f, elbowMin = 999f, barHipMin = 999f, yawMax = 0f, leanMax = 0f, twMax = 0f;
+            float landT = -1f, handMax = 0f, handMin = 999f, elbowMin = 999f, barHipMin = 999f, landJerkHead = 0f, landJerkHips = 0f, airJerkHead = 0f, yawMax = 0f, leanMax = 0f, twMax = 0f;
             while (t < 12f)
             {
                 t += Time.deltaTime;
@@ -135,6 +138,24 @@ namespace Runout.Tests
                 Vector3 haL = rv.character.GetBoneTransform(HumanBodyBones.LeftHand).position;
                 float elbow = Vector3.Angle(shL - elL, haL - elL);
                 float barHip = Vector3.Distance((haL + rv.character.GetBoneTransform(HumanBodyBones.RightHand).position) * 0.5f, hips);
+                // the landing: head / hips against the bike, frame to frame (a snap shows as a big second difference)
+                {
+                    Vector3 hb = draw.rig.model.InverseTransformPoint(rv.character.GetBoneTransform(HumanBodyBones.Head).position);
+                    Vector3 pb = draw.rig.model.InverseTransformPoint(hips);
+                    if (_hbN >= 2)
+                    {
+                        // acceleration against the bike (m/s^2), from the frame times: uneven editor frames made a plain
+                        // per-frame difference noisy
+                        float dt1 = Mathf.Max(Time.deltaTime, 1e-4f), dt0 = Mathf.Max(_dtPrev, 1e-4f), dm = 0.5f * (dt0 + dt1);
+                        float d2h = ((hb - _hb1) / dt1 - (_hb1 - _hb2) / dt0).magnitude / dm, d2p = ((pb - _pb1) / dt1 - (_pb1 - _pb2) / dt0).magnitude / dm;
+                        bool near = landed ? t - landT < 0.5f : (air && _landT_pred < 0.35f);
+                        if (near) { landJerkHead = Mathf.Max(landJerkHead, d2h); landJerkHips = Mathf.Max(landJerkHips, d2p); }
+                        else if (air) { airJerkHead = Mathf.Max(airJerkHead, d2h); airAcc.Add(d2h); }
+                        if (near) log.AppendLine($"LANDLOG t={(landed ? t - landT : -_landT_pred):0.000} landed={landed} acc_head={d2h:0} acc_hips={d2p:0} m/s2 dt={Time.deltaTime * 1000f:0}ms");
+                    }
+                    _hb2 = _hb1; _hb1 = hb; _pb2 = _pb1; _pb1 = pb; _hbN++; _dtPrev = Time.deltaTime;
+                    _landT_pred = (float)sim._land_t;
+                }
                 if (air && !landed) { elbowMin = Mathf.Min(elbowMin, elbow); barHipMin = Mathf.Min(barHipMin, barHip); }
                 if (air && !landed)
                 {
@@ -184,6 +205,11 @@ namespace Runout.Tests
             string dir = Path.Combine(Application.dataPath, "..", "Logs");
             File.WriteAllBytes(Path.Combine(dir, $"air_{id}_{mode}{(camMode == "side" ? "" : "_" + camMode)}.png"), sheet.EncodeToPNG());
             File.WriteAllText(Path.Combine(dir, $"air_{id}_{mode}.txt"), log.ToString());
+            airAcc.Sort();
+            float med = airAcc.Count > 0 ? airAcc[airAcc.Count / 2] : 0f, p90 = airAcc.Count > 0 ? airAcc[(int)(airAcc.Count * 0.9f)] : 0f;
+            Debug.Log($"AIRSMOOTH id={id} mode={mode} interp={(RiderView.NoInterp ? 0 : 1)} head accel vs bike in the air: median {med:0} p90 {p90:0} m/s2 over {airAcc.Count} frames");
+            RiderView.NoInterp = false;
+            Debug.Log($"AIRLAND id={id} mode={mode} landing: head / hips accel vs the bike max {landJerkHead:0} / {landJerkHips:0} m/s2, in the air head max {airJerkHead:0} m/s2");
             Debug.Log($"AIRTRICK id={id} mode={mode} pitch {minBike:0}..{maxBike:0} lay-over {leanMax:0} whip {twMax:0} heading turned {yawMax:0} deg, landed={landed} crashed={sim.crash_on}");
             Debug.Log($"AIRTEST id={id} mode={mode} v0={v0 * 3.6:0.0} km/h air={airT:0.00} s bike {minBike:0}..{maxBike:0} deg, torso |mean| {(nAir > 0 ? sumTorso / nAir : 0):0} max {maxTorso:0} deg, bike vs body max {maxRel:0} deg, hand turned vs bike {handMin:0}..{handMax:0} deg, elbow min {elbowMin:0} deg, hands-hips min {barHipMin:0.00} m, crashed={sim.crash_on} floatK={BikeSim.AIR_FLOAT_K} airFloat={sim.T.get("airFloat", -1)} airTilt={sim.T.get("airTilt", -1):0.00}");
             Object.Destroy(camGo);

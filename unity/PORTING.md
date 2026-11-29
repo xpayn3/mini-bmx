@@ -134,7 +134,22 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       (style keys), copied from the Tune into the pose's style every frame by RiderView, so they're live; the sim / camera ones
       are read with `T.get`. The panel's group tabs no longer shrink under the list (they overlapped once wrapped to 6 rows).
       Also: 8944e61 had re-exported dh.ride.txt from Godot with the 9-50T cassette (the SRAM mech can't run it: "MECH CAN'T RUN
-      THIS CASSETTE"); back to 10-24. Slow jumps (below 7.5 .. 11.5 m/s): tall approach on
+      THIS CASSETTE"); back to 10-24.
+      **Air acrobatics, two bodies** (2026-11-29, user: "ours is basic", "in-air lean back / forward super jerky and too
+      fast"; research: Tan 2014 + Meijaard 2007 in GameResearch, game reviews; MX vs ATV's air was criticised as jerky).
+      (1) The bike-vs-body springs (pitch `air_tilt`, roll `lean`, yaw whip `air_tw`) now have an acceleration and speed limit
+      (the rider's muscles): `airTiltRate` 2.2 rad/s / `airTiltAccel` 25 rad/s2 (x1.6 / x2 for the landing), `airRollRate` 3.5 /
+      `airRollAccel` 40, `airWhipRate` 6 / `airWhipAccel` 60: the bike ramps into a move, carries, eases out. dtable_66 stick
+      back: 160 -> 80 deg/s peak. (2) Hands-off style: on real flights (> 0.45 s) the bike is laid over (`airStyleLay` 0.55 rad)
+      and whipped (`airStyleWhip` 0.4 rad) x `airStyle` 0.7 toward the next turn (or alternating), peak mid-flight, straight for
+      the landing; any stick / steer takes over. (3) The drawn torso's world angle follows its target on a 2nd-order spring
+      (`floatBodyHz` 2.5, `floatBodyZeta` 0.6): it lags the bike and settles. (4) The air pose lets go over ~0.25 s after
+      landing (it snapped off with air_st). (5) The rider's ~30 pose inputs read from the sim are blended between the last two
+      physics steps like the bike (RiderView `_ip`, BikeDraw calls `SnapPrev` before each step): head shake vs the bike in the
+      air median 17 -> 11, p90 59 -> 36 m/s2. `BMX_OLD_AIRMOMENTUM` / `BMX_OLD_AIRSTYLE` = before; AirTests `interp=0`.
+      **Side camera**: C cycles Trail -> Chase -> Side (square to the travel, `sideDist` 7 m, `sideHeight`, `sideFov`).
+      Not done: the research's full model (system angular momentum per axis, flips as momentum from the lip + tuck), the
+      bike landing on a bump (user: "ignores it": not looked at yet). Slow jumps (below 7.5 .. 11.5 m/s): tall approach on
       straight legs, a light pump (preload pose x0.3, legs' sink x0.4), the deep load only for fast, long jumps. Camera: follow
       springs x `airLoose` 0.55 in the air. `BMX_OLD_AIRFLOAT` / `BMX_OLD_SLOWJUMP` = before. Test `AirTests.JumpSideView`
       (options in Temp/air_test.txt: id, v, mode none / pop / back / fwd / whip / circle): side-view contact sheet

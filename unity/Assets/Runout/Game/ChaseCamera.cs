@@ -19,7 +19,12 @@ namespace Runout.Game
         [Tooltip("s after letting go before the view eases back behind the bike")] public float recentreAfter = 1.5f;
         public float recentreRate = 2.0f;
 
-        public enum Mode { Trail, Chase }
+        public enum Mode { Trail, Chase, Side }
+        [Header("Side view (C cycles Trail -> Chase -> Side)")]
+        [Tooltip("side view: metres to the side of the bike")] public float sideDist = 7f;
+        [Tooltip("side view: metres above the bike")] public float sideHeight = 0.9f;
+        [Tooltip("side view: lens (vertical degrees)")] public float sideFov = 40f;
+        [Tooltip("side view: how quickly it follows the bike's height (1/s; low = the jump rises in the frame)")] public float sideFollowY = 2.5f;
         public Mode mode = Mode.Trail;
         [Header("Trail (Godot CameraRig PRESETS.trail)")]
         public float trailDist = 10.5f, trailPitch = 20f, trailFov = 54f, trailOrbit = 0.12f;
@@ -53,11 +58,13 @@ namespace Runout.Game
             long a0 = AllocProbe.Mark();
             if (Keyboard.current != null && Keyboard.current.cKey.wasPressedThisFrame)
             {
-                mode = mode == Mode.Trail ? Mode.Chase : Mode.Trail;
+                mode = mode == Mode.Trail ? Mode.Chase : mode == Mode.Chase ? Mode.Side : Mode.Trail;
+                _sInit = false;
                 _tInit = false; _view.reset(); _fInit = false; _lkInit = false;
             }
             SpeedFeel();
             if (mode == Mode.Trail && Trail()) { SpeedLook(true); AllocProbe.Add("chase camera", a0); return; }
+            if (mode == Mode.Side) { Side(); AllocProbe.Add("chase camera", a0); return; }
             if (_cam != null)
             {
                 _fovBase = Mathf.Lerp(_fovBase, 50f, 1f - Mathf.Exp(-3f * Time.deltaTime));
@@ -66,6 +73,32 @@ namespace Runout.Game
             Follow();
             SpeedLook(false);
             AllocProbe.Add("chase camera", a0);
+        }
+
+        // ===================================================================== SIDE VIEW (for judging jumps)
+        // square to where the bike TRAVELS (not its heading: whips and spins don't swing the view), always on the same side,
+        // its height following the bike slowly so a jump rises and falls in the frame
+        Vector3 _sFwd, _sPos; float _sY; bool _sInit;
+        void Side()
+        {
+            if (_sim == null) { var rb = FindFirstObjectByType<RideBootstrap>(); if (rb != null) _sim = rb.Sim; }
+            if (_draw == null) _draw = target.GetComponentInChildren<BikeDraw>();
+            if (_draw == null || !_draw.HasFollow) { Follow(); return; }
+            float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            Vector3 p = _draw.FollowPos;
+            double tr = _sim == null ? double.NaN : (!double.IsNaN(_sim.course) ? _sim.course : _sim.heading - _sim.slip);   // (the travel)
+            Vector3 fw = _sim != null && !_sim.crash_on && !double.IsNaN(tr) ? new Vector3(Mathf.Cos((float)tr), 0f, Mathf.Sin((float)tr)) : _draw.FollowFwd;
+            fw.y = 0f;
+            if (fw.sqrMagnitude < 1e-4f) fw = Vector3.right;
+            fw.Normalize();
+            if (!_sInit) { _sFwd = fw; _sY = p.y; _sInit = true; }
+            _sFwd = Vector3.Slerp(_sFwd, fw, 1f - Mathf.Exp(-2f * dt)).normalized;
+            _sY += (p.y - _sY) * (1f - Mathf.Exp(-sideFollowY * dt));
+            Vector3 side = Vector3.Cross(Vector3.up, _sFwd).normalized;
+            Vector3 aim = new Vector3(p.x, _sY + 0.8f, p.z);
+            transform.position = aim + side * (sideDist * _zoom) + Vector3.up * sideHeight;
+            transform.rotation = Quaternion.LookRotation(aim - transform.position, Vector3.up);
+            if (_cam != null) _cam.fieldOfView = sideFov;
         }
 
         // ===================================================================== SPEED FEEL (Godot game.gd + camera_rig.gd)

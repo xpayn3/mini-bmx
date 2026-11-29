@@ -445,6 +445,22 @@ namespace Runout.Game
         static Vec3 V(Vector3 v) => new Vec3(v.x, v.y, v.z);
         static Vector3 U(Vec3 v) => new Vector3((float)v.x, (float)v.y, (float)v.z);
         /// one drawn frame, after the bike is posed (BikeDraw). The inputs are game.gd's (lines ~4280-4415), in order
+        // ---- between physics steps (Godot game.gd draws interpolated): BikeDraw calls SnapPrev before each step, sets alpha
+        static readonly string[] IP_FIELDS = { "air_k", "air_pull", "crouch", "prep", "pop_fx", "squash_fx", "squash", "auto_absorb", "land_fold", "land_prep", "land_reach", "compress", "body_y", "hip_shift", "body_in_s", "air_tilt", "air_tw", "flick", "pedal", "speed_tuck", "wheelie_up", "yaw_rate", "bike_lean", "counter", "lat_a", "rock", "flip_acc", "air_w", "spin_out_k", "sprint" };
+        readonly double[] _ipPrev = new double[30];
+        bool _ipHave;
+        [System.NonSerialized] public double alpha = 1.0;
+        /// before a physics step: what the sim's values are now (the previous step's result)
+        public void SnapPrev()
+        {
+            if (st == null) return;
+            for (int i = 0; i < IP_FIELDS.Length; i++) _ipPrev[i] = (double)_ipGet[i](st);
+            _ipHave = true;
+        }
+        static readonly System.Func<Runout.Sim.BikeSim, double>[] _ipGet = { s => s.air_k, s => s.air_pull, s => s.crouch, s => s.prep, s => s.pop_fx, s => s.squash_fx, s => s.squash, s => s.auto_absorb, s => s.land_fold, s => s.land_prep, s => s.land_reach, s => s.compress, s => s.body_y, s => s.hip_shift, s => s.body_in_s, s => s.air_tilt, s => s.air_tw, s => s.flick, s => s.pedal, s => s.speed_tuck, s => s.wheelie_up, s => s.yaw_rate, s => s.bike_lean, s => s.counter, s => s.lat_a, s => s.rock, s => s.flip_acc, s => s.air_w, s => s.spin_out_k, s => s.sprint };
+        public static bool NoInterp;   // (tests: compare with the old per-step pose inputs)
+        double _ip(int i, double cur) => _ipHave && !st.crash_on && !NoInterp ? _ipPrev[i] + (cur - _ipPrev[i]) * alpha : cur;
+
         public void Draw(float dt, float p_draw, float y_draw, float frame_y, float lean_c, float steer_c, Func<string, float, float, float> mcap)
         {
             if (pose == null || st == null) return;
@@ -488,15 +504,47 @@ namespace Runout.Game
                 h.y += Mathf.Sin(Mathf.PI * w) * 0.05f;   // (an arc off the bar)
                 if (hs < 0) lt.handL = h; else lt.handR = h;
             }
+            // the sim values the pose reads, blended between the last two physics steps like the bike itself (read straight
+            // from the latest step, the body only moved on frames that had one: a fine stutter, worst at landings)
+            double I_air_k = _ip(0, st.air_k);
+            double I_air_pull = _ip(1, st.air_pull);
+            double I_crouch = _ip(2, st.crouch);
+            double I_prep = _ip(3, st.prep);
+            double I_pop_fx = _ip(4, st.pop_fx);
+            double I_squash_fx = _ip(5, st.squash_fx);
+            double I_squash = _ip(6, st.squash);
+            double I_auto_absorb = _ip(7, st.auto_absorb);
+            double I_land_fold = _ip(8, st.land_fold);
+            double I_land_prep = _ip(9, st.land_prep);
+            double I_land_reach = _ip(10, st.land_reach);
+            double I_compress = _ip(11, st.compress);
+            double I_body_y = _ip(12, st.body_y);
+            double I_hip_shift = _ip(13, st.hip_shift);
+            double I_body_in_s = _ip(14, st.body_in_s);
+            double I_air_tilt = _ip(15, st.air_tilt);
+            double I_air_tw = _ip(16, st.air_tw);
+            double I_flick = _ip(17, st.flick);
+            double I_pedal = _ip(18, st.pedal);
+            double I_speed_tuck = _ip(19, st.speed_tuck);
+            double I_wheelie_up = _ip(20, st.wheelie_up);
+            double I_yaw_rate = _ip(21, st.yaw_rate);
+            double I_bike_lean = _ip(22, st.bike_lean);
+            double I_counter = _ip(23, st.counter);
+            double I_lat_a = _ip(24, st.lat_a);
+            double I_rock = _ip(25, st.rock);
+            double I_flip_acc = _ip(26, st.flip_acc);
+            double I_air_w = _ip(27, st.air_w);
+            double I_spin_out_k = _ip(28, st.spin_out_k);
+            double I_sprint = _ip(29, st.sprint);
             float ek = 1f - Mathf.Exp(-dt * 8f);
-            float ak = (float)st.air_k;
-            _yaw_s += ((float)st.yaw_rate - _yaw_s) * (1f - Mathf.Exp(-dt * 14f));
-            _turn_s += ((1f - ak) * (float)st.yaw_rate * Mathf.Clamp(Mathf.Abs((float)st.v) / 3f, 0.3f, 1f) - _turn_s) * (1f - Mathf.Exp(-dt * 5f));
-            _aspin_s += (ak * (float)st.yaw_rate - _aspin_s) * ek;
+            float ak = (float)I_air_k;
+            _yaw_s += ((float)I_yaw_rate - _yaw_s) * (1f - Mathf.Exp(-dt * 14f));
+            _turn_s += ((1f - ak) * (float)I_yaw_rate * Mathf.Clamp(Mathf.Abs((float)st.v) / 3f, 0.3f, 1f) - _turn_s) * (1f - Mathf.Exp(-dt * 5f));
+            _aspin_s += (ak * (float)I_yaw_rate - _aspin_s) * ek;
             float stl = new Vector2((float)st.air_stick.x, (float)st.air_stick.y).magnitude;
-            _atilt_s += ((st.air ? (float)st.air_tilt * (float)T.get("stickBodyTilt", 0.6) * Mathf.Clamp(stl * 3f + Mathf.Abs((float)st.edge_s) * 2f, 0f, 1f) * ak : 0f) - _atilt_s) * ek;
-            _blat_s += (Mathf.Lerp((float)st.flick, st.air ? (float)st.air_stick.x : 0f, ak) - _blat_s) * ek;
-            _awhip_s += ((st.air ? (float)st.air_tw * ak : 0f) - _awhip_s) * (1f - Mathf.Exp(-dt * 16f));
+            _atilt_s += ((st.air ? (float)I_air_tilt * (float)T.get("stickBodyTilt", 0.6) * Mathf.Clamp(stl * 3f + Mathf.Abs((float)st.edge_s) * 2f, 0f, 1f) * ak : 0f) - _atilt_s) * ek;
+            _blat_s += (Mathf.Lerp((float)I_flick, st.air ? (float)st.air_stick.x : 0f, ak) - _blat_s) * ek;
+            _awhip_s += ((st.air ? (float)I_air_tw * ak : 0f) - _awhip_s) * (1f - Mathf.Exp(-dt * 16f));
             float pdt = Mathf.Min(dt, 0.05f);
 
             pi.Clear();
@@ -508,39 +556,39 @@ namespace Runout.Game
             pi["dabLean"] = stops.dab_lean_s; pi["dabLeanVar"] = stops.stand_var;
             pi["stopStand"] = stops.stop_stand; pi["stopSit"] = stops.stop_sit;
             pi["v"] = st.v;
-            pi["lean"] = (double)(lean_c + (float)st.rock);
+            pi["lean"] = (double)(lean_c + (float)I_rock);
             pi["steer"] = (double)steer_c;
             pi["yawRate"] = (double)_yaw_s;
-            pi["counter"] = (double)(lean_c - mcap("body_roll", (float)(st.bike_lean - st.counter), pdt));
-            pi["rockRoll"] = st.rock;
+            pi["counter"] = (double)(lean_c - mcap("body_roll", (float)(I_bike_lean - I_counter), pdt));
+            pi["rockRoll"] = I_rock;
             pi["frameY"] = (double)frame_y;
-            pi["headRoll"] = (double)mcap("head_roll", (float)st.bike_lean * 0.85f, pdt);
-            pi["absorb"] = (double)mcap("absorb", Mathf.Clamp((float)st.body_y - y_draw, -(float)T.f("legComp"), (float)T.f("legExt")), pdt);
+            pi["headRoll"] = (double)mcap("head_roll", (float)I_bike_lean * 0.85f, pdt);
+            pi["absorb"] = (double)mcap("absorb", Mathf.Clamp((float)I_body_y - y_draw, -(float)T.f("legComp"), (float)T.f("legExt")), pdt);
             pi["pitch"] = (double)p_draw;
             pi["bodyLevel"] = T.f("bodyLevel");
             pi["attackDrop"] = T.f("attackDrop");
-            pi["pedal"] = st.pedal;
-            pi["sprint"] = st.sprint * st.pedal;
-            pi["spinOut"] = st.spin_out_k;
+            pi["pedal"] = I_pedal;
+            pi["sprint"] = I_sprint * I_pedal;
+            pi["spinOut"] = I_spin_out_k;
             pi["stamina"] = st.stamina;
             pi["hr"] = effort != null ? effort.hr : 72.0;   // (RideGears: the heart rate the HUD makes up, Godot hud.gd)
             pi["crank"] = st.crank;
-            pi["air"] = st.air_k;
-            pi["compress"] = Math.Max(0.0, -st.compress);
-            pi["extend"] = Math.Max(0.0, st.compress);
-            double auto_pre = st.squash > 0.2 ? 0.0 : st.prep * T.f("autoPump") * (1.0 - st.auto_absorb);
-            pi["preload"] = Math.Max(st.crouch, auto_pre) * (1.0 - ak);
-            pi["popFx"] = st.pop_fx * Math.Min(1.0, st.pop_q) * (st.pro_flight ? 1.0 : 0.35);
-            pi["airPull"] = st.air ? st.air_pull : 0.0;
-            pi["squash"] = Math.Max(Math.Max(st.squash, st.auto_absorb) * st.prep, st.squash_fx);
-            pi["lipK"] = Math.Max(st.prep, (st.pop_wait > 0.0 || st.hop_t > 0.0) ? 1.0 : 0.0);
-            pi["landFold"] = st.land_fold * (1.0 - ak);
-            pi["landReach"] = st.land_prep * st.land_reach;
+            pi["air"] = I_air_k;
+            pi["compress"] = Math.Max(0.0, -I_compress);
+            pi["extend"] = Math.Max(0.0, I_compress);
+            double auto_pre = I_squash > 0.2 ? 0.0 : I_prep * T.f("autoPump") * (1.0 - I_auto_absorb);
+            pi["preload"] = Math.Max(I_crouch, auto_pre) * (1.0 - ak);
+            pi["popFx"] = I_pop_fx * Math.Min(1.0, st.pop_q) * (st.pro_flight ? 1.0 : 0.35);
+            pi["airPull"] = st.air ? I_air_pull : 0.0;
+            pi["squash"] = Math.Max(Math.Max(I_squash, I_auto_absorb) * I_prep, I_squash_fx);
+            pi["lipK"] = Math.Max(I_prep, (st.pop_wait > 0.0 || st.hop_t > 0.0) ? 1.0 : 0.0);
+            pi["landFold"] = I_land_fold * (1.0 - ak);
+            pi["landReach"] = I_land_prep * I_land_reach;
             pi["inAir"] = ak > 0.5f ? 1.0 : 0.0;
             pi["brakeF"] = st.brake_f; pi["brakeR"] = st.brake_r;
-            pi["hipShift"] = (double)mcap("hip_shift", (float)st.hip_shift, pdt);
-            pi["bodyStick"] = (double)mcap("body_stick", (float)st.body_in_s, pdt);
-            pi["speedTuck"] = st.speed_tuck;
+            pi["hipShift"] = (double)mcap("hip_shift", (float)I_hip_shift, pdt);
+            pi["bodyStick"] = (double)mcap("body_stick", (float)I_body_in_s, pdt);
+            pi["speedTuck"] = I_speed_tuck;
             pi["relax"] = 0.0; pi["tall"] = 0.0;
             pi["lookYaw"] = stops.look_yaw; pi["lookPitch"] = stops.look_pitch; pi["lookTwist"] = stops.look_twist;
             // the LAND's slope under the two wheels (no rock domes)
@@ -548,12 +596,12 @@ namespace Runout.Game
             double fx = st.x + hx * (st.L - st.BB_REAR), fz = st.z + hz * (st.L - st.BB_REAR);
             double rx = st.x - hx * st.BB_REAR, rz = st.z - hz * st.BB_REAR;
             pi["slope"] = Gd.atan2(st.host.terrain.deck_height(fx, fz) - st.host.terrain.deck_height(rx, rz), st.L);
-            pi["frontUp"] = st.wheelie_up;
+            pi["frontUp"] = I_wheelie_up;
             pi["airTilt"] = (double)_atilt_s;
             pi["bodyLat"] = (double)_blat_s;
             pi["airWhip"] = (double)_awhip_s;
             pi["torsoVmax"] = T.get("torsoMaxSpeed", 2.5);
-            pi["latG"] = (double)mcap("lat_g", (float)(st.lat_a / BikeSim.G), pdt);
+            pi["latG"] = (double)mcap("lat_g", (float)(I_lat_a / BikeSim.G), pdt);
             if (rig.wheel_r != null) pi["wheelR"] = V(rig.LeanLocal(GodotSpace.WorldPos(rig.wheel_r)));
             pi["wheelRR"] = (double)rig.wheel_rr;
             if (rig.wheel_f != null) pi["wheelF"] = V(rig.LeanLocal(GodotSpace.WorldPos(rig.wheel_f)));
@@ -569,17 +617,17 @@ namespace Runout.Game
                 pi["lookPitch"] = (double)pi["lookPitch"] + 0.45 * thr;
                 if (st.throw_v > 0.0) pi["flipArch"] = thr;
             }
-            else if (st.air && Math.Abs(st.flip_acc) > 0.25)
+            else if (st.air && Math.Abs(I_flip_acc) > 0.25)
             {
-                double fon = Gd.smoothstep(1.0, 2.2, Math.Abs(st.air_w));
-                double ph = Gd.clampf(Math.Abs(st.flip_acc) / Gd.TAU, 0.0, 1.0);
+                double fon = Gd.smoothstep(1.0, 2.2, Math.Abs(I_air_w));
+                double ph = Gd.clampf(Math.Abs(I_flip_acc) / Gd.TAU, 0.0, 1.0);
                 double f_head = fon * (1.0 - Gd.smoothstep(0.15, 0.35, ph));
                 double f_look = fon * Gd.smoothstep(0.35, 0.55, ph) * (1.0 - Gd.smoothstep(0.85, 1.0, ph));
                 double f_open = Math.Max(fon, Gd.smoothstep(0.6, 0.75, ph)) * Gd.smoothstep(0.7, 0.9, ph);
-                pi["lookPitch"] = (double)pi["lookPitch"] + (0.5 * f_head - 0.35 * f_look) * Gd.signf(st.flip_acc);
+                pi["lookPitch"] = (double)pi["lookPitch"] + (0.5 * f_head - 0.35 * f_look) * Gd.signf(I_flip_acc);
                 pi["lookYaw"] = (double)pi["lookYaw"] + 0.75 * f_look;
                 pi["flipTwist"] = 0.4 * f_look;
-                if (st.flip_acc > 0.0) pi["flipArch"] = fon * (1.0 - Gd.smoothstep(0.2, 0.4, ph));
+                if (I_flip_acc > 0.0) pi["flipArch"] = fon * (1.0 - Gd.smoothstep(0.2, 0.4, ph));
                 double f_ext = fon * Gd.smoothstep(0.1, 0.3, ph);
                 pi["flipExt"] = Math.Max(f_ext, f_open);
                 pi["landReach"] = Math.Max((double)pi["landReach"], Math.Max(f_ext, f_open));

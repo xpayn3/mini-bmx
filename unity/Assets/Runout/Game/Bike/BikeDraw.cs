@@ -36,6 +36,7 @@ namespace Runout.Game
         void Snap()
         {
             _px = st.x; _py = st.y; _pz = st.z; _pyd = st.y_draw; _ppd = st.pitch_draw; _ph = st.heading; _pby = st.body_y; _pp = st.pitch;
+            if (rider != null) rider.SnapPrev();   // (the rider's pose inputs are blended the same way)
         }
 
         double L(double prev, double cur, double a) => prev + (cur - prev) * a;
@@ -157,7 +158,7 @@ namespace Runout.Game
             }
             else _frame_y = rig.position.y;
             // the rider, posed on the drawn bike (Godot: Game._process -> rider.update_pose)
-            if (rider != null) rider.Draw(dt, p_draw, y_draw, _frame_y, _lean_c, _steer_c, _mcap);
+            if (rider != null) { rider.alpha = a; rider.Draw(dt, p_draw, y_draw, _frame_y, _lean_c, _steer_c, _mcap); }
         }
 
         [System.NonSerialized] public RiderView rider;

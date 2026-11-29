@@ -418,7 +418,12 @@ namespace Runout.Sim
 		public const double SHORT_RAMP = 0.3;   // (short flights: when / how fast / how firmly he aims)
 		public const double SHORT_HELP = 0.9;   // (short flights: when / how fast / how firmly he aims)
 		public const double SHORT_SPEED = 40.0;   // (short flights: when / how fast / how firmly he aims)
-		public bool _OLD_AIRFLOAT = Env.raw("BMX_OLD_AIRFLOAT") != "";   // (tests: the bike held, then aimed late, as before the air float)
+		public bool _OLD_AIRFLOAT = Env.raw("BMX_OLD_AIRFLOAT") != "";
+		public bool _OLD_AIRSTYLE = Env.raw("BMX_OLD_AIRSTYLE") != "";
+		public bool _OLD_AIRMOMENTUM = Env.raw("BMX_OLD_AIRMOMENTUM") != "";   // (tests: the bike-vs-body springs with no speed / acceleration limit)   // (tests: no hands-off lay-over / whip on plain jumps)
+		public const double STYLE_MIN_T = 0.45;   // s of flight below which there's no air style (skips, small hops)
+		public double _style_env, _style_s, _style_side = 1.0;   // air style: target (signed), eased, the side this flight
+		public bool _style_air;   // (tests: the bike held, then aimed late, as before the air float)
 		public const double AIR_FLOAT_PULL = 0.22;   // rad the rider lets the nose come up off a lip, hands off, before he turns it down (air float)
 		public const double AIR_FLOAT_ZETA = 0.6;
 		public const double AIR_FLOAT_K = 34.0;      // stiffness of that spring while floating (1/s^2; airAimSpeed 14 was slow for a 1 s flight)    // damping of the bike-vs-body spring while floating (0.85 = the old dead-beat; lower = it swings past and settles)
@@ -2577,6 +2582,29 @@ namespace Runout.Sim
 				}
 				_air_aim_s += (aim_t - _air_aim_s) * minf(1.0, dt * AIM_EASE);
 				double steered = _air_steer_s + _air_aim_s;
+				// air style (hands off): riders don't fly a jump with the bike locked straight under them; it gets laid over and
+				// whipped a little toward the next turn (or one way then the other), most in the middle of the flight, straight
+				// again for the landing. Any stick / steer of the player's takes over (Shuttle Bums reels, every plain jump)
+				_style_env = 0.0;
+				if (!_OLD_AIRSTYLE)
+				{
+					if (!_style_air)
+					{
+						_style_air = true;
+						_style_side = absf(aim_off) > 0.05 ? signf(aim_off) : -_style_side;
+						if (_style_side == 0.0) _style_side = 1.0;
+					}
+					if (!is_nan(_land_pitch) && _land_t > 0.0)
+					{
+						double tot = air_time + _land_t, prog = air_time / maxf(tot, 0.1);
+						double free_k = (1.0 - _air_own) * (1.0 - clampf(absf(roll_keys) * 3.0, 0.0, 1.0)) * (1.0 - clampf(absf(stick_yaw) / 1.2, 0.0, 1.0))
+							* (1.0 - clampf(absf(flip_in) * 4.0, 0.0, 1.0));
+						_style_env = T.get("airStyle", 0.7) * free_k * smooth01((tot - STYLE_MIN_T) / 0.35)
+							* smooth01((prog - 0.06) / 0.3) * (1.0 - smooth01((prog - 0.5) / 0.32)) * _style_side;
+					}
+				}
+				_style_s += (_style_env - _style_s) * minf(1.0, dt * 7.0);   // (eased: no step when the stick lets go)
+				whip_t += _style_s * T.get("airStyleWhip", 0.4);
 				double tw_lim = maxf(T.f("airTwist"), absf(whip_t) + absf(steered) + 0.05);
 				double tw_t = clampf(-sys_slip + whip_t + steered, -tw_lim, tw_lim);
 				tw_t *= 1.0 - clampf(absf(stick_yaw) / 1.2, 0.0, 1.0);
@@ -2587,7 +2615,18 @@ namespace Runout.Sim
 					k_tw = maxf(k_tw, lerpf(60.0, AIR_STEER_K, clampf(absf(steered) / 0.3, 0.0, 1.0)));
 				}
 				double c_tw = 2.0 * sqrt(k_tw) * ((back_tw ? 1.0 : 0.77));
-				air_tw_v += (k_tw * (tw_t - air_tw) - c_tw * air_tw_v) * dt;
+				double acc_w = k_tw * (tw_t - air_tw) - c_tw * air_tw_v;
+				if (!_OLD_AIRMOMENTUM)
+				{
+					double am = T.get("airWhipAccel", 60.0);
+					acc_w = clampf(acc_w, -am, am);
+				}
+				air_tw_v += acc_w * dt;
+				if (!_OLD_AIRMOMENTUM)
+				{
+					double rm = T.get("airWhipRate", 6.0);
+					air_tw_v = rm * tanh(air_tw_v / rm);
+				}
 				air_tw += air_tw_v * dt;
 				if (absf(air_tw) > tw_lim)
 				{
@@ -2626,6 +2665,8 @@ namespace Runout.Sim
 			{
 				roll_t += (_air_steer_s + _air_aim_s) * T.get("airPrelean", 0.5);
 			}
+			if (air) roll_t += _style_s * T.get("airStyleLay", 0.55);   // (air style: laid over with the whip)
+			else { _style_air = false; _style_s = 0.0; }
 			double lean_t = (air ? ((absf(roll_t) > 0.03 ? roll_t : lean * 0.98)) : clampf(atan(lat_a / G), -T.f("leanMax") + minf(0.0, bk), T.f("leanMax") + maxf(0.0, bk)));
 			if (air && !_OLD_AIRLEAN)
 			{
@@ -2656,7 +2697,18 @@ namespace Runout.Sim
 				// bike carries its lean on instead of snapping upright with the momentary lack of grip
 				kL *= clampf(n_tot / G, 0.12, 1.0);
 			}
-			lean_v += ((lean_t - lean) * kL - lean_v * 2 * sqrt(kL) * (((air && !_OLD_AIRLEAN) ? maxf(1.0, T.f("leanDamp")) : T.f("leanDamp")))) * dt;
+			double acc_l = (lean_t - lean) * kL - lean_v * 2 * sqrt(kL) * (((air && !_OLD_AIRLEAN) ? maxf(1.0, T.f("leanDamp")) : T.f("leanDamp")));
+			if (air && !_OLD_AIRMOMENTUM)
+			{
+				double am = T.get("airRollAccel", 40.0);
+				acc_l = clampf(acc_l, -am, am);
+			}
+			lean_v += acc_l * dt;
+			if (air && !_OLD_AIRMOMENTUM)
+			{
+				double rm = T.get("airRollRate", 3.5);
+				lean_v = rm * tanh(lean_v / rm);
+			}
 			lean_err = 0.0;
 			if (!air)
 			{
@@ -3852,7 +3904,18 @@ namespace Runout.Sim
 							kt = maxf(kt, lerpf(55.0, 90.0, maxf(_pull_k, land_prep)));
 						}
 						double zeta = lerpf(0.85, T.get("airFloatZeta", AIR_FLOAT_ZETA), clampf(float_k, 0.0, 1.0) * (1.0 - land_prep));   // (floating: it swings a little past and settles; dead-beat for the landing)
-						air_tilt_v += (kt * (tgt - air_tilt) - 2.0 * sqrt(kt) * zeta * air_tilt_v) * h;
+						double acc_t = kt * (tgt - air_tilt) - 2.0 * sqrt(kt) * zeta * air_tilt_v;
+						if (!_OLD_AIRMOMENTUM)   // (the body's muscles: the bike ramps into the move, carries, eases out - never snaps)
+						{
+							double am = T.get("airTiltAccel", 25.0) * lerpf(1.0, 2.0, land_prep);
+							acc_t = clampf(acc_t, -am, am);
+						}
+						air_tilt_v += acc_t * h;
+						if (!_OLD_AIRMOMENTUM)
+						{
+							double rm = T.get("airTiltRate", 2.2) * lerpf(1.0, 1.6, land_prep);
+							air_tilt_v = rm * tanh(air_tilt_v / rm);
+						}
 						air_tilt += air_tilt_v * h;
 						double t_lo = t_lim + scoop;
 						if (air_tilt > t_lim || air_tilt < -t_lo)
