@@ -193,16 +193,13 @@ namespace Runout.Sim
 		public const double LIP_SPARE_OWN = 0.05;   // rad: the same, hands off (the rider rides with the lip)
 		public const double EDGE_BASE = 0.06;   // m: an edge under the frame is read over at least this much ground, whatever the speed
 		public const double REAR_ROLL = 0.65;   // x the rear wheel's radius: the tallest edge the rear rolls up (the front already on top)
-		public bool _OLD_AIRBLEND = Env.raw("BMX_OLD_AIRBLEND") != "";   // (tests: air_k + the drawn parts' raw air flag before 2026-11-26)
 		public const double AIR_BODY_MIN = 0.25;   // s: a flight predicted at least this long (air_time + _land_t) gets the air pose (see _air_blend)
 		public const double AIR_BODY_FROM = 0.15;   // s of air before it, when no landing is predicted
 		public const double AIR_BODY_IN = 0.18;   // s: the air pose eases in (time constant; 0.1 swung the body 0.1 rad a tick off a lip)
 		public const double AIR_BODY_OUT = 0.25;   // s: and back out after touch-down
 		public double _air_wl = 0.0;   // drawing: the air stick's share of the body counter-lean, held after touch-down while it eases out
 		public double _bank_hold = 0.0;   // drawing: the bank last read on the ground, held through a skip (the physics' bank falls to flat in the air)
-		public bool _OLD_CURB = Env.raw("BMX_OLD_CURB") != "";   // (tests: the old per-step edge check, rear stops dead)
 		public const double RIM_CLIMB = 4.0;   // m/s: the most upward speed a rim strike on a rising edge gives the frame (over the slope's own)
-		public bool _OLD_RIMKICK = Env.raw("BMX_OLD_RIMKICK") != "";
 		public double _rear_up_k = 0.0;   // 0..1: how far the rider has let the front lever off because the rear was thrown up
 		public const double TYRE_MAX = 0.045;   // m: a tyre squashed this far is on its rim
 		public double _ty_f = 0.0;   // each tyre's push last substep (m/s2 of the whole weight)
@@ -301,12 +298,10 @@ namespace Runout.Sim
 		public double _share_f = NAN;   // the front tyre's share of the load, eased the same way
 		public static readonly List<double> SURF_MU = new List<double> { 0.72, 0.95, 0.62, 0.5 };   // tyre grip by surface: ground, trail, water, sand / dry
 		public static readonly List<double> BRAKE_MU = new List<double> { 0.54, 0.64, 0.5, 0.4 };
-		public static readonly List<double> BRAKE_MU_OLD = new List<double> { 0.62, 0.78, 0.6, 0.45 };
 		public static readonly List<string> BRAKE_MU_KEYS = new List<string> { "brakeMuGround", "brakeMuTrail", "brakeMuWater", "brakeMuSand" };
 		public static readonly List<string> LOCK_SLIDE_KEYS = new List<string> { "lockSlideGround", "lockSlideTrail", "lockSlideWater", "lockSlideSand" };
 		public static readonly List<double> LOCK_SLIDE = new List<double> { 0.66, 0.76, 0.6, 0.58 };
 		public static readonly List<double> BRAKE_LOOSE_S = new List<double> { 1.0, 0.6, 0.7, 1.2 };
-		public bool _OLD_DIRT = Env.raw("BMX_OLD_DIRTBRAKE") != "";
 		public Noise2S _brk_noise = null;   // fine loose patches + rough-ground jitter under the tyres (braking)
 		public double _brk_r = 0.0;   // the levers as squeezed (they take brakeRamp s to bite)
 		public double _brk_f = 0.0;   // the levers as squeezed (they take brakeRamp s to bite)
@@ -320,7 +315,6 @@ namespace Runout.Sim
 		public double _mu_r = NAN;   // the ground under each tyre, its eased grip
 		public double _bmu_f = NAN;   // ...and its eased braking grip (BRAKE_MU)
 		public double _bmu_r = NAN;   // ...and its eased braking grip (BRAKE_MU)
-		public bool _OLD_BRAKE = Env.raw("BMX_OLD_BRAKE") != "";   // (tests: the lever-limited brakes before 2026-11-23)
 		public double _gx_lean = 0.0;   // the rest of the ground's drawn lean (body stick, slow steer, whip), eased through jumps
 		public double _lock_hold = 0.0;   // steering into tilted ground, held LOCK_HOLD s after letting go (bankLock)
 		public const double LOCK_HOLD = 1.0;
@@ -386,7 +380,6 @@ namespace Runout.Sim
 		public double a_drive = 0.0;
 		public double a_pedal = 0.0;   // a_drive without a brake applied while rolling backwards (what "pedalling" readers use)
 		public double _nR_s = NAN;   // the rear tyre's load as its grip feels it (eased: tyre relaxation, see _grip_step)
-		public bool _OLD_GRIP = Env.raw("BMX_OLD_GRIP") != "";   // (tests: the grip before the off-trail fix)
 		public double n_f = NAN;
 		public double n_r = NAN;
 		public double n_ref = NAN;
@@ -444,7 +437,6 @@ namespace Runout.Sim
 			}
 			return 9.0;
 		}   // s before the predicted touch-down the rider starts bringing a laid-over bike upright   // share of the bike's in-air lay-over the rider's body goes with
-		static readonly bool _OLD_AIRCOUNTER = Env.raw("BMX_OLD_AIRCOUNTER") != "", _OLD_LANDSTRAIGHT = Env.raw("BMX_OLD_LANDSTRAIGHT") != "";
 		public bool pop_fired = false;
 		public long lip_scan = 0;   // lip_state: 0 unknown, 1 none in sight, 2 lip_last valid
 		public long lip_state = 0;   // lip_state: 0 unknown, 1 none in sight, 2 lip_last valid
@@ -483,15 +475,11 @@ namespace Runout.Sim
 		public const double AIR_FLOAT_PULL = 0.22;   // rad the rider lets the nose come up off a lip, hands off, before he turns it down (air float)
 		public const double AIR_FLOAT_ZETA = 0.6;
 		public const double AIR_FLOAT_K = 34.0;      // stiffness of that spring while floating (1/s^2; airAimSpeed 14 was slow for a 1 s flight)    // damping of the bike-vs-body spring while floating (0.85 = the old dead-beat; lower = it swings past and settles)
-		public bool _OLD_SHORTAIM = Env.raw("BMX_OLD_SHORTAIM") != "";   // (tests: the same slow hands-off aim on every flight)
-		public bool _OLD_FADE = Env.raw("BMX_OLD_FADE") != "";   // (tests: before the brakes could fade)
-		public bool _OLD_SPEEDTUCK = Env.raw("BMX_OLD_SPEEDTUCK") != "";
 		public double speed_tuck = 0.0;   // 0..1, eased: how far into the speed tuck
 		public double speed_tuck_auto = 0.0;   // the automatic part (by speed)
 		public static readonly V2 TUCK_BACK_IN = new V2(0.05, 0.3);   // stick back: tuck ramps in over this
 		public static readonly V2 TUCK_BACK_OUT = new V2(0.55, 0.95);   // ...and gives way to the weight-back pose / sit up over this
 		public double _HEAT_HOLD = (Env.raw("BMX_HEAT") != "" ? Gd.to_f(Env.raw("BMX_HEAT")) : 0.0);
-		public bool _OLD_SUSPFX = Env.raw("BMX_OLD_SUSPFX") != "";   // (tests: before dive steering, pedal bob and kickback)
 		public bool foot_down = false;   // set by Game: the rider's foot is on the ground (the bike stays put)
 		public bool brake_stop = false;   // braked to a standstill: held in place while the brake stays on
 		public double _rev_hold = 0.0;   // s the brake has been held at a stop (reverse after REV_HOLD)
@@ -557,8 +545,6 @@ namespace Runout.Sim
 		public const double WHEEL_OFF_DV = 7.0;   // m/s: a hit on a tyre harder than this may knock the wheel off ...
 		public const double WHEEL_OFF_SPAN = 9.0;   // ... certain-ish (WHEEL_OFF_MAX) this much harder
 		public const double WHEEL_OFF_MAX = 0.5;
-		public bool _OLD_CRASHBIKE = Env.raw("BMX_OLD_CRASHBIKE") != "";
-		public bool _OLD_RIDERBIKE = Env.raw("BMX_OLD_RIDERBIKE") != "";
 		public double _g_y = 0.0;
 		public double _g_pitch = 0.0;
 		public double _g_hr = 0.0;
@@ -567,7 +553,6 @@ namespace Runout.Sim
 		public const long WG_FINE = 6;   // finer points per gap either side of the best one (~1.2 cm apart on a 0.36 m wheel)
 		public float[] _wg_raw = new float[11];
 		public bool _EPROBE = Env.raw("BMX_ENERGY_PROBE") != "";
-		public bool _OLD_BOUNCE = Env.raw("BMX_OLD_BOUNCE") != "";   // (tests: a one-wheel bounce seeds the flight from the body's spin, as before)
 		public GdDict _eb = new GdDict();
 		public double _e_y = 0.0;
 		public double _eb_t = 0.0;
@@ -578,7 +563,6 @@ namespace Runout.Sim
 		public GdDict _jp_n = new GdDict();
 		public double _jp_t = 0.0;
 		public double wr_w = 0.0;
-		public bool _wr_old = Env.s("BMX_OLD_FW") != "";
 		public const double WR_BEARING = 0.35;   // rad/s^2: hub bearings + freehub drag on a free-spinning wheel
 		public const double WR_AIR = 0.0005;   // 1/s per rad/s: the spokes / tyre's air drag
 		public const double WR_BRAKE = 90.0;   // rad/s^2 at a full rear lever, wheel in the air
@@ -586,48 +570,26 @@ namespace Runout.Sim
 		public double _wr_vr = 0.0;
 		public double wr_vib2 = 0.0;   // sum of squared one-tick changes of the rear wheel's vertical speed (+ how many ticks) since the sound read it
 		public long wr_vibn = 0;   // sum of squared one-tick changes of the rear wheel's vertical speed (+ how many ticks) since the sound read it
-		public static bool _OLD_SPIN = Env.raw("BMX_OLD_SPIN") != "";
 		public const double DRAG_REAL = 1.69;
-		public static bool _OLD_DRAG = Env.raw("BMX_OLD_DRAG") != "";
-		public static bool _OLD_CADENCE = Env.raw("BMX_OLD_CADENCE") != "";
 		public const double SPIN_RPM = 150.0;
 		public const double SPIN_SPRINT = 175.0;
-		public static bool _OLD_SPINOUT = Env.raw("BMX_OLD_SPINOUT") != "";
 		public const double CHAIN_SLIP_T = 0.2;
 		public const double CHAIN_SLIP_LURCH = 7.0;   // rad/s extra crank spin while it skips
-		public static bool _OLD_CHAINSLIP = Env.raw("BMX_OLD_CHAINSLIP") != "";
 		public double chain_slip = 0.0;   // s left of a skip (0 = the chain holds)
 		public double chain_slip_k = 0.0;   // 0..1 how much drive is lost right now (HUD / rumble / tests can read it)
 		public double spin_out_k = 0.0;   // 0..1: pushing on the ground at (from ~90 % of) the legs' top cadence, or spun out past it (drawing: head down)
-		public static bool _OLD_TUCK = Env.raw("BMX_OLD_TUCK") != "";
 		public double _air_pull_v = 0.0;   // air_pull's speed (its spring)
-		public static bool _OLD_AUTOTUCK = Env.raw("BMX_OLD_AUTOTUCK") != "";   // tuck reach 0.17 m, drawn only after a timed pop
-		public static bool _OLD_WEAVE = Env.raw("BMX_OLD_WEAVE") != "";
 		public static bool WEAVE_ON = Env.raw("BMX_WEAVE") != "";   // the bike weave, off (rocked the whole rider)   # no bike weave under the rider
-		public static bool _OLD_CORNERBODY = Env.raw("BMX_OLD_CORNERBODY") != "";   // body at up to 80 % of the bike's lean in deep turns
-		public static bool _OLD_MANLEAN = Env.raw("BMX_OLD_MANLEAN") != "";   // back wheel: old lean / bars (body upright, bars barely turned)
-		public static bool _OLD_SLOWBODY = Env.raw("BMX_OLD_SLOWBODY") != "";   // slow turns: the body leans with the bike like at speed
-		public static bool _OLD_BANKLOCK = Env.raw("BMX_OLD_BANKLOCK") != "";   // leaned into tilted ground: only camberPull
-		public static bool _OLD_SLOW = Env.raw("BMX_OLD_SLOW") != "";   // slow-riding / reverse as before 2026-11-26
-		public static bool _OLD_LEANDRAW = Env.raw("BMX_OLD_LEANDRAW") != "";   // the drawn body / bike lean with its one-tick jumps
-		public static bool _OLD_STRAIGHTWHIP = Env.raw("BMX_OLD_STRAIGHTWHIP") != "";   // the whip only in corners (both sticks)
-		public static bool _OLD_STICKBIKE = Env.raw("BMX_OLD_STICKBIKE") != "";   // right stick side lean throws the bike (before 2026-11-26)
 		public const double SPIN_EDGE = 0.85;   // stick to the side this far into a lip = a spin wound up (less = a whip)
 		public const double SPIN_AIR_ONLY = 0.0;    // (0: spins only wound up at the lip; the stick held to the side in the air is a tabletop. Was 0.35)   // share of the spin rate the stick gives from the air alone (no wind-up at the lip)
 		public const double SPIN_OPEN = 3.5;   // /s: let go of a wound spin, it eases out this fast (the rider opens up)
 		public const double FLIP_AIR_ONLY = 0.0;    // (0: flips only thrown at the lip; up / down in the air is the nose for the landing. Was 0.35)
-		public static bool _OLD_FLIPPULL = Env.raw("BMX_OLD_FLIPPULL") != "";
 		public const double FLIP_PULL_EARLY = 1.0e9;   // s: a stick held back however long before the lip still throws a flip (the user: "a held lean
 		public const double FLIP_RATE_MAX = 9.0;   // rad/s: the most the flip help turns it (a full turn in 0.7 s) # share of the flip rate without a throw at the lip
 		public double spin_load = 0.0;   // -1..1: a spin wound up into the lip ahead
 		public double _spin_in = 0.0;   // this flight's spin wind-up
 		public double _flip_in = 0.0;   // this flight's flip throw (-1..1, + = back)
-		public static bool _OLD_POPSNAP = Env.raw("BMX_OLD_POPSNAP") != "";
 		public bool _pop_latch = false;
-		public static bool _OLD_NOSEREF = Env.raw("BMX_OLD_NOSEREF") != "";
-		public static bool _OLD_LIPLOAD = Env.raw("BMX_OLD_LIPLOAD") != "";
-		public static bool _OLD_SETDOWN = Env.raw("BMX_OLD_SETDOWN") != "";
-		public static bool _OLD_HOPNOSE = Env.raw("BMX_OLD_HOPNOSE") != "";
 		public const double HOP_NOSE_TAU = 0.04;   // s: each of the two easing stages of a pop's drawn nose kick (it peaks ~0.1 s in)
 		public static bool _SD_PROBE = Env.raw("BMX_SETDOWN_PROBE") != "";   // tests: SETDOWN lines while the front is lowered
 		public const double SETDOWN_T = 0.6;   // s after touch-down the rider lowers the front (then the plain one-wheel hold again)
@@ -636,34 +598,23 @@ namespace Runout.Sim
 		public const double SETDOWN_MAX = 2.0;   // rad/s at most
 		public const double SETDOWN_HIT0 = 5.0;   // m/s into the landing he can still hold the front back fully
 		public const double SETDOWN_HIT = 0.6;   // rad/s faster nose fall per m/s of landing hit over that
-		public static bool _OLD_POPDIR = Env.raw("BMX_OLD_POPDIR") != "";
-		public static bool _OLD_AUTOPOP = Env.raw("BMX_OLD_AUTOPOP") != "";
-		public static bool _OLD_AIRLEAN = Env.raw("BMX_OLD_AIRLEAN") != "";
 		public bool test_rider = false;   // the playground's test rider is riding (Game.set_demo)
 		public const double TEST_ASSIST = 0.85;
-		public static bool _OLD_LANDAIM = Env.raw("BMX_OLD_LANDAIM") != "";
 		public double _land_pitch = NAN;   // the ground's slope where this flight comes down (_landing_slope), NAN on the ground
 		public long _aim_tick = 0;
 		public double _land_t = 0.0;   // s of flight left (from _landing_slope)
-		public static bool _OLD_LANDLEGS = Env.raw("BMX_OLD_LANDLEGS") != "";
 		public double land_vn = 0.0;   // m/s: the predicted speed into the landing, square to its slope
 		public double _vn_td = 0.0;   // (tests: the last flight's, for the HIT line)
 		public double _reach_td = 1.0;   // (tests: the last flight's, for the HIT line)
 		public double land_reach = 1.0;   // 0.35..1: how far the legs reach for this landing (by land_vn)
-		public static bool _OLD_LANDSPEED = Env.raw("BMX_OLD_LANDSPEED") != "";
-		public static bool _OLD_STICKPOP = Env.raw("BMX_OLD_STICKPOP") != "";
-		public static bool _OLD_BOG = Env.raw("BMX_OLD_BOG") != "";   // (tests: a bad landing's speed cut whole, in one step)
 		public const double STICK_POP_FWD = 0.6;   // how far forward the stick must snap (after being back) to pop
 		public const double BOG_T = 0.4;   // s a bad landing's speed cost is spread over
 		public const double BOG_SOFT = 0.35;   // share of that cost a soft landing (impact ~0) still pays; full from impact 4 m/s
 		public const double LAND_ANGLE_FREE = 0.26;   // rad (~15 deg) off the landing's slope that costs no speed
-		public static bool _OLD_WHIP = Env.raw("BMX_OLD_WHIP") != "";
 		public const double WHIP_WINDOW = 0.35;   // s before the lip: the stick held to the side winds the whip up
 		public const double WHIP_WIND = 0.2;   // s of holding it to wind it right up
 		public const double WHIP_KICK = 3.0;   // rad/s the bike swings out with off the lip, fully wound
 		public const double WHIP_AIR_ONLY = 0.4;   // rad: the most a whip started in the air alone can throw the bike out
-		public static bool _OLD_AIRSTEER = Env.raw("BMX_OLD_AIRSTEER") != "";
-		public static bool _OLD_LANDSWAP = Env.raw("BMX_OLD_LANDSWAP") != "";
 		public static bool _AIRSTEER_PROBE = Env.raw("BMX_AIRSTEER_PROBE") != "";
 		public const double AIR_STEER_K = 190.0;   // hip-twist spring while steering in the air (the whip's is 60)
 		public const double AIR_LOCK_FROM = 0.3;   // s: a steer held from the ground works in the air up to here...
@@ -706,10 +657,6 @@ namespace Runout.Sim
 		const double AIR_FLICK_WHIP = 0.8;    // rad: the most a whip flicked in the air (not wound up at the lip) throws the bike out
 		const double AIR_STEER_BANK = 0.3;    // share of airPrelean the left stick's air steer banks the bike by (it steers, it doesn't lay over)
 		const double LAND_AIM_PRO = 0.92;
-		static readonly bool _OLD_LANDAIM2 = Env.raw("BMX_OLD_LANDAIM2") != "";
-		static readonly bool _OLD_LANDPRED = Env.raw("BMX_OLD_LANDPRED") != "";
-		static readonly bool _OLD_AIRCONTROLS = Env.raw("BMX_OLD_AIRCONTROLS") != "";
-		public static bool _OLD_ABSORB = Env.raw("BMX_OLD_ABSORB") != "";
 		public const double ABSORB_V0 = 6.0;   // m/s: a small lip of height h needs ~ V0 + VH x h (0.56 m kicker ~31 km/h, 1.1 m table ~40)
 		public const double ABSORB_VH = 5.0;
 		public const double ABSORB_SMALL = 0.9;   // m: lips up to this he soaks fully when fast; ABSORB_BIG and up never (a real jump: popped)
@@ -717,7 +664,6 @@ namespace Runout.Sim
 		public double lip_h = 0.0;   // the lip ahead's height over the ground where it was spotted (m)
 		public double _absorb_k = 0.0;   // a hands-off absorb waiting for the rear wheel to leave the lip
 		public double auto_absorb = 0.0;   // 0..1: hands off, how much he soaks up the lip ahead instead of popping it
-		public static bool _OLD_PULLUP = Env.raw("BMX_OLD_PULLUP") != "";
 		public static bool _PULL_PROBE = Env.raw("BMX_PULL_PROBE") != "";   // tests: the air tilt / pull-up each 0.05 s
 		public const double AIR_PULL_UP = 0.4;   // rad of nose-up the rider pulls the bike to off a full pop (air_tilt, within airTilt)
 		public double _pull_k = 0.0;   // this step's pull-up (0..1)
@@ -727,9 +673,7 @@ namespace Runout.Sim
 		public bool pro_flight = false;   // this flight left off the player's pump: the pro move (bike pulled nose up, then up into him)
 		public const double AIR_LEAN_K = 36.0;   // lean spring in the air with the sticks in use (was 80: instant), critically damped there   # tests: the old weak hands-off pop
 		public const double LOAD_SENS = 0.15;
-		public bool _OLD_LS = Env.raw("BMX_OLD_LOADSENS") != "";
 		public const double RELAX_V = 6.0;
-		public bool _OLD_RELAX = Env.raw("BMX_OLD_RELAX") != "";
 
 		private bool _rear_shock()
 		{
@@ -762,7 +706,7 @@ namespace Runout.Sim
 		{
 			// a sprint from slow spins the legs up hard (~70 rpm at once), not just at the wheel's rate
 			double spin_up = 3.5 + RideParams.global.get("sprintSpin", 4.0) * p_sprint * slowness(w * 0.37);
-			if (_OLD_CADENCE || ratio <= 0.0)
+			if (ratio <= 0.0)
 			{
 				return maxf(w / (2.78 * gk * top_speed), spin_up) * (1 + 0.3 * p_sprint);
 			}
@@ -820,7 +764,7 @@ namespace Runout.Sim
 				return false;
 			}
 			gear = g;
-			if (!_OLD_CHAINSLIP && !air && pedal > 0.3 && throttle_in > 0.3)
+			if (!air && pedal > 0.3 && throttle_in > 0.3)
 			{
 				double load_k = clampf(pedal * throttle_in * (0.6 + 0.4 * sprint), 0.0, 1.0);
 				chain_slip = maxf(chain_slip, CHAIN_SLIP_T * (0.4 + 0.6 * load_k));
@@ -1297,10 +1241,6 @@ namespace Runout.Sim
 					kb = k;
 				}
 			}
-			if (_OLD_CURB)
-			{
-				return best;
-			}
 			long i = kb + 5;
 			bool sharp = false;
 			for (long j = maxi(i - 1, 1); j < mini(i + 1, 9) + 1; j++)
@@ -1397,7 +1337,7 @@ namespace Runout.Sim
 			}
 			bool brake = brake_k > 0.1;
 			double roll_keys = ((!air || air_lock_a) ? 0.0 : steer_input);   // A / D in the air, before the body stick is added
-			if (air && air_lock_a && !_OLD_AIRSTEER)
+			if (air && air_lock_a)
 			{
 				roll_keys = steer_input * (1.0 - smooth01((air_time - AIR_LOCK_FROM) / AIR_LOCK_FADE));
 			}
@@ -1500,14 +1440,11 @@ namespace Runout.Sim
 			// two levers: "brake" (S / LT) squeezes both (the front by brakeFrontMix), brake_front / brake_rear one each
 			brake_r = maxf(inp.f("brake"), inp.get("brake_rear", 0.0));
 			brake_f = maxf(inp.f("brake") * T.get("brakeFrontMix", 0.7), inp.get("brake_front", 0.0));
-			if (!_OLD_DIRT)
-			{
-				double up = dt / maxf(0.01, T.get("brakeRamp", 0.15));
-				_brk_r = move_toward(_brk_r, brake_r, (brake_r > _brk_r ? up : dt * 12.0));
-				_brk_f = move_toward(_brk_f, brake_f, (brake_f > _brk_f ? up : dt * 12.0));
-				brake_r = _brk_r;
-				brake_f = _brk_f;
-			}
+			double up = dt / maxf(0.01, T.get("brakeRamp", 0.15));
+			_brk_r = move_toward(_brk_r, brake_r, (brake_r > _brk_r ? up : dt * 12.0));
+			_brk_f = move_toward(_brk_f, brake_f, (brake_f > _brk_f ? up : dt * 12.0));
+			brake_r = _brk_r;
+			brake_f = _brk_f;
 			_brake_feel = inp.f("brake") >= maxf(inp.get("brake_front", 0.0), inp.get("brake_rear", 0.0));
 			// (2026-11-29, user: the S brake "works like ABS": on a pad's trigger, a full squeeze past brakeGrabFrom is a grab past
 			// the grip (the rear skids, the front can tuck), lighter stays the rider braking by feel. Keys are on / off: they keep
@@ -1522,7 +1459,7 @@ namespace Runout.Sim
 			double rb = T.get("reflexBrake", 0.6);
 			brake_f *= 1.0 - rb * rfx;
 			brake_r *= 1.0 - rb * 0.67 * rfx;
-			bool rear_up = !_OLD_RIMKICK && _brake_feel && rear_air && !front_air && !air && nose_a <= 0.0 && body_in < 0.3;
+			bool rear_up = _brake_feel && rear_air && !front_air && !air && nose_a <= 0.0 && body_in < 0.3;
 			_rear_up_k = move_toward(_rear_up_k, (rear_up ? 1.0 : 0.0), dt * ((rear_up ? 20.0 : 4.0)));
 			brake_f *= 1.0 - 0.85 * _rear_up_k;
 			double brake_k = maxf(maxf(inp.f("brake"), brake_r), inp.get("brake_front", 0.0));
@@ -1532,7 +1469,7 @@ namespace Runout.Sim
 			body_in = clampf(inp.get("body_fwd", 0.0), -1.0, 1.0);
 			if (_pop_latch)
 			{
-				if (body_in < 0.3 || (air && air_time > 0.5) || (!air && pop_wait <= 0.0 && !pro_flight) || _OLD_POPSNAP)
+				if (body_in < 0.3 || (air && air_time > 0.5) || (!air && pop_wait <= 0.0 && !pro_flight))
 				{
 					_pop_latch = false;
 				}
@@ -1591,11 +1528,8 @@ namespace Runout.Sim
 				yaw_edge_s = ys.x;
 				yaw_hold = ys.y;
 				double y_t = yaw_edge_s * T.get("stickYawRate", 5.0) * _edge_grow(yaw_hold);
-				if (!_OLD_SPIN)
-				{
-					double wound = maxf(0.0, _spin_in * signf(yaw_edge_s));
-					y_t *= lerpf((_OLD_AIRRATE ? SPIN_AIR_ONLY : T.get("airSpinFromAir", 0.35)), 1.0, wound) / maxf(air_inertia, 0.5);
-				}
+				double wound = maxf(0.0, _spin_in * signf(yaw_edge_s));
+				y_t *= lerpf((_OLD_AIRRATE ? SPIN_AIR_ONLY : T.get("airSpinFromAir", 0.35)), 1.0, wound) / maxf(air_inertia, 0.5);
 				if (absf(flick_in) < 0.815 && land_prep > 0.2)
 				{
 					// coming in to land off a spin: the rider twists it the rest of the way straight if it's close
@@ -1605,7 +1539,7 @@ namespace Runout.Sim
 						y_t = lerpf(y_t, clampf(-off * 6.0, -4.0, 4.0), air_help);
 					}
 				}
-				double y_resp = (absf(y_t) > absf(stick_yaw) ? 11.0 : (((absf(_spin_in) > 0.2 && !_OLD_SPIN) ? SPIN_OPEN : 10.0)));
+				double y_resp = absf(y_t) > absf(stick_yaw) ? 11.0 : (absf(_spin_in) > 0.2 ? SPIN_OPEN : 10.0);
 				double y_old = stick_yaw + (y_t - stick_yaw) * minf(1.0, y_resp * dt);
 				double ar_y = (_OLD_AIRRATE || !_air_touch ? 0.0 : clampf(T.get("airRate", 1.0), 0.0, 1.0));
 				if (ar_y > 0.0)
@@ -1670,33 +1604,23 @@ namespace Runout.Sim
 			if (air)
 			{
 				double lift_k = smooth01((air_time - 0.03) / 0.1) * (1.0 - smooth01((air_time - 0.3) / 0.3)) * (1.0 - land_prep);
-				pull_t = maxf(pull_t, T.f("airLift") * lift_k * (((pro_flight || _OLD_PULLUP) ? 1.0 : 0.0)));   // (the pull-up: after the player's pump only)
-				pull_t = maxf(pull_t, minf(1.0, 0.55 + 0.45 * pop_q) * smooth01((air_time - 0.02) / 0.08) * smooth01(pop_fx / 0.35) * (1.0 - land_prep) * (((pro_flight || _OLD_PULLUP) ? 1.0 : 0.0)));
+				pull_t = maxf(pull_t, T.f("airLift") * lift_k * ((pro_flight ? 1.0 : 0.0)));   // (the pull-up: after the player's pump only)
+				pull_t = maxf(pull_t, minf(1.0, 0.55 + 0.45 * pop_q) * smooth01((air_time - 0.02) / 0.08) * smooth01(pop_fx / 0.35) * (1.0 - land_prep) * ((pro_flight ? 1.0 : 0.0)));
 				pull_t = maxf(pull_t, squash_fx * (1.0 - land_prep));
-				if (!_OLD_AUTOTUCK)
-				{
-					double sy = air_stick.y;
-					double auto_t = T.get("autoTuck", 0.7) * smooth01((air_time - 0.04) / 0.14) * air_k;
-					auto_t = lerpf(auto_t, 1.0, smooth01((sy - 0.3) / 0.5));
-					auto_t *= 1.0 - smooth01((-sy - 0.2) / 0.5);
-					pull_t = maxf(pull_t, auto_t * (1.0 - land_prep));
-				}
+				double sy = air_stick.y;
+				double auto_t = T.get("autoTuck", 0.7) * smooth01((air_time - 0.04) / 0.14) * air_k;
+				auto_t = lerpf(auto_t, 1.0, smooth01((sy - 0.3) / 0.5));
+				auto_t *= 1.0 - smooth01((-sy - 0.2) / 0.5);
+				pull_t = maxf(pull_t, auto_t * (1.0 - land_prep));
 			}
-			if (_OLD_AUTOTUCK)
-			{
-				air_pull += (pull_t - air_pull) * minf(1.0, dt * 8);
-			}
-			else
-			{
-				// critically damped spring (SmoothDamp, exact step): eases out of rest and into the target with no kink in its
-				// speed, the way games blend a pose (a plain lag starts at full speed the instant the target moves)
-				double yk = 2.0 * 0.6931472 / maxf(0.02, T.get("tuckEase", 0.09));
-				double j0 = air_pull - pull_t;
-				double j1 = _air_pull_v + j0 * yk;
-				double ek = exp(-yk * dt);
-				air_pull = ek * (j0 + j1 * dt) + pull_t;
-				_air_pull_v = ek * (_air_pull_v - j1 * yk * dt);
-			}
+			// critically damped spring (SmoothDamp, exact step): eases out of rest and into the target with no kink in its
+			// speed, the way games blend a pose (a plain lag starts at full speed the instant the target moves)
+			double yk = 2.0 * 0.6931472 / maxf(0.02, T.get("tuckEase", 0.09));
+			double j0 = air_pull - pull_t;
+			double j1 = _air_pull_v + j0 * yk;
+			double ek = exp(-yk * dt);
+			air_pull = ek * (j0 + j1 * dt) + pull_t;
+			_air_pull_v = ek * (_air_pull_v - j1 * yk * dt);
 			bool lip_win = !air && !(_balancing() || _man_grace > 0.0 || _nosing() || _nose_grace > 0.0) && (prep > 0.25 || front_air || rear_air);
 			double t_buf = T.get("inputForgive", 0.12) * 1.5;
 			_tw_t = (throttle > 0.1 ? _tw_t + dt : 0.0);
@@ -1736,7 +1660,7 @@ namespace Runout.Sim
 					brake_r = 0.0;
 				}
 			}
-			double t_buf_s = (_OLD_FLIPPULL ? t_buf : maxf(t_buf, FLIP_PULL_EARLY));
+			double t_buf_s = maxf(t_buf, FLIP_PULL_EARLY);
 			if (!lip_win)
 			{
 				lock_sb = body_in < -0.05 && _sb_t > t_buf_s;
@@ -1780,7 +1704,7 @@ namespace Runout.Sim
 		{
 			IGround terrain = _terrain;
 			_sample(f);
-			if (air && !_OLD_LANDAIM)
+			if (air)
 			{
 				_aim_tick = (_aim_tick + 1) % 3;
 				if (_aim_tick == 0 || is_nan(_land_pitch) || !_OLD_LANDT)
@@ -1851,7 +1775,7 @@ namespace Runout.Sim
 				// (the hips go back when braking, x_brake in the body stage: that brace lowers the pitch-over a little, but it
 				// used to read as the rider sitting his weight on the rear: +0.36 g on the rear, nearly cancelling the brake's
 				// weight transfer; with the brakes tyre-limited a locked front then stopped at 0.14 g. Only a quarter counts)
-				double xb = (_OLD_BRAKE ? 0.0 : -0.8 * T.f("weightShift") * ((maxf(brake_f, brake_r) > 0.1 ? 1.0 : 0.0)) * 0.75);
+				double xb = -0.8 * T.f("weightShift") * ((maxf(brake_f, brake_r) > 0.1 ? 1.0 : 0.0)) * 0.75;
 				lean_fb = clampf(body_in_s + (body_x + hip_shift - 2.0 * xb) * 0.5 / maxf(0.05, T.f("weightShift")), -1.0, 1.0);
 				if (lean_fb > 0.0 && pump_push > 0.05 && body_in > 0.12)
 				{
@@ -1881,12 +1805,6 @@ namespace Runout.Sim
 
 		private void _speed_tuck_step(double dt, double throttle)
 		{
-			if (_OLD_SPEEDTUCK)
-			{
-				speed_tuck = 0.0;
-				speed_tuck_auto = 0.0;
-				return;
-			}
 			double b = clampf(-body_in_s, 0.0, 1.0);
 			double stick = smoothstep(TUCK_BACK_IN.x, TUCK_BACK_IN.y, b) * (1.0 - smoothstep(TUCK_BACK_OUT.x, TUCK_BACK_OUT.y, b));
 			double auto = smoothstep(T.get("speedTuckFrom", 11.0), T.get("speedTuckFull", 18.0), absf(v)) * T.get("speedTuck", 1.0);
@@ -1908,13 +1826,10 @@ namespace Runout.Sim
 			// sat up tall (stick back) it catches the wind like an air brake. Pedalling hard spoils the tuck a bit
 			double tuck = clampf(body_in_s, 0.0, 1.0) * (1.0 - 0.5 * clampf(throttle, 0.0, 1.0));
 			double sit_up = clampf(-body_in_s, 0.0, 1.0);
-			if (!_OLD_SPEEDTUCK)
-			{
-				// the stick's part of the speed tuck counts fully, the automatic part speedTuckDrag of it
-				double st_stick = maxf(0.0, speed_tuck - speed_tuck_auto);
-				tuck = maxf(tuck, st_stick + speed_tuck_auto * T.get("speedTuckDrag", 0.5));
-				sit_up = smoothstep(TUCK_BACK_OUT.x, TUCK_BACK_OUT.y, sit_up);
-			}
+			// the stick's part of the speed tuck counts fully, the automatic part speedTuckDrag of it
+			double st_stick = maxf(0.0, speed_tuck - speed_tuck_auto);
+			tuck = maxf(tuck, st_stick + speed_tuck_auto * T.get("speedTuckDrag", 0.5));
+			sit_up = smoothstep(TUCK_BACK_OUT.x, TUCK_BACK_OUT.y, sit_up);
 			aero_k = 1.0 - T.get("tuckDrag", 0.42) * tuck + T.get("upDrag", 0.3) * sit_up;
 		}
 
@@ -1929,7 +1844,7 @@ namespace Runout.Sim
 			{
 				brake_heat = maxf(brake_heat, _HEAT_HOLD);
 			}
-			brake_fade = (_OLD_FADE ? 0.0 : smooth01((brake_heat - FADE_FROM) / (FADE_FULL - FADE_FROM)));
+			brake_fade = smooth01((brake_heat - FADE_FROM) / (FADE_FULL - FADE_FROM));
 			if (brake_fade > 0.3 && !_fade_warn)
 			{
 				_fade_warn = true;
@@ -1954,20 +1869,16 @@ namespace Runout.Sim
 				double vp = maxf(v, 0.5);
 				double gk = gear_k();
 				double ts = T.f("topSpeed");
-				double p_top = (T.f("pedalTop") + T.f("sprintTop") * sp_k) * gk * ts;
-				if (!_OLD_SPINOUT)
-				{
-					p_top = spin_top(sp_k);
-				}
+				double p_top = spin_top(sp_k);
 				double kick = T.get("sprintKick", 0.9) * slowness(v);
 				double p_mul = (1 + (T.f("sprintPower") - 1 + kick) * sp_k) * ts;
-				double cad = (_OLD_SPINOUT ? v / (gk * T.f("pedalTop") * ts * 0.7) : v / (0.7 * spin_top(0.0)));   // (1 = ~105 rpm)
+				double cad = v / (0.7 * spin_top(0.0));   // (1 = ~105 rpm)
 				double grind = (gear < 0 ? 1.0 : 0.35 + 0.65 * smooth01((cad - 0.15) / 0.7));
 				double drive = (((rear_down && !(v < -0.3 && rev_cap > 3.0)) ? throttle : 0.0)) * minf(T.f("pedalLaunch") * p_mul / ts / gk, T.f("pedalPower") * p_mul / vp) * grind * clampf((p_top - v) / 2.5, 0, 1);
 				drive *= 1.0 - KICK_LOSS * _kick_k;   // (a kicked-back crank costs a little of the stroke)
 				drive *= 1.0 - chain_slip_k;   // (the chain skipping after a shift under load)
 				double drive_cap = mu_r * nR;
-				if (!_OLD_GRIP && !is_nan(_nR_s))
+				if (!is_nan(_nR_s))
 				{
 					drive_cap = mu_r * _nR_s;
 				}
@@ -1984,26 +1895,23 @@ namespace Runout.Sim
 					_e_add("pedal", drive * v * dt);
 					_e_add("grade", -G * sin(slope) * v * dt);
 				}
-				double lever = (_OLD_BRAKE ? 7.5 : T.f("brakeForce"));
+				double lever = T.f("brakeForce");
 				double fb_r = lever * T.get("brakeRear", 0.6) * brake_r;
 				double fb_f = lever * T.get("brakeFront", 0.75) * brake_f * ((front_air ? 0.0 : 1.0));
 				double bg = T.get("brakeGrip", 1.0);
-				double bmu_f = (_OLD_BRAKE ? mu_f : _or(_bmu_f, 0.7) * bg);
-				double bmu_r = (_OLD_BRAKE ? mu_r : _or(_bmu_r, 0.7) * bg);
+				double bmu_f = _or(_bmu_f, 0.7) * bg;
+				double bmu_r = _or(_bmu_r, 0.7) * bg;
 				double cap_r = maxf(0.05, bmu_r * nR * _ls(nR, G * SH_R));
 				double cap_f = maxf(0.05, bmu_f * nF * _ls(nF, G * (1.0 - SH_R)) * T.get("frontGrip", 1.0));
 				double slide_r = 0.8;
 				double slide_f = 0.8;
-				if (!_OLD_DIRT)
-				{
-					// dirt isn't asphalt: the brake limit under each tyre wanders with loose patches (gravel, dust over hardpack)
-					// and jumps about on rough ground (the tyre skipping over stones), and a locked tyre ploughs at less
-					V2 dk = _brake_dirt(dt);
-					cap_f = maxf(0.05, cap_f * dk.x);
-					cap_r = maxf(0.05, cap_r * dk.y);
-					slide_f = _lock_slide(surf_f) * (1.0 - 0.15 * minf(1.0, brk_loose_f));
-					slide_r = _lock_slide(surf_r) * (1.0 - 0.15 * minf(1.0, brk_loose_r));
-				}
+				// dirt isn't asphalt: the brake limit under each tyre wanders with loose patches (gravel, dust over hardpack)
+				// and jumps about on rough ground (the tyre skipping over stones), and a locked tyre ploughs at less
+				V2 dk = _brake_dirt(dt);
+				cap_f = maxf(0.05, cap_f * dk.x);
+				cap_r = maxf(0.05, cap_r * dk.y);
+				slide_f = _lock_slide(surf_f) * (1.0 - 0.15 * minf(1.0, brk_loose_f));
+				slide_r = _lock_slide(surf_r) * (1.0 - 0.15 * minf(1.0, brk_loose_r));
 				if (_brake_feel)
 				{
 					// the brake key = a rider squeezing by feel. He brakes to the grip he FEELS (the last ~0.15 s of it): ride
@@ -2011,30 +1919,27 @@ namespace Runout.Sim
 					// front can tuck for a moment before he lets off (it was 97 % of the exact limit every tick: perfect ABS)
 					double fcap_f = cap_f;
 					double fcap_r = cap_r;
-					double tk = (_OLD_DIRT ? 0.0 : clampf(T.get("brakeDrift", 0.6) * smooth01((absf(lat_a) - 1.0) / 3.0), 0.0, 1.5));
-					if (!_OLD_DIRT)
-					{
-						double lag = maxf(0.01, T.get("brakeFeelLag", 0.15));
-						double fk = minf(1.0, dt / lag);
-						_feel_f = (is_nan(_feel_f) ? cap_f : _feel_f + (cap_f - _feel_f) * fk);
-						double fk_r = minf(1.0, dt * (1.0 / lag + 24.0 * T.get("brakeSkidEar", 1.0) * rear_lock * maxf(0.0, 1.0 - 0.8 * tk)));
-						_feel_r = (is_nan(_feel_r) ? cap_r : _feel_r + (cap_r - _feel_r) * fk_r);
-						fcap_f = _feel_f * T.get("brakeFrontHold", 0.93);
-						fcap_r = _feel_r;
-					}
+					double tk = clampf(T.get("brakeDrift", 0.6) * smooth01((absf(lat_a) - 1.0) / 3.0), 0.0, 1.5);
+					double lag = maxf(0.01, T.get("brakeFeelLag", 0.15));
+					double fk = minf(1.0, dt / lag);
+					_feel_f = (is_nan(_feel_f) ? cap_f : _feel_f + (cap_f - _feel_f) * fk);
+					double fk_r = minf(1.0, dt * (1.0 / lag + 24.0 * T.get("brakeSkidEar", 1.0) * rear_lock * maxf(0.0, 1.0 - 0.8 * tk)));
+					_feel_r = (is_nan(_feel_r) ? cap_r : _feel_r + (cap_r - _feel_r) * fk_r);
+					fcap_f = _feel_f * T.get("brakeFrontHold", 0.93);
+					fcap_r = _feel_r;
 					fcap_f *= _brake_prog;
 					fcap_r *= _brake_prog;
 					fcap_f *= 1.0 + T.get("brakeGrabFront", 0.0) * _brake_grab;   // (a grab: past what he feels, the front can lock / tuck)
 					fcap_r *= 1.0 + T.get("brakeGrabRear", 0.6) * _brake_grab;
 					double r_ease = smooth01((absf(slip) - T.get("brakeRearEase", 0.04) - T.get("brakeGrabSlip", 0.25) * _brake_grab - T.get("brakeDriftAngle", 0.3) * tk) / 0.08);
 					fb_r = minf(fb_r, fcap_r * lerpf(1.0 + 0.25 * T.get("brakeSkid", 0.4) + 0.4 * tk, 0.85, r_ease));
-					fb_f = minf(fb_f, (!_OLD_DIRT ? fcap_f : cap_f * 0.97));
+					fb_f = minf(fb_f, fcap_f);
 				}
 				else
 				{
 					_feel_f = cap_f;
 					_feel_r = cap_r;
-					if (!_OLD_DIRT && fb_r > cap_r)
+					if (fb_r > cap_r)
 					{
 						double out_k = smooth01((absf(slip) - T.get("brakeRearLet", 0.55) * T.f("slipMax")) / (0.3 * T.f("slipMax"))) * clampf(T.get("riderSkill", 1.0), 0.0, 1.0);
 						fb_r = lerpf(fb_r, minf(fb_r, cap_r * 0.92), out_k);
@@ -2200,7 +2105,7 @@ namespace Runout.Sim
 				{
 					brake_stop = true;
 				}
-				if (brake && brake_stop && throttle < 0.1 && rev_on_hold && absf(_g_pitch) < REV_SLOPE && !_OLD_SLOW)
+				if (brake && brake_stop && throttle < 0.1 && rev_on_hold && absf(_g_pitch) < REV_SLOPE)
 				{
 					_rev_hold += dt;
 					if (_rev_hold > REV_HOLD)
@@ -2237,10 +2142,8 @@ namespace Runout.Sim
 				pump_on = false;
 				pump_acc = 0.0;
 				pleg = clampf(clampf((body_in - 0.12) / 0.6, 0.0, 1.0) - _bend_in, -1.0, 1.0);   // (the legs' length carried to the landing)
-				if (!_OLD_SPEEDTUCK)   // (the flight tucks too: it kept the last ground value)
-				{
-					_aero_update(throttle);
-				}
+				// (the flight tucks too: it kept the last ground value)
+				_aero_update(throttle);
 				double k_air = T.f("airDrag") / (T.f("topSpeed") * T.f("topSpeed")) * aero_k * drag_k();
 				double sp_air = sqrt(v * v + vy * vy);
 				if (_EPROBE)
@@ -2263,7 +2166,7 @@ namespace Runout.Sim
 				}
 			}
 			skid = brake && rear_down && v > 0.5 && rear_lock > 0.15;
-			double top_now = (_OLD_SPINOUT ? (T.f("pedalTop") + T.f("sprintTop") * sprint) * gear_k() * T.f("topSpeed") : spin_top(sprint));
+			double top_now = spin_top(sprint);
 			chain_slip = maxf(0.0, chain_slip - dt);
 			chain_slip_k = (chain_slip > 0.0 ? smoothstep(0.0, CHAIN_SLIP_T * 0.35, chain_slip) : 0.0);
 			spin_out_k = 0.0;
@@ -2314,26 +2217,26 @@ namespace Runout.Sim
 				{
 					if (_flick_arm < FLICK_WINDOW && !air && va > 2.0)
 					{
-						flick_kick += _flick_side * ((_OLD_STICKBIKE ? 0.16 : T.get("flickKick", 0.0))) * smooth01((va - 2.0) / 5.0);
+						flick_kick += _flick_side * T.get("flickKick", 0.0) * smooth01((va - 2.0) / 5.0);
 						flick_thrown = _flick_side;
 					}
 					_flick_arm = -1.0;   // spent until the stick comes back towards the centre
 				}
 			}
 			double fs_k = ((absf(steer_input) < 0.2 || signf(flick) == signf(steer_input)) ? 1.0 : 0.25);
-			double steer_eff = clampf(steer_input + flick * ((_OLD_STICKBIKE ? 0.5 : T.get("flickSteer", 0.0))) * fs_k, -1.0, 1.0);
+			double steer_eff = clampf(steer_input + flick * T.get("flickSteer", 0.0) * fs_k, -1.0, 1.0);
 			double agree = clampf(flick * steer_eff * 2.0, 0.0, 1.0) * absf(flick);
-			double oppose = (_OLD_STICKBIKE ? 0.0 : clampf(-flick * steer_eff * 2.0, 0.0, 1.0) * absf(flick));
+			double oppose = clampf(-flick * steer_eff * 2.0, 0.0, 1.0) * absf(flick);
 			double wtr = T.get("whipTrigger", 0.6);
 			bool whip_want = !air && va > T.get("whipMinSpeed", 4.0) && absf(steer_input) > wtr && absf(flick_in) > wtr && signf(steer_input) == signf(flick_in) && T.get("whipDrift", 0.42) > 0.0;
-			bool straight_ok = !_OLD_STRAIGHTWHIP && absf(steer_input) < wtr;
+			bool straight_ok = absf(steer_input) < wtr;
 			double whip_dir = (straight_ok ? signf(flick_in) : signf(steer_input));
-			bool skip_ok = !air || (!_OLD_STRAIGHTWHIP && air_time < 0.3 && whip > 0.05);
+			bool skip_ok = !air || (air_time < 0.3 && whip > 0.05);
 			if (straight_ok)
 			{
 				whip_want = skip_ok && T.get("whipStraight", 1.0) > 0.0 && va > T.get("whipMinSpeed", 4.0) && absf(flick_in) > wtr && (absf(steer_input) < 0.05 || signf(steer_input) == signf(flick_in)) && T.get("whipDrift", 0.42) > 0.0;
 			}
-			else if (skip_ok && whip > 0.05 && !_OLD_STRAIGHTWHIP)
+			else if (skip_ok && whip > 0.05)
 			{
 				whip_want = whip_want || (air && absf(flick_in) > wtr && signf(flick_in) == whip_side);
 			}
@@ -2473,7 +2376,7 @@ namespace Runout.Sim
 				// a diving fork pulls the front axle back and up: a shorter wheelbase and a steeper head angle, so the bars turn
 				// the bike quicker (turn-in under the front brake). Only the bars' yaw reads it: the lean / grip limits don't
 				double dive_k = 0.0;
-				if (_sprung_fork() && !_OLD_SUSPFX)
+				if (_sprung_fork())
 				{
 					dive_k = clampf((dg_xF - dg_sag) / maxf(dg_travel, 0.05), -0.3, 1.0);
 				}
@@ -2588,13 +2491,10 @@ namespace Runout.Sim
 				}
 				catch_k *= 1.0 - T.get("slideFreeCatch", 0.7) * drift_ask;   // (and the tyre's own pull back eases while he drives it)
 				catch_k *= 1.0 + T.get("reflexCatch", 1.5) * T.get("riderSkill", 1.0) * risk * (1.0 - drift_ask);   // reflex: fights a slide harder the worse it gets
-				if (!_OLD_GRIP)
-				{
-					double asked = maxf(maxf(maxf(rear_lock, whip_hold), spin * sprint), drift_ask);
-					_own_trouble = maxf(maxf(drift_ask, whip_hold), maxf(spin * sprint, (_brake_feel ? 0.0 : rear_lock)));
-					double out_k = smooth01((absf(slip - _squirm) - 0.07) / 0.12);
-					catch_k += T.get("slideHold", 6.0) * out_k * (1.0 - asked) * smooth01((va - 2.0) / 3.0);
-				}
+				double asked = maxf(maxf(maxf(rear_lock, whip_hold), spin * sprint), drift_ask);
+				_own_trouble = maxf(maxf(drift_ask, whip_hold), maxf(spin * sprint, (_brake_feel ? 0.0 : rear_lock)));
+				double out_k = smooth01((absf(slip - _squirm) - 0.07) / 0.12);
+				catch_k += T.get("slideHold", 6.0) * out_k * (1.0 - asked) * smooth01((va - 2.0) / 3.0);
 				double slip_rate = (excess * share + slip_w) * (1.0 - 0.75 * whip_hold) - (slip - _squirm) * catch_k;
 				if (whip_hold > 0.0)
 				{
@@ -2617,19 +2517,16 @@ namespace Runout.Sim
 					// (2026-11-26, user: "berms are known for pulling in and locking you in, a global formula by angle, not just berms": leaned
 					// WITH the tilt (into a berm, a banked bend, the inside of any slope) the pull down it is stronger, bankLock: the bike is
 					// steered back down the face and settles higher at speed instead of riding straight up and over the rim. Ridden straight
-					// across a side slope (no lean into it) only camberPull, so a line across a hill can still be held. BMX_OLD_BANKLOCK=1)
+					// across a side slope (no lean into it) only camberPull, so a line across a hill can still be held.)
 					double c_pull = T.get("camberPull", 0.22);
-					if (!_OLD_BANKLOCK)
-					{
-						// (only while steering INTO the tilt, held ~1 s after letting go: a berm you're turning in locks you in, a whip in it
-						// with the steer released stays locked; hands off down a hillside it fed itself into a slalom (leaned -> pulled down ->
-						// leaned more -> over the fall line -> the other way), F8 2026-11-26: "if I just let it roll down the hill we slide
-						// left and right")
-						double hold_t = _OLD_BERMFREE ? LOCK_HOLD : maxf(0.01, T.get("bankLockHold", 0.5));
-						_lock_hold = maxf(smooth01((b_in - 0.05) / 0.2), _lock_hold - dt / hold_t);
-						if (!_OLD_BERMFREE && b_in < -0.05) _lock_hold = 0.0;   // (steering out of it lets go at once)
-						c_pull += T.get("bankLock", 0.6) * smooth01((signf(bk) * (lean + _fr_dl) - 0.05) / 0.3) * _lock_hold;
-					}
+					// (only while steering INTO the tilt, held ~1 s after letting go: a berm you're turning in locks you in, a whip in it
+					// with the steer released stays locked; hands off down a hillside it fed itself into a slalom (leaned -> pulled down ->
+					// leaned more -> over the fall line -> the other way), F8 2026-11-26: "if I just let it roll down the hill we slide
+					// left and right")
+					double hold_t = _OLD_BERMFREE ? LOCK_HOLD : maxf(0.01, T.get("bankLockHold", 0.5));
+					_lock_hold = maxf(smooth01((b_in - 0.05) / 0.2), _lock_hold - dt / hold_t);
+					if (!_OLD_BERMFREE && b_in < -0.05) _lock_hold = 0.0;   // (steering out of it lets go at once)
+					c_pull += T.get("bankLock", 0.6) * smooth01((signf(bk) * (lean + _fr_dl) - 0.05) / 0.3) * _lock_hold;
 					course_rate += c_pull * G * sin(bk) / maxf(va, 3.0) * smooth01((v - 0.5) / 2.0);
 				}
 				double kn = T.get("groundKnock", 0.6);
@@ -2739,60 +2636,50 @@ namespace Runout.Sim
 				// it). The rider can only twist the bike at the hips, within airTwist, to keep it pointing where
 				// they fly; slip is the bike's heading against the travel direction
 				double sys_slip = wrapf(slip - air_tw, -PI, PI) + (air_yaw + stick_yaw) * dt;
-				double w_cap = (_OLD_WHIP ? T.get("airWhip", 1.5) : lerpf(WHIP_AIR_ONLY, T.get("airWhip", 1.5), absf(_whip_in)));
+				double w_cap = lerpf(WHIP_AIR_ONLY, T.get("airWhip", 1.5), absf(_whip_in));
 				// the right stick sideways in the air (AIR CONTROLS): held = a tabletop (the bike laid over, roll_t below), a quick
 				// flick from the middle = a whip (the bike kicked out sideways, held while the stick stays out, back when it
-				// comes in); one wound up at the lip (stick into the lip) is a whip too. Old controls: every push was a whip
-				if (!_OLD_AIRCONTROLS)
+				// comes in); one wound up at the lip (stick into the lip) is a whip too
+				double sx = _air_raw_x;
+				// a TAP (out from the middle and back within TAP_MAX_T, on a key or the stick) = a whip: the bike kicked out
+				// that way for WHIP_PULSE_T, then back. HELD out longer = a tabletop (the lay-over below), no whip
+				if (absf(sx) < 0.25)
 				{
-					double sx = _air_raw_x;
-					// a TAP (out from the middle and back within TAP_MAX_T, on a key or the stick) = a whip: the bike kicked out
-					// that way for WHIP_PULSE_T, then back. HELD out longer = a tabletop (the lay-over below), no whip
-					if (absf(sx) < 0.25)
-					{
-						// (2026-11-29: with momentum air control the stick's own push already whips the bike; the canned 0.4 s tap pulse on
-						// top fought it. airTapWhip 1 = the pulse back)
-						bool tap_ok = _OLD_AIRRATE || T.get("airRate", 1.0) < 0.5 || T.get("airTapWhip", 0.0) >= 0.5;
-						if (tap_ok && _tap_on && _aflick_t <= TAP_MAX_T) { _whip_on = _tap_side; _whip_tm = 0.0; }
-						_tap_on = false; _aflick_t = 0.0;
-					}
-					else
-					{
-						if (!_tap_on && _aflick_armed) { _tap_on = true; _tap_side = signf(sx); }
-						_aflick_t += dt;
-					}
-					_aflick_armed = true;
-					bool wound = absf(_whip_in) > 0.2 && signf(sx) == signf(_whip_in) && absf(sx) > 0.35;
-					if (_whip_on != 0.0)
-					{
-						_whip_tm += dt;
-						if (_whip_tm > WHIP_PULSE_T || (absf(sx) > 0.35 && signf(sx) != _whip_on)) _whip_on = 0.0;
-					}
-					_whip_k = _whip_on != 0.0 ? _whip_on : (wound ? clampf(sx / 0.8, -1.0, 1.0) : 0.0);
-					w_cap = maxf(w_cap, _whip_on != 0.0 ? AIR_FLICK_WHIP : 0.0);
+					// (2026-11-29: with momentum air control the stick's own push already whips the bike; the canned 0.4 s tap pulse on
+					// top fought it. airTapWhip 1 = the pulse back)
+					bool tap_ok = _OLD_AIRRATE || T.get("airRate", 1.0) < 0.5 || T.get("airTapWhip", 0.0) >= 0.5;
+					if (tap_ok && _tap_on && _aflick_t <= TAP_MAX_T) { _whip_on = _tap_side; _whip_tm = 0.0; }
+					_tap_on = false; _aflick_t = 0.0;
 				}
-				else _whip_k = clampf(air_stick.x / 0.8, -1.0, 1.0);
+				else
+				{
+					if (!_tap_on && _aflick_armed) { _tap_on = true; _tap_side = signf(sx); }
+					_aflick_t += dt;
+				}
+				_aflick_armed = true;
+				bool wound = absf(_whip_in) > 0.2 && signf(sx) == signf(_whip_in) && absf(sx) > 0.35;
+				if (_whip_on != 0.0)
+				{
+					_whip_tm += dt;
+					if (_whip_tm > WHIP_PULSE_T || (absf(sx) > 0.35 && signf(sx) != _whip_on)) _whip_on = 0.0;
+				}
+				_whip_k = _whip_on != 0.0 ? _whip_on : (wound ? clampf(sx / 0.8, -1.0, 1.0) : 0.0);
+				w_cap = maxf(w_cap, _whip_on != 0.0 ? AIR_FLICK_WHIP : 0.0);
 				double whip_t = _whip_k * w_cap * (1.0 - T.get("whipReturn", 0.7) * land_prep * T.get("airAssist", LAND_AIM_PRO) * _land_free());
 				// (straight for the landing, like the lay-over: from LAND_STRAIGHT_T before touch-down the whip comes back)
-				double land_w = !_OLD_AIRCONTROLS && !_OLD_LANDSTRAIGHT && air_time > 0.15 ? smooth01((LAND_STRAIGHT_T + 0.3 * absf(air_tw) - _time_to_ground()) / 0.3) * _land_free() : 0.0;
+				double land_w = air_time > 0.15 ? smooth01((LAND_STRAIGHT_T + 0.3 * absf(air_tw) - _time_to_ground()) / 0.3) * _land_free() : 0.0;
 				whip_t *= 1.0 - land_w;
 				double st_t = 0.0;
-				if (!_OLD_AIRSTEER)
-				{
-					st_t = clampf(roll_keys, -1.0, 1.0) * T.get("airSteer", 0.6) * smooth01((air_time - AIR_STEER_DELAY) / AIR_STEER_RAMP);
-					st_t *= 1.0 - clampf(absf(stick_yaw) / 1.2, 0.0, 1.0);
-				}
+				st_t = clampf(roll_keys, -1.0, 1.0) * T.get("airSteer", 0.6) * smooth01((air_time - AIR_STEER_DELAY) / AIR_STEER_RAMP);
+				st_t *= 1.0 - clampf(absf(stick_yaw) / 1.2, 0.0, 1.0);
 				_air_steer_s += (st_t - _air_steer_s) * minf(1.0, dt * 12.0);
 				if (_AIRSTEER_PROBE && Gd.to_i(air_time * 120.0) % 12 == 0)
 				{
 					host.log(Gd.fmt("AIRSTEER t=%.2f steer=%.2f off=%.1fdeg aim_want=%.1fdeg aim=%.1fdeg lean=%.1fdeg slip=%.1fdeg", air_time, roll_keys, rad_to_deg(_air_steer_s), rad_to_deg(aim_off), rad_to_deg(_air_aim_s), rad_to_deg(lean), rad_to_deg(slip)));
 				}
 				double aim_t = 0.0;
-				if (!_OLD_AIRSTEER)
-				{
-					double own_k = (1.0 - _air_own) * (_air_touch && !_OLD_AIRRATE ? 1.0 - clampf(T.get("airRate", 1.0), 0.0, 1.0) : 1.0) * (1.0 - clampf(absf(roll_keys) * 3.0, 0.0, 1.0)) * (1.0 - clampf(absf(stick_yaw) / 1.2, 0.0, 1.0));
-					aim_t = clampf(aim_off, -AIM_MAX, AIM_MAX) * T.get("airAim", 0.0) * own_k * smooth01((air_time - 0.06) / 0.12);
-				}
+				double own_k = (1.0 - _air_own) * (_air_touch && !_OLD_AIRRATE ? 1.0 - clampf(T.get("airRate", 1.0), 0.0, 1.0) : 1.0) * (1.0 - clampf(absf(roll_keys) * 3.0, 0.0, 1.0)) * (1.0 - clampf(absf(stick_yaw) / 1.2, 0.0, 1.0));
+				aim_t = clampf(aim_off, -AIM_MAX, AIM_MAX) * T.get("airAim", 0.0) * own_k * smooth01((air_time - 0.06) / 0.12);
 				_air_aim_s += (aim_t - _air_aim_s) * minf(1.0, dt * AIM_EASE);
 				double steered = _air_steer_s + _air_aim_s;
 				// air style (hands off): riders don't fly a jump with the bike locked straight under them; it gets laid over and
@@ -2822,9 +2709,9 @@ namespace Runout.Sim
 				double ar_tw = (_OLD_AIRRATE || !_air_touch ? 0.0 : clampf(T.get("airRate", 1.0), 0.0, 1.0));   // (momentum: the hips don't hold the bike on the travel line)
 				double tw_t = clampf(-sys_slip * (1.0 - ar_tw) + whip_t + steered, -tw_lim, tw_lim);
 				tw_t *= 1.0 - clampf(absf(stick_yaw) / 1.2, 0.0, 1.0);
-				bool back_tw = !_OLD_WHIP && absf(tw_t) < absf(air_tw) - 0.02;
+				bool back_tw = absf(tw_t) < absf(air_tw) - 0.02;
 				double k_tw = (back_tw ? lerpf(22.0, 70.0, land_w) : 60.0);
-				if (absf(steered) > 0.05 && !_OLD_AIRSTEER)
+				if (absf(steered) > 0.05)
 				{
 					k_tw = maxf(k_tw, lerpf(60.0, AIR_STEER_K, clampf(absf(steered) / 0.3, 0.0, 1.0)));
 				}
@@ -2873,24 +2760,24 @@ namespace Runout.Sim
 			}
 			// (AIR CONTROLS: the left stick / A-D steers in the air, it doesn't lay the bike over; the right stick held lays
 			// it over (tabletop), the whip's extra lay-over only while whipping)
-			double roll_t = (_OLD_AIRCONTROLS ? roll_keys * T.f("airRoll") : 0.0) + ((_OLD_WHIP ? air_stick.x * T.get("stickAirRoll", 0.75) : clampf(air_stick.x / 0.8, -1.0, 1.0) * T.get("stickAirRoll", 1.25)))
-				+ (_OLD_AIRCONTROLS ? clampf(air_stick.x / 0.8, -1.0, 1.0) : _whip_k) * ((_OLD_WHIP ? T.get("airWhip", 1.5) : lerpf(WHIP_AIR_ONLY, T.get("airWhip", 1.5), absf(_whip_in)))) * 0.3;
+			double roll_t = ((clampf(air_stick.x / 0.8, -1.0, 1.0) * T.get("stickAirRoll", 1.25)))
+				+ _whip_k * lerpf(WHIP_AIR_ONLY, T.get("airWhip", 1.5), absf(_whip_in)) * 0.3;
 			if (air)   // spinning flat: a stylish lean, not laid right over
 			{
 				roll_t *= 1.0 - 0.6 * clampf(absf(stick_yaw) / 1.2, 0.0, 1.0);
 			}
-			if (air && !_OLD_AIRSTEER)   // banks into the steered turn
+			if (air)   // banks into the steered turn
 			{
-				roll_t += (_air_steer_s + _air_aim_s) * T.get("airPrelean", 0.5) * (_OLD_AIRCONTROLS ? 1.0 : AIR_STEER_BANK);
+				roll_t += (_air_steer_s + _air_aim_s) * T.get("airPrelean", 0.5) * AIR_STEER_BANK;
 			}
 			if (air) roll_t += _style_s * T.get("airStyleLay", 0.55);   // (air style: laid over with the whip)
 			else { _style_air = false; _style_s = 0.0; }
 			// (a rider brings the bike back straight under him for the landing, whatever he was doing with it: held laid over
 			// it touched down on its side; the videos show it straight by touch-down every time)
-			double land_st = air && !_OLD_LANDSTRAIGHT && air_time > 0.15 ? smooth01((LAND_STRAIGHT_T + 0.3 * absf(lean) - _time_to_ground()) / 0.3) * _land_free() : 0.0;   // (0 .. 1 over the last LAND_STRAIGHT_T s of the flight)
+			double land_st = air && air_time > 0.15 ? smooth01((LAND_STRAIGHT_T + 0.3 * absf(lean) - _time_to_ground()) / 0.3) * _land_free() : 0.0;   // (0 .. 1 over the last LAND_STRAIGHT_T s of the flight)
 			roll_t *= 1.0 - land_st;
 			double lean_t = (air ? ((absf(roll_t) > 0.03 ? roll_t : lean * 0.98)) : clampf(atan(lat_a / G), -T.f("leanMax") + minf(0.0, bk), T.f("leanMax") + maxf(0.0, bk)) - _fr_dl);
-			if (air && !_OLD_AIRLEAN)
+			if (air)
 			{
 				lean_t = lerpf(lean * 0.98, roll_t, smooth01(absf(roll_t) / 0.15));
 			}
@@ -2906,11 +2793,7 @@ namespace Runout.Sim
 			{
 				kL *= 1.0 + T.get("slowRoll", 1.0) * slow_k;
 			}
-			if (air && _OLD_AIRLEAN && air_stick.length() > 0.02)   // the stick lays the bike over in the air (soft, no snap)
-			{
-				kL = 80.0;
-			}
-			else if (air)
+			if (air)
 			{
 				kL = lerpf(T.f("leanOut"), AIR_LEAN_K, smooth01(maxf(air_stick.length(), absf(roll_keys)) / 0.2));
 				kL = lerpf(kL, AIR_LEAN_K * 2.0, land_st);   // (bringing it upright for the landing: as firmly as the stick lays it over)
@@ -2921,7 +2804,7 @@ namespace Runout.Sim
 				// bike carries its lean on instead of snapping upright with the momentary lack of grip
 				kL *= clampf(n_tot / G, (_OLD_SKIPSTEER ? 0.12 : T.get("leanLightFloor", 0.3)), 1.0);   // (light tyres: the lean answers this much at least; 0.12 froze it over every crest / bump)
 			}
-			double acc_l = (lean_t - lean) * kL - lean_v * 2 * sqrt(kL) * lerpf(((air && !_OLD_AIRLEAN) ? maxf(1.0, T.f("leanDamp")) : T.f("leanDamp")), 1.0, land_st);   // (critically damped when brought upright for the landing: overdamped it crawled back)
+			double acc_l = (lean_t - lean) * kL - lean_v * 2 * sqrt(kL) * lerpf((air ? maxf(1.0, T.f("leanDamp")) : T.f("leanDamp")), 1.0, land_st);   // (critically damped when brought upright for the landing: overdamped it crawled back)
 			if (air && !_OLD_AIRMOMENTUM)
 			{
 				double am = lerpf(T.get("airRollAccel", 40.0), 90.0, land_st);   // (a rider snaps it upright for the landing harder than he lays it over)
@@ -2982,11 +2865,11 @@ namespace Runout.Sim
 			lean += lean_v * dt;
 			double gx_t = 0.0;
 			double bank_t = 0.0;
-			double gnd = (_OLD_AIRBLEND ? ((air ? 0.0 : 1.0)) : 1.0 - air_k);
+			double gnd = 1.0 - air_k;
 			if (gnd > 0.0)
 			{
-				gx_t = flick * ((_OLD_STICKBIKE ? 0.35 : T.get("flickLean", 0.0))) * smooth01(va / 1.5);
-				double sl_k = (_OLD_SLOWBODY ? slow_k : 1.0 - _slow_body_k(va));
+				gx_t = flick * T.get("flickLean", 0.0) * smooth01(va / 1.5);
+				double sl_k = 1.0 - _slow_body_k(va);
 				gx_t += s_in * T.get("slowLean", 0.5) * sl_k * smooth01(va / 1.2);
 				bank_t = T.get("bankLean", 0.6) * ((air ? _bank_hold : bank));
 				if (whip > 0.0)
@@ -2996,12 +2879,12 @@ namespace Runout.Sim
 				gx_t *= gnd;
 				bank_t *= gnd;
 			}
-			double swap_r = (_OLD_LANDSWAP ? 3.0 : T.get("landSwapRate", 7.0));
+			double swap_r = T.get("landSwapRate", 7.0);
 			bool post_land = !air && since_land < 0.35;
 			double gx_rate = (air ? 1.2 : ((post_land ? swap_r : 60.0)));
 			_gx_lean = move_toward(_gx_lean, gx_t, gx_rate * dt);
 			double bank_r = T.get("bankLeanRate", 1.5);
-			if (post_land && !_OLD_LANDSWAP)
+			if (post_land)
 			{
 				bank_r = maxf(bank_r, swap_r);
 			}
@@ -3018,7 +2901,7 @@ namespace Runout.Sim
 			}
 			_weave += (wv_t - _weave) * minf(1.0, dt * 8.0);
 			double bl = lean * T.f("bikeLeanMul") + _gx_lean + bank_lean + _bike_lead + _weave;
-			double mk_t = ((!_OLD_MANLEAN && !air && front_air && _balancing()) ? 1.0 : 0.0);
+			double mk_t = (!air && front_air && _balancing()) ? 1.0 : 0.0;
 			man_lk = move_toward(man_lk, mk_t, ((mk_t > man_lk ? 5.0 : 3.0)) * dt);
 			if (man_lk > 0.0)
 			{
@@ -3034,17 +2917,14 @@ namespace Runout.Sim
 			if (!air)
 			{
 				double cb_t = (signf(bk) != signf(bl) ? 0.0 : absf(bk));
-				cap_bank = (_OLD_LEANDRAW ? cb_t : move_toward(cap_bank, cb_t, 2.0 * dt));
+				cap_bank = move_toward(cap_bank, cb_t, 2.0 * dt);
 			}
 			else   // the bank's extra room is carried off the lip, fading over 2 s (the lean must not snap at take-off)
 			{
 				cap_bank = maxf(0.0, cap_bank - dt * 0.5);
 			}
 			double cap_b = T.f("bikeLeanCap") + cap_bank;
-			if (!_OLD_SLOWBODY)
-			{
-				cap_b = lerpf(minf(cap_b, T.get("slowBikeCap", 0.62)), cap_b, _slow_body_k(va));
-			}
+			cap_b = lerpf(minf(cap_b, T.get("slowBikeCap", 0.62)), cap_b, _slow_body_k(va));
 			bike_lean = cap_b * tanh(bl / cap_b);
 			double lim_t = 9.0;
 			if (!air && absf(bike_lean) > 0.05)
@@ -3088,78 +2968,40 @@ namespace Runout.Sim
 			{
 				bike_lean = signf(bike_lean) * minf(absf(bike_lean), lean_lim);
 			}
-			double w_part = (_OLD_WEAVE ? 0.0 : cap_b * (tanh(bl / cap_b) - tanh((bl - _weave) / cap_b)));
+			double w_part = cap_b * (tanh(bl / cap_b) - tanh((bl - _weave) / cap_b));
 			weave_lean = w_part;   // (Game pivots the drawn bike about the rider's hips for this share)
 			double bl_nw = bike_lean - w_part;
 			double b_sg = signf(bl_nw);
-			if (_OLD_LEANDRAW)
-			{
-				counter = maxf((bl_nw - (lean + bank_lean) * T.f("bodyLean")) * b_sg, absf(bl_nw) * 0.2) * b_sg;
-			}
-			else
-			{
-				// (2026-11-26, F8 seed 876814 vs a pro's slow-motion: his lean changes are one smooth curve; ours jumped 0.1-0.3 rad in a
-				// tick at every swap. The clamp above holds the body to 80 % of the bike's lean on the bike's side only, so as the bike
-				// crossed upright it flipped sides and the body jumped by its whole target. Now the clamp fades in over the first
-				// ~0.3 rad of bike lean: the body passes upright continuously. BMX_OLD_LEANDRAW=1 = before)
-				double b_t = (lean + bank_lean) * T.f("bodyLean");
-				double w_c = smooth01(absf(bl_nw) / 0.3);
-				double sh_max = (_OLD_CORNERBODY ? 0.8 : lerpf(0.8, T.get("cornerBody", 0.7), smooth01((absf(bl_nw) - 0.5) / 0.6)));
-				double body_l = b_t - w_c * b_sg * maxf(0.0, (b_t - sh_max * bl_nw) * b_sg);
-				if (!_OLD_SLOWBODY)
-				{
-					body_l = (bl_nw - _bike_lead) * minf(lerpf(T.get("slowBody", 0.15), T.f("bodyLean"), _slow_body_k(va)), sh_max);
-				}
-				counter = bl_nw - body_l;
-			}
+			// (2026-11-26, F8 seed 876814 vs a pro's slow-motion: his lean changes are one smooth curve; ours jumped 0.1-0.3 rad in a
+			// tick at every swap. The clamp above holds the body to 80 % of the bike's lean on the bike's side only, so as the bike
+			// crossed upright it flipped sides and the body jumped by its whole target. Now the clamp fades in over the first
+			// ~0.3 rad of bike lean: the body passes upright continuously.)
+			double b_t = (lean + bank_lean) * T.f("bodyLean");
+			double w_c = smooth01(absf(bl_nw) / 0.3);
+			double sh_max = lerpf(0.8, T.get("cornerBody", 0.7), smooth01((absf(bl_nw) - 0.5) / 0.6));
+			double body_l = b_t - w_c * b_sg * maxf(0.0, (b_t - sh_max * bl_nw) * b_sg);
+			body_l = (bl_nw - _bike_lead) * minf(lerpf(T.get("slowBody", 0.15), T.f("bodyLean"), _slow_body_k(va)), sh_max);
+			counter = bl_nw - body_l;
 			double sq_t = 0.0;
-			if (_OLD_AIRBLEND)
-			{
-				if (!air)
-				{
-					sq_t = T.get("bankBody", 0.7) * smooth01((bank * signf(bl_nw) - 0.03) / 0.12);
-				}
-				bank_sq = move_toward(bank_sq, sq_t, ((air ? 1.2 : 3.0)) * dt);
-			}
-			else   // the held ground bank through a skip, faded out by the air blend on a real flight
-			{
-				sq_t = T.get("bankBody", 0.7) * smooth01((((air ? _bank_hold : bank)) * signf(bl_nw) - 0.03) / 0.12) * gnd;
-				bank_sq = move_toward(bank_sq, sq_t, 3.0 * dt);
-			}
+			sq_t = T.get("bankBody", 0.7) * smooth01((((air ? _bank_hold : bank)) * signf(bl_nw) - 0.03) / 0.12) * gnd;
+			bank_sq = move_toward(bank_sq, sq_t, 3.0 * dt);
 			if (bank_sq > 0.0)
 			{
-				if (_OLD_CORNERBODY)
-				{
-					counter = lerpf(counter, bl_nw * 0.2, bank_sq);
-				}
-				else
-				{
-					// (2026-11-26, Project X berms: bank ~35 deg, bike ~60, body ~35-40: the body square to the berm's FACE, the bike leaned
-					// further past it. It used to go to 80 % of the bike's lean on any bank. Now the body leans as far as the bank, at least
-					// half the bike's lean and at most 80 % of it)
-					double sh_b = lerpf(0.8, T.get("cornerBody", 0.7), smooth01((absf(bl_nw) - 0.5) / 0.6));
-					double body_b = minf(maxf(0.8, sh_b) * absf(bl_nw), maxf(absf(bank) * minf(1.0, sh_b / 0.5), sh_b * absf(bl_nw)));
-					if (!_OLD_SLOWBODY)
-					{
-						body_b *= lerpf(maxf(0.5, T.get("slowBody", 0.15)), 1.0, _slow_body_k(va));
-					}
-					counter = lerpf(counter, bl_nw - signf(bl_nw) * body_b, bank_sq);
-				}
+				// (2026-11-26, Project X berms: bank ~35 deg, bike ~60, body ~35-40: the body square to the berm's FACE, the bike leaned
+				// further past it. It used to go to 80 % of the bike's lean on any bank. Now the body leans as far as the bank, at least
+				// half the bike's lean and at most 80 % of it)
+				double sh_b = lerpf(0.8, T.get("cornerBody", 0.7), smooth01((absf(bl_nw) - 0.5) / 0.6));
+				double body_b = minf(maxf(0.8, sh_b) * absf(bl_nw), maxf(absf(bank) * minf(1.0, sh_b / 0.5), sh_b * absf(bl_nw)));
+				body_b *= lerpf(maxf(0.5, T.get("slowBody", 0.15)), 1.0, _slow_body_k(va));
+				counter = lerpf(counter, bl_nw - signf(bl_nw) * body_b, bank_sq);
 			}
 			if (air)
 			{
-				_air_wl = (_OLD_LEANDRAW ? clampf(absf(air_stick.x) * 2.5, 0.0, 1.0) : move_toward(_air_wl, clampf(absf(air_stick.x) * 2.5, 0.0, 1.0), 4.0 * dt));
+				_air_wl = move_toward(_air_wl, clampf(absf(air_stick.x) * 2.5, 0.0, 1.0), 4.0 * dt);
 			}
-			if (_OLD_AIRBLEND)
+			if (air_k > 0.0)
 			{
-				if (air)
-				{
-					counter = lerpf(counter, bl_nw * (1.0 + T.get("stickBodyCounter", 0.25)), _air_wl);
-				}
-			}
-			else if (air_k > 0.0)
-			{
-				counter = lerpf(counter, bl_nw * (_OLD_AIRCOUNTER ? 1.0 + T.get("stickBodyCounter", 0.25) : 1.0 - AIR_BODY_FOLLOW), (_OLD_AIRCOUNTER ? _air_wl : 1.0) * air_k);   // (the body stays nearly level, the bike rolls under it: riders' head and shoulders stay level in whips / tables)
+				counter = lerpf(counter, bl_nw * (1.0 - AIR_BODY_FOLLOW), air_k);   // (the body stays nearly level, the bike rolls under it: riders' head and shoulders stay level in whips / tables)
 			}
 			if (man_lk > 0.0)
 			{
@@ -3196,10 +3038,6 @@ namespace Runout.Sim
 				{
 					wall = g_new > y + 0.35;
 				}
-				else if (_OLD_CURB)
-				{
-					wall = (g_new - g_prev) / stp > 1.6 && g_new - g_prev > 0.05;
-				}
 				else
 				{
 					// an edge is read over at least EDGE_BASE whatever the speed: per step, a slow bike's steps were too short
@@ -3216,7 +3054,7 @@ namespace Runout.Sim
 					double g_ahead = terrain.deck_height(x + cos(course) * 0.3 * sv, z - sin(course) * 0.3 * sv);
 					double rise = maxf(g_new, g_ahead) - g_prev;
 					double lim = 0.5 * minf(RWF, RWR);
-					if (!_OLD_CURB && v > 0.0 && rise > lim)
+					if (v > 0.0 && rise > lim)
 					{
 						double fr = L - BB_REAR;
 						double g_fr = terrain.deck_height(x + f.x * fr, z + f.z * fr);
@@ -3312,57 +3150,54 @@ namespace Runout.Sim
 					v *= 0.97;   // ("SNAP!" pops when it tears: TapeSim.torn -> Game._on_tape_torn)
 				}
 			}
-			if (Env.s("BMX_OLD_BODYHIT") == "")
+			double cb0 = cos(pitch);
+			double sb0 = sin(pitch);
+			for (long bi = 1; bi < BODY_PTS.Count; bi++)
 			{
-				double cb0 = cos(pitch);
-				double sb0 = sin(pitch);
-				for (long bi = 1; bi < BODY_PTS.Count; bi++)
+				V3 bp = BODY_PTS[(int)(bi)];
+				double off = bp.x * cb0 - bp.y * sb0;
+				double by = y + bp.x * sb0 + bp.y * cb0;
+				V2 b0 = new V2(px + f.x * off, pz + f.z * off);
+				V2 b1 = new V2(x + f.x * off, z + f.z * off);
+				foreach (var c in near)
 				{
-					V3 bp = BODY_PTS[(int)(bi)];
-					double off = bp.x * cb0 - bp.y * sb0;
-					double by = y + bp.x * sb0 + bp.y * cb0;
-					V2 b0 = new V2(px + f.x * off, pz + f.z * off);
-					V2 b1 = new V2(x + f.x * off, z + f.z * off);
-					foreach (var c in near)
+					if (!c.get_b("tape", false))
 					{
-						if (!c.get_b("tape", false))
-						{
-							continue;
-						}
-						GdDict sp = Gd.as_<GdDict>(c.get_o("tape", null));
-						if (Gd.to_b(sp.get_o("broken", null)))
-						{
-							continue;
-						}
-						List<V3> tp = Gd.as_<List<V3>>(sp.get_o("pts", null));
-						V2 tA = new V2(tp[0].x, tp[0].z);
-						V2 dt_ab = new V2(tp[(int)(tp.Count - 1)].x, tp[(int)(tp.Count - 1)].z) - tA;
-						V2 dm = b1 - b0;
-						double den = dm.cross(dt_ab);
-						if (absf(den) < 1e-9)
-						{
-							continue;
-						}
-						double sm = (tA - b0).cross(dt_ab) / den;
-						double su = (tA - b0).cross(dm) / den;
-						if (sm < 0.0 || sm > 1.0 || su < 0.0 || su > 1.0)
-						{
-							continue;
-						}
-						double tape_y = tp[(int)(clampi(roundi(su * (tp.Count - 1)), 0, tp.Count - 1))].y;
-						if (absf(by - tape_y) > bp.z)
-						{
-							continue;
-						}
-						V2 hp = tA + dt_ab * su;
-						if (Env.s("BMX_TAPE_PROBE") != "")
-						{
-							host.log(Gd.fmt("TAPEBODY pt=%d su=%.2f by=%.2f tape_y=%.2f", bi, su, by, tape_y));
-						}
-						if (host.smash(c, new V3(f.x * v, vy, f.z * v), new V3(hp.x, tape_y, hp.y)))
-						{
-							v *= 0.97;
-						}
+						continue;
+					}
+					GdDict sp = Gd.as_<GdDict>(c.get_o("tape", null));
+					if (Gd.to_b(sp.get_o("broken", null)))
+					{
+						continue;
+					}
+					List<V3> tp = Gd.as_<List<V3>>(sp.get_o("pts", null));
+					V2 tA = new V2(tp[0].x, tp[0].z);
+					V2 dt_ab = new V2(tp[(int)(tp.Count - 1)].x, tp[(int)(tp.Count - 1)].z) - tA;
+					V2 dm = b1 - b0;
+					double den = dm.cross(dt_ab);
+					if (absf(den) < 1e-9)
+					{
+						continue;
+					}
+					double sm = (tA - b0).cross(dt_ab) / den;
+					double su = (tA - b0).cross(dm) / den;
+					if (sm < 0.0 || sm > 1.0 || su < 0.0 || su > 1.0)
+					{
+						continue;
+					}
+					double tape_y = tp[(int)(clampi(roundi(su * (tp.Count - 1)), 0, tp.Count - 1))].y;
+					if (absf(by - tape_y) > bp.z)
+					{
+						continue;
+					}
+					V2 hp = tA + dt_ab * su;
+					if (Env.s("BMX_TAPE_PROBE") != "")
+					{
+						host.log(Gd.fmt("TAPEBODY pt=%d su=%.2f by=%.2f tape_y=%.2f", bi, su, by, tape_y));
+					}
+					if (host.smash(c, new V3(f.x * v, vy, f.z * v), new V3(hp.x, tape_y, hp.y)))
+					{
+						v *= 0.97;
 					}
 				}
 			}
@@ -3390,7 +3225,7 @@ namespace Runout.Sim
 				double bdx = 0.0;
 				double bdz = 0.0;
 				double b_min = c_min;
-				if (!hit_f && !hit_c && cd < c.f("r") + 2.4 && (c.has("fence") || c.has("cactus")) && Env.s("BMX_OLD_BODYHIT") == "")
+				if (!hit_f && !hit_c && cd < c.f("r") + 2.4 && (c.has("fence") || c.has("cactus")))
 				{
 					double gr = terrain.height(c.f("x"), c.f("z"));
 					double top = (c.has("ceil") ? c.f("ceil") : gr + ((c.get_b("fence", false) ? 1.2 : 2.0)));
@@ -3768,7 +3603,7 @@ namespace Runout.Sim
 					double h_l = T.f("loadHeight") / maxf(L, 0.5);   // (the same lever the weight transfer's pitch torque uses)
 					double a_sq = T.get("antiSquat", 0.9);
 					dvR = (((braking ? (_fb_r * ANTI_RISE) : 0.0)) - maxf(0.0, a_drive) * a_sq) * h_l * geo;
-					if (pedal > 0.05 && a_drive > 0.3 && _rear_shock() && !_OLD_SUSPFX)
+					if (pedal > 0.05 && a_drive > 0.3 && _rear_shock())
 					{
 						double stroke = (absf(sin(crank)) - 0.6366) / 0.6366;
 						dvR += stroke * a_drive * (1.1 - 0.7 * a_sq) * h_l * BOB_K * T.get("pedalBob", 1.0);
@@ -3801,25 +3636,22 @@ namespace Runout.Sim
 					// and only off level ground (a drop's deck): going over a crest or off a lip the rear is still on a slope,
 					// and there the bike follows the ground / keeps its take-off attitude
 					edge_k = smooth01((absf(v) - 2.0) / 5.0) * smooth01((zw_f - hfC - 0.15) / 0.25) * (1.0 - smooth01((absf(_local_slope(f, XR, RWR, cp0)) - 0.05) / 0.1));
-					if (!_OLD_SETDOWN)
-					{
-						edge_k *= smooth01((since_land - SETDOWN_T) / 0.3);
-					}
+					edge_k *= smooth01((since_land - SETDOWN_T) / 0.3);
 					bal_max *= 1.0 + 2.5 * edge_k;
 				}
 				double lip_hold = 0.0;
 				double lip_ref = 0.0;
-				if (front_air && !rear_air && !air && lip_state == 2 && wheelie_up <= 0.0 && nose_a <= 0.0 && auto_absorb * prep < 0.05 && !_OLD_LIPLOAD)
+				if (front_air && !rear_air && !air && lip_state == 2 && wheelie_up <= 0.0 && nose_a <= 0.0 && auto_absorb * prep < 0.05)
 				{
 					bool popping = (pop_wait > 0.0 && pro_pop) || crouch > 0.1;
 					double face_sl = _local_slope(f, XR, RWR, cp0);
-					nose_k = (_OLD_LIPLOAD ? 1.0 : smooth01((face_sl - 0.4) / 0.35) * (1.0 - smooth01((absf(v) - 9.0) / 6.0)));
+					nose_k = smooth01((face_sl - 0.4) / 0.35) * (1.0 - smooth01((absf(v) - 9.0) / 6.0));
 					lip_ref = face_sl + ((squash > 0.2 ? 0.0 : ((popping ? LIP_NOSE_POP : LIP_NOSE)) * nose_k));
 					lip_hold = clampf(maxf(prep, (popping ? 1.0 : 0.0)) / 0.3, 0.0, 1.0);
 					bal_max *= 1.0 + 2.5 * lip_hold;
 				}
 				double setdown = 0.0;
-				if (!_OLD_SETDOWN && front_air && !rear_air && !air && wheelie_up <= 0.0 && nose_a <= 0.0 && lip_hold <= 0.0)
+				if (front_air && !rear_air && !air && wheelie_up <= 0.0 && nose_a <= 0.0 && lip_hold <= 0.0)
 				{
 					setdown = 1.0 - smooth01((since_land - SETDOWN_T) / 0.3);
 				}
@@ -4061,10 +3893,10 @@ namespace Runout.Sim
 							{
 								// (a flip is thrown at the lip: without a throw the stick only rolls it FLIP_AIR_ONLY as fast;
 								// tucked it turns faster - the old arcade drive ignored the tuck)
-								double f_cap = (_OLD_SPIN ? 1.0 : lerpf(FLIP_AIR_ONLY, 1.0, maxf(0.0, _flip_in * signf(flip_in))) / maxf(air_inertia, 0.5));
+								double f_cap = lerpf(FLIP_AIR_ONLY, 1.0, maxf(0.0, _flip_in * signf(flip_in))) / maxf(air_inertia, 0.5);
 								double f_rate = flip_in * T.f("airSpinRate") * spin_k * f_cap;
 								double thrown = maxf(0.0, _flip_in * signf(flip_in));
-								if (!_OLD_SPIN && thrown > 0.3 && absf(flip_in) > 0.5 && !is_nan(_land_pitch) && _land_t > 0.05)
+								if (thrown > 0.3 && absf(flip_in) > 0.5 && !is_nan(_land_pitch) && _land_t > 0.05)
 								{
 									// (only for the first turn: held on past it, it aimed at a second whole turn and over-rotated a held
 									// key flip to 540 deg; a double flip is still the normal rate held long enough)
@@ -4127,7 +3959,7 @@ namespace Runout.Sim
 							double aim_delay = T.get("airAimDelay", 1.0);
 							double aim_ramp = 0.5;
 							double short_k = 0.0;
-							if (!_OLD_SHORTAIM && !is_nan(_land_pitch) && _land_t > 0.0)
+							if (!is_nan(_land_pitch) && _land_t > 0.0)
 							{
 								double tot = air_time + _land_t;
 								short_k = (1.0 - smooth01((tot - SHORT_FROM) / (SHORT_TO - SHORT_FROM))) * clampf(T.get("shortAim", 0.0), 0.0, 1.0);
@@ -4135,7 +3967,7 @@ namespace Runout.Sim
 								aim_ramp = lerpf(aim_ramp, SHORT_RAMP * tot, short_k);
 							}
 							double aim_k = maxf(maxf(smooth01((air_time - aim_delay) / maxf(aim_ramp, 0.05)), land_prep), off_k);
-							if (pro_flight && !_OLD_PULLUP)
+							if (pro_flight)
 							{
 								aim_k = maxf(smooth01((air_time - PULL_HOLD) / 0.35), land_prep);
 							}
@@ -4146,31 +3978,31 @@ namespace Runout.Sim
 							if (float_k > 0.0 && !is_nan(_land_pitch) && _land_t > 0.0)
 							{
 								double prog = air_time / maxf(air_time + _land_t, 0.1);
-								double fk = _OLD_LANDAIM2 ? smooth01((prog - 0.12) / 0.62) : smooth01(prog / 0.45);   // (lined up for the landing by ~60 % of the flight: it reached the slope only at touch-down, too late to turn 40 deg)
+								double fk = smooth01(prog / 0.45);   // (lined up for the landing by ~60 % of the flight: it reached the slope only at touch-down, too late to turn 40 deg)
 								aim_k = lerpf(aim_k, maxf(fk, land_prep), clampf(float_k, 0.0, 1.0));
-								if (!(pro_flight && !_OLD_PULLUP))
+								if (!pro_flight)
 								{
-									fl_pull = T.get("airFloatPull", AIR_FLOAT_PULL) * float_k * smooth01(air_time / 0.12) * (1.0 - smooth01((prog - 0.05) / (_OLD_LANDAIM2 ? 0.35 : 0.15))) * (1.0 - _air_own);
+									fl_pull = T.get("airFloatPull", AIR_FLOAT_PULL) * float_k * smooth01(air_time / 0.12) * (1.0 - smooth01((prog - 0.05) / 0.15)) * (1.0 - _air_own);
 								}
 							}
 							double help_s = lerpf(air_help, maxf(air_help, SHORT_HELP * (1.0 - _air_own) * ((air_help > 0.0 ? 1.0 : 0.0))), short_k);
-							if (!_OLD_LANDAIM2) help_s = maxf(help_s, T.get("airAssist", LAND_AIM_PRO) * (1.0 - _air_own));   // (hands off, a skilled rider puts it on the landing's slope: airAssist's 0.6 left it ~25 deg nose up, back wheel slammed)
-							tgt *= aim_k * (((pro_flight && !_OLD_PULLUP) ? maxf(air_help, 0.95 * (1.0 - _air_own)) : help_s));   // landing help: hands off only, airAssist of it (a pro flight: he puts it down himself)
+							help_s = maxf(help_s, T.get("airAssist", LAND_AIM_PRO) * (1.0 - _air_own));   // (hands off, a skilled rider puts it on the landing's slope: airAssist's 0.6 left it ~25 deg nose up, back wheel slammed)
+							tgt *= aim_k * ((pro_flight ? maxf(air_help, 0.95 * (1.0 - _air_own)) : help_s));   // landing help: hands off only, airAssist of it (a pro flight: he puts it down himself)
 							tgt += fl_pull;
 							_pull_k = 0.0;
-							if (!_OLD_PULLUP && _air_pop > 0.0)
+							if (_air_pop > 0.0)
 							{
 								_pull_k = smooth01((air_time - 0.02) / 0.12) * (1.0 - aim_k);
 								tgt += AIR_PULL_UP * _air_pop * _pull_k;
 							}
 							kt_base = lerpf(lerpf(lerpf(T.get("airAimSpeed", 14.0), SHORT_SPEED, short_k), 45.0, off_k), 70.0, land_prep);
-							if (float_k > 0.0 && !(pro_flight && !_OLD_PULLUP))
+							if (float_k > 0.0 && !pro_flight)
 							{
 								kt_base = maxf(kt_base, lerpf(kt_base, T.get("airFloatK", AIR_FLOAT_K), clampf(float_k, 0.0, 1.0)));   // (floating: it keeps up with the flight)
-								if (!_OLD_LANDAIM2) kt_base *= lerpf(1.0, 1.8, 1.0 - _air_own);   // (hands off it lagged the aim by ~15 deg all flight: a skilled rider keeps it on its line)
+								kt_base *= lerpf(1.0, 1.8, 1.0 - _air_own);   // (hands off it lagged the aim by ~15 deg all flight: a skilled rider keeps it on its line)
 							}
 						}
-						double scoop = (_OLD_LIPLOAD ? 0.0 : SCOOP_TILT * (1.0 - _air_own));
+						double scoop = SCOOP_TILT * (1.0 - _air_own);
 						tgt = clampf(tgt, -T.f("airTilt") - scoop, T.f("airTilt"));
 						double st_t = T.get("stickAirTilt", 0.55) * (1.0 - (rate_on ? ar : 0.0));
 						if (rate_on)
@@ -4193,7 +4025,7 @@ namespace Runout.Sim
 						double t_lim = T.f("airTilt") + absf(air_stick.y) * st_t;
 						double soft = clampf(air_stick.length() * 3.0 + absf(edge_s) * 2.0, 0.0, 1.0);
 						double kt = lerpf(kt_base, 50.0, soft * (rate_on ? 1.0 - ar : 1.0));
-						if (pro_flight && !_OLD_PULLUP)   // (a pull on the bars, and putting it down for the landing: quick, the whole body)
+						if (pro_flight)   // (a pull on the bars, and putting it down for the landing: quick, the whole body)
 						{
 							kt = maxf(kt, lerpf(55.0, 90.0, maxf(_pull_k, land_prep)));
 						}
@@ -4298,7 +4130,7 @@ namespace Runout.Sim
 						y += dq / mB;
 						pitch += dq * lx / IK;
 						double vpp = vy + lx * pitch_v;
-						double slope_vy = (_OLD_RIMKICK ? 0.0 : minf(0.0, v * tan(clampf(_g_pitch, -1.2, 1.2))));
+						double slope_vy = minf(0.0, v * tan(clampf(_g_pitch, -1.2, 1.2)));
 						vg = minf(vg, slope_vy + RIM_CLIMB);
 						if (vpp < vg)
 						{
@@ -4399,7 +4231,7 @@ namespace Runout.Sim
 					// weight held back on purpose (the body stick, or the power wheelie it makes with the pedals) rolling over rollers /
 					// crests: the rider feels it going and throws the front back down (speed lost, no crash). Thrown back off a
 					// landing, or nobody leaning back, it is still the crash
-					if ((body_in_s < -0.3 || _man_pw > 0.05) && !was_air && since_land > 0.3 && Env.s("BMX_OLD_LOOPOUT") == "")
+					if ((body_in_s < -0.3 || _man_pw > 0.05) && !was_air && since_land > 0.3)
 					{
 						if (_loop_saved <= 0.0)
 						{
@@ -4437,7 +4269,7 @@ namespace Runout.Sim
 					nose_ref = _or(_gpc_last, gpC);
 				}
 				_gpc_last = ((cF && cR) ? gpC : _gpc_last);
-				double l_n_ref = ((air && !_OLD_NOSEREF) ? _g_pitch : _or(nose_ref, _g_pitch));
+				double l_n_ref = air ? _g_pitch : _or(nose_ref, _g_pitch);
 				if (front_air && pitch - l_n_ref < -T.f("noseDive") && !_balancing() && _man_grace <= 0.0 && !flipped)
 				{
 					_crash("NOSE DIVE!");
@@ -4446,7 +4278,7 @@ namespace Runout.Sim
 				{
 					_vt = _prof("v_nose_checks", _vt);
 				}
-				if (Env.s("BMX_OLD_BODYHIT") == "" && !_balancing() && !_nosing() && absf(pitch - _g_pitch) > 1.0)
+				if (!_balancing() && !_nosing() && absf(pitch - _g_pitch) > 1.0)
 				{
 					double sp = sin(pitch);
 					double cp = cos(pitch);
@@ -4526,7 +4358,7 @@ namespace Runout.Sim
 					if (!_balancing() && _man_grace <= 0.0 && vy > 0.0)
 					{
 						double lip_a = maxf(_or(_gpc_last, gpC), _local_slope(f, XR, RWR, cp0));
-						double spare = ((pop_wait > 0.0 && pro_pop) || crouch > 0.1 || _OLD_LIPLOAD ? LIP_SPARE : LIP_SPARE_OWN);
+						double spare = (pop_wait > 0.0 && pro_pop) || crouch > 0.1 ? LIP_SPARE : LIP_SPARE_OWN;
 						double up_max = minf(lip_a + spare, 1.2);
 						double vy_cap = maxf(absf(v) * sin(up_max), 2.5);   // (a bounce / small hop off a crest or down a slope: never cut)
 						if (Env.s("BMX_LIP_PROBE") != "")   // tests
@@ -4536,7 +4368,7 @@ namespace Runout.Sim
 						if (vy > vy_cap)
 						{
 							vy = vy_cap;
-							double nose_room = (_OLD_LIPLOAD ? 0.0 : ((spare == LIP_SPARE ? LIP_NOSE_POP : LIP_NOSE)) * nose_k);   // (the front lifted over the lip)
+							double nose_room = ((spare == LIP_SPARE ? LIP_NOSE_POP : LIP_NOSE)) * nose_k;   // (the front lifted over the lip)
 							pitch = minf(pitch, up_max + 0.15 + nose_room);
 							pitch_v = minf(pitch_v, 0.6);
 							body_pw = minf(body_pw, 0.6);
@@ -4576,7 +4408,7 @@ namespace Runout.Sim
 						_air_pop = (pro_pop ? clampf(pop_q, 0.0, 1.0) : 0.0);   // (the pro pull-up: only after the player's own pump)
 						pro_flight = pro_pop;
 						pro_pop = false;
-						if (pro_flight || _OLD_POPDIR)
+						if (pro_flight)
 						{
 							_pop_apply(pop);
 						}
@@ -4597,7 +4429,7 @@ namespace Runout.Sim
 						// speed is kept, only its direction turns (low and fast). (Hands off, auto_absorb: up to half the throw)
 						double sq_k = maxf(squash, auto_absorb * prep);
 						double sq_d = minf(T.f("popPower") * 0.7 * squash, 0.45 * vy);
-						if (auto_absorb * prep > squash && !_OLD_ABSORB)
+						if (auto_absorb * prep > squash)
 						{
 							// (hands off: applied once BOTH wheels are off - here the rear is still on the face and its spring gave
 							// the climb straight back; up to 60 % of the climb, the faster / smaller the more)
@@ -4625,7 +4457,7 @@ namespace Runout.Sim
 						slip -= dc_t;
 					}
 					double sh = T.f("riderShare");
-					if (was_f != was_r && !_balancing() && !_OLD_BOUNCE && absf(pitch_v) < absf(body_pw))
+					if (was_f != was_r && !_balancing() && absf(pitch_v) < absf(body_pw))
 					{
 						body_pw = pitch_v;
 					}
@@ -4635,7 +4467,7 @@ namespace Runout.Sim
 						body_pw = clampf(body_pw, -0.8, 0.8);
 					}
 					air_w = (1 - sh) * pitch_v + sh * body_pw + throw_v;
-					if (pro_flight && !_OLD_PULLUP && absf(throw_v) < 0.05)
+					if (pro_flight && absf(throw_v) < 0.05)
 					{
 						air_w = maxf(air_w, -0.15);
 					}
@@ -4643,18 +4475,18 @@ namespace Runout.Sim
 					air_tilt_v = sh * (pitch_v - body_pw);
 					air_inertia = 1.0;
 					pitch_v = air_w + air_tilt_v;
-					_flip_in = (!_OLD_SPIN ? clampf(throw_v / maxf(T.f("flipRate"), 0.1), -1.0, 1.0) : 1.0);
+					_flip_in = clampf(throw_v / maxf(T.f("flipRate"), 0.1), -1.0, 1.0);
 					throw_v = 0.0;
 					air_yaw = yaw_rate;
 					air_tw = 0.0;
 					air_tw_v = 0.0;
 					_air_steer_s = 0.0;
 					_air_aim_s = 0.0;
-					if (!_OLD_STRAIGHTWHIP && whip > 0.3 && absf(whip_load) < whip * 0.8)
+					if (whip > 0.3 && absf(whip_load) < whip * 0.8)
 					{
 						whip_load = whip_side * whip * 0.8;
 					}
-					_whip_in = (_OLD_WHIP ? 0.0 : whip_load);
+					_whip_in = whip_load;
 					_whip_on = 0.0; _whip_k = 0.0; _aflick_armed = false; _aflick_t = 0.0; _tap_on = false;   // (a stick already held off the lip isn't a flick)
 					air_tw_v = WHIP_KICK * _whip_in;
 					whip_load = 0.0;
@@ -4756,7 +4588,7 @@ namespace Runout.Sim
 					bool own_yaw = !_OLD_AIRRATE && _air_touch && T.get("landCarveAny", 1.0) > 0.0;
 					double carve_max = own_yaw ? T.get("landCarveMax", 0.7) : CARVE_MAX;
 					if (own_yaw && !(absf(_air_steer_s + _air_aim_s) > 0.05 && signf(a_c) == signf(_air_steer_s + _air_aim_s))) carve_k *= clampf(T.get("landCarveAny", 1.0), 0.0, 1.0);
-					if (!_OLD_AIRSTEER && carve_k > 0.0 && !_graze && at > 0.1 && absf(v) > 3.0 && crash_pending == "" && (own_yaw || (absf(_air_steer_s + _air_aim_s) > 0.05 && signf(a_c) == signf(_air_steer_s + _air_aim_s))) && absf(a_c) < carve_max)
+					if (carve_k > 0.0 && !_graze && at > 0.1 && absf(v) > 3.0 && crash_pending == "" && (own_yaw || (absf(_air_steer_s + _air_aim_s) > 0.05 && signf(a_c) == signf(_air_steer_s + _air_aim_s))) && absf(a_c) < carve_max)
 					{
 						double turn_c = a_c * carve_k;
 						course += turn_c;
@@ -4826,24 +4658,17 @@ namespace Runout.Sim
 							host.flash((boost > 0.4 ? (Gd.fmt("PERFECT LANDING +%d km/h", roundi(boost * 3.6))) : "PERFECT LANDING"));
 						}
 					}
-					if (!_OLD_LANDSPEED && at > T.get("landPerfectAir", 0.45) && crash_pending == "" && absf(v) > 2.0)
+					if (at > T.get("landPerfectAir", 0.45) && crash_pending == "" && absf(v) > 2.0)
 					{
 						double bad = smooth01((land_err - LAND_ANGLE_FREE) / (deg_to_rad(35.0) - LAND_ANGLE_FREE));
 						if (bad > 0.0)
 						{
 							double cut = absf(v) * T.get("landAngleCost", 0.25) * bad;
-							if (_OLD_BOG)
-							{
-								v -= signf(v) * cut;
-							}
-							else
-							{
-								// (2026-11-25, F8: a soft 34 deg nose-high landing took 16 km/h in ONE step. Now a soft one pays less, and
-								// the bike bogs over BOG_T instead of stopping dead)
-								cut *= lerpf(BOG_SOFT, 1.0, smooth01(impact / 4.0));
-								_bog = cut;
-								_bog_rate = cut / BOG_T;
-							}
+							// (2026-11-25, F8: a soft 34 deg nose-high landing took 16 km/h in ONE step. Now a soft one pays less, and
+							// the bike bogs over BOG_T instead of stopping dead)
+							cut *= lerpf(BOG_SOFT, 1.0, smooth01(impact / 4.0));
+							_bog = cut;
+							_bog_rate = cut / BOG_T;
 							if (cut > 1.0 && host.msg_idle())
 							{
 								host.flash(Gd.fmt("BAD LANDING -%d km/h", roundi(cut * 3.6)));
@@ -4934,7 +4759,7 @@ namespace Runout.Sim
 					_land_hit = maxf(_land_hit, hit);
 					hit = _land_hit;
 					double clean = 1.0 - smoothstep(0.18, 0.6, _land_pe);
-					if (_land_up && Env.s("BMX_OLD_LANDUP") == "")
+					if (_land_up)
 					{
 						clean = 1.0 - 0.15 * smoothstep(0.18, 0.5, _land_pe) - 0.85 * smoothstep(0.5, 0.95, _land_pe);
 					}
@@ -5026,7 +4851,7 @@ namespace Runout.Sim
 			{
 				squash = maxf(0.0, squash - dt * 4.0);
 			}
-			pop_fx = maxf(0.0, pop_fx - dt / (((pro_flight && air && !_OLD_POPSNAP) ? 0.65 : 0.45)));
+			pop_fx = maxf(0.0, pop_fx - dt / (((pro_flight && air) ? 0.65 : 0.45)));
 			squash_fx = maxf(0.0, squash_fx - dt / 0.5);
 			if (pop_wait > 0.0)
 			{
@@ -5063,7 +4888,7 @@ namespace Runout.Sim
 					_bh_peak = 0.0;
 				}
 			}
-			bool snapped = _bh_back > 0.04 && body_in > ((_OLD_STICKPOP ? 0.3 : STICK_POP_FWD)) && _bh_since < 0.22 && T.get("stickHop", 1.0) > 0.0;
+			bool snapped = _bh_back > 0.04 && body_in > STICK_POP_FWD && _bh_since < 0.22 && T.get("stickHop", 1.0) > 0.0;
 			bool can_hop = !air && !rear_air && !_nosing() && !(hop_t > 0) && kick_t <= 0.0;
 			if (snapped && can_hop && v > 1.0)
 			{
@@ -5149,19 +4974,10 @@ namespace Runout.Sim
 			hop_bar_show = !air && crouch > 0.12 && (space || back_in > 0.05 || _cr_rel < 0.2);
 			hop_bar = _crouch_power();   // (it peaks on the rebound, then sags while the crouch is held: pop at the peak)
 			hop_held = space;
-			if (_OLD_HOPNOSE)
-			{
-				hop_nose = maxf(hop_nose, _hop_nose_t);
-				_hop_nose_t = 0.0;
-				hop_nose *= exp(-dt * 3.5);
-			}
-			else
-			{
-				_hop_nose_t *= exp(-dt * 3.5);
-				double hk = 1.0 - exp(-dt / HOP_NOSE_TAU);   // (two stages: the kick starts from rest, no jump in its speed either)
-				_hop_nose_m += (_hop_nose_t - _hop_nose_m) * hk;
-				hop_nose += (_hop_nose_m - hop_nose) * hk;
-			}
+			_hop_nose_t *= exp(-dt * 3.5);
+			double hk = 1.0 - exp(-dt / HOP_NOSE_TAU);   // (two stages: the kick starts from rest, no jump in its speed either)
+			_hop_nose_m += (_hop_nose_t - _hop_nose_m) * hk;
+			hop_nose += (_hop_nose_m - hop_nose) * hk;
 			land_perfect = maxf(0.0, land_perfect - dt * 1.2);
 		}
 
@@ -5182,10 +4998,9 @@ namespace Runout.Sim
 				pvy -= G * st;
 				py += pvy * st;
 				double gh = terrain.height(px, pz);
-				if (!_OLD_LANDPRED)   // (under each wheel: on a landing slope the rear one is down long before the middle; read at
-				{                     // the middle the touch-down was predicted ~0.35 s late, so the aim never had time to level the bike)
-					gh = maxf(gh, maxf(terrain.height(px + d.x * (L - BB_REAR), pz + d.y * (L - BB_REAR)), terrain.height(px - d.x * BB_REAR, pz - d.y * BB_REAR)));
-				}
+				// (under each wheel: on a landing slope the rear one is down long before the middle; read at
+				// the middle the touch-down was predicted ~0.35 s late, so the aim never had time to level the bike)
+				gh = maxf(gh, maxf(terrain.height(px + d.x * (L - BB_REAR), pz + d.y * (L - BB_REAR)), terrain.height(px - d.x * BB_REAR, pz - d.y * BB_REAR)));
 				if (py <= gh + (_OLD_LANDT ? 0.0 : LAND_TD_MARGIN) && pvy < 0.0)
 				{
 					_land_t = (i + 1) * st;
@@ -5214,11 +5029,6 @@ namespace Runout.Sim
 
 		private void _air_blend(double dt)
 		{
-			if (_OLD_AIRBLEND)
-			{
-				air_k += ((((air && air_time > 0.12) ? 1.0 : 0.0)) - air_k) * minf(1.0, dt * 6);
-				return;
-			}
 			double a_min = T.get("airBodyMin", AIR_BODY_MIN);
 			bool real = false;
 			if (air)
@@ -5285,30 +5095,27 @@ namespace Runout.Sim
 				lip_last = lip_t;
 			}
 			_lip_ago = (lip_state == 2 ? 0.0 : _lip_ago + dt);
-			if (!_OLD_WHIP)
+			// (spins, 2026-11-24: pushed right to the stick's edge it winds up a SPIN instead - the shoulders and head turned
+			// into it, carved off the lip; short of the edge it stays a whip.)
+			bool spin_edge = absf(flick_in) >= SPIN_EDGE;
+			if (!air && lip_state == 2 && lip_last < WHIP_WINDOW && absf(flick_in) > 0.25 && !spin_edge)
 			{
-				// (spins, 2026-11-24: pushed right to the stick's edge it winds up a SPIN instead - the shoulders and head turned
-				// into it, carved off the lip; short of the edge it stays a whip. BMX_OLD_SPIN=1 = spins from the air alone)
-				bool spin_edge = absf(flick_in) >= SPIN_EDGE && !_OLD_SPIN;
-				if (!air && lip_state == 2 && lip_last < WHIP_WINDOW && absf(flick_in) > 0.25 && !spin_edge)
-				{
-					whip_load = move_toward(whip_load, clampf(flick_in / 0.8, -1.0, 1.0), dt / WHIP_WIND);
-				}
-				else if (!air)
-				{
-					whip_load = move_toward(whip_load, 0.0, dt * 3.0);
-				}
-				if (!air && lip_state == 2 && lip_last < WHIP_WINDOW && spin_edge)
-				{
-					spin_load = move_toward(spin_load, signf(flick_in), dt / WHIP_WIND);
-				}
-				else if (!air)
-				{
-					spin_load = move_toward(spin_load, 0.0, dt * 3.0);
-				}
+				whip_load = move_toward(whip_load, clampf(flick_in / 0.8, -1.0, 1.0), dt / WHIP_WIND);
+			}
+			else if (!air)
+			{
+				whip_load = move_toward(whip_load, 0.0, dt * 3.0);
+			}
+			if (!air && lip_state == 2 && lip_last < WHIP_WINDOW && spin_edge)
+			{
+				spin_load = move_toward(spin_load, signf(flick_in), dt / WHIP_WIND);
+			}
+			else if (!air)
+			{
+				spin_load = move_toward(spin_load, 0.0, dt * 3.0);
 			}
 			double ab_t = 0.0;
-			if (lip_state == 2 && crouch < 0.1 && !_OLD_ABSORB)
+			if (lip_state == 2 && crouch < 0.1)
 			{
 				// small lips only (a real jump he pops): fully under ABSORB_SMALL, none past ABSORB_BIG; the faster past what it
 				// needs, the more (floatier over it)
@@ -5325,13 +5132,13 @@ namespace Runout.Sim
 			}
 			double prep_t = (lip_t < T.f("prepTime") ? smooth01(1 - lip_t / T.f("prepTime")) : 0.0);
 			prep = (air ? maxf(0.0, prep - dt * 4) : prep + (prep_t - prep) * minf(1.0, dt * 8));
-			bool popping = lip_t < ((!_OLD_AUTOPOP ? 0.10 : 0.14));
+			bool popping = lip_t < 0.10;
 			if (popping && !pop_fired)
 			{
 				// hands off, the rider gives the lip a push of his own (autoPump of a full one). A crouch still held
 				// into the lip (hop / stick held, never let go) is timed for the player, at popAssist of what letting go on
 				// time gives. A lip being squashed gets no push
-				double p_auto = T.f("autoPump") * ((_OLD_AUTOPOP ? 0.6 : 1.0)) * prep * (1.0 - auto_absorb);
+				double p_auto = T.f("autoPump") * prep * (1.0 - auto_absorb);
 				if (crouch > 0.1)
 				{
 					p_auto = maxf(p_auto, _crouch_power() * T.get("popAssist", 0.6));
@@ -5366,17 +5173,14 @@ namespace Runout.Sim
 				if (!_OLD_LANDT && !is_nan(_land_pitch) && _land_t > 0.0) tg = _land_t;   // (the flat formula was ~0.4 s out on a drop)
 				land_vn = 0.0;
 				land_reach = 1.0;
-				if (!_OLD_LANDLEGS)
-				{
-					double tg_l = ((!is_nan(_land_pitch) && _land_t > 0.0) ? _land_t : tg);
-					double sl = (!is_nan(_land_pitch) ? _land_pitch : _g_pitch);
-					double vy_td = vy - G * tg_l;
-					land_vn = absf(absf(v) * sin(sl) - vy_td * cos(sl));
-					land_reach = lerpf(0.35, 1.0, smooth01((land_vn - 1.0) / 3.0));
-					_vn_td = land_vn;
-					_reach_td = land_reach;
-				}
-				double lpt = T.f("landPrepTime") * ((_OLD_LANDLEGS ? 1.0 : lerpf(0.85, 1.4, (land_reach - 0.35) / 0.65)));
+				double tg_l = ((!is_nan(_land_pitch) && _land_t > 0.0) ? _land_t : tg);
+				double sl = (!is_nan(_land_pitch) ? _land_pitch : _g_pitch);
+				double vy_td = vy - G * tg_l;
+				land_vn = absf(absf(v) * sin(sl) - vy_td * cos(sl));
+				land_reach = lerpf(0.35, 1.0, smooth01((land_vn - 1.0) / 3.0));
+				_vn_td = land_vn;
+				_reach_td = land_reach;
+				double lpt = T.f("landPrepTime") * lerpf(0.85, 1.4, (land_reach - 0.35) / 0.65);
 				lp = (vy < 0 ? smooth01(1 - tg / lpt) : 0.0);
 				if (_tuck_in)   // the tuck held into the ground: the legs are still folded, with little left to take the hit
 				{
@@ -5423,7 +5227,7 @@ namespace Runout.Sim
 			}
 			_wr_vr = vw_r;
 			double ground_w = (skid ? 0.0 : v / RWR);
-			if (_wr_old || !(air || rear_air))
+			if (!(air || rear_air))
 			{
 				wr_w = ground_w;
 				return;
@@ -5432,14 +5236,7 @@ namespace Runout.Sim
 			wr_w = move_toward(wr_w, 0.0, a * dt);
 			if (pedal > 0.05)
 			{
-				if (_OLD_CADENCE)
-				{
-					wr_w = maxf(wr_w, crank_rate(v / RWF, gear_k(), T.f("topSpeed"), sprint) * pedal * 2.78 * gear_k() * T.f("topSpeed") * RWF / RWR);
-				}
-				else
-				{
-					wr_w = maxf(wr_w, crank_rate(v / RWR, gear_k(), T.f("topSpeed"), sprint, drive_ratio()) * pedal * drive_ratio());
-				}
+				wr_w = maxf(wr_w, crank_rate(v / RWR, gear_k(), T.f("topSpeed"), sprint, drive_ratio()) * pedal * drive_ratio());
 			}
 		}
 
@@ -5449,7 +5246,7 @@ namespace Runout.Sim
 			double w = v / RWF;
 			wheel_f += w * dt;
 			double kick_to = 0.0;
-			if (_rear_shock() && !air && pedal > 0.05 && !_OLD_SUSPFX)
+			if (_rear_shock() && !air && pedal > 0.05)
 			{
 				double kk = T.get("pedalKick", 1.0);
 				crank -= clampf(dg_vR, -1.0, 2.0) * CHAIN_GROWTH / CRANK_ARM * kk * dt;
@@ -5461,18 +5258,11 @@ namespace Runout.Sim
 			if (v < -0.05 && !air && !skid)
 			{
 				// rolling backwards the freewheel's pawls catch: the chain turns the cranks back with the wheel
-				crank += v / RWR / ((_OLD_CADENCE ? 2.78 * gear_k() * T.f("topSpeed") : drive_ratio())) * dt;
+				crank += v / RWR / drive_ratio() * dt;
 			}
 			else if (pedal > 0.05)
 			{
-				if (_OLD_CADENCE)
-				{
-					crank += crank_rate(w, gear_k(), T.f("topSpeed"), sprint) * pedal * dt;
-				}
-				else
-				{
-					crank += (crank_rate((air ? wr_w : v / RWR), gear_k(), T.f("topSpeed"), sprint, drive_ratio()) + CHAIN_SLIP_LURCH * chain_slip_k) * pedal * dt;
-				}
+				crank += (crank_rate((air ? wr_w : v / RWR), gear_k(), T.f("topSpeed"), sprint, drive_ratio()) + CHAIN_SLIP_LURCH * chain_slip_k) * pedal * dt;
 			}
 			else if (!air)
 			{
@@ -5480,7 +5270,7 @@ namespace Runout.Sim
 				double aR = host.pedal_a0[1];
 				double tgt = 0.0;
 				double period = TAU;
-				double cl = (_OLD_SLOWBODY ? lean : bike_lean * 0.65);
+				double cl = bike_lean * 0.65;
 				if (cl > 0.12)
 				{
 					tgt = aR + PI / 2;
@@ -5502,8 +5292,8 @@ namespace Runout.Sim
 				// legs reach for the landing; holding Space tucks the bike up into the body instead
 				// (2026-11-26, Project X reference, step 3: the rider pulls the bike right up to himself, knees nearly to the chest. The
 				// tuck's reach was 0.85 x legComp = 0.17 m of leg (the bike rose ~13 cm about the shared centre of mass); tuckPull 0.32
-				// m: ~24 cm, so the wheels clear the ground longer. BMX_OLD_TUCK=1 = before)
-				double tk_r = (_OLD_TUCK ? T.f("legComp") * 0.85 : T.get("tuckPull", 0.32));
+				// m: ~24 cm, so the wheels clear the ground longer.)
+				double tk_r = T.get("tuckPull", 0.32);
 				double rel_t = T.f("legExt") * land_prep * land_reach - (tk_r + 0.07 * smooth01(pop_fx / 0.35) * pop_q) * air_pull * (1 - land_prep);
 				double rel = _or(body_y, y) - ((air_time <= dt * 1.5 ? y : _or(y_prev, y)));
 				double nrel = rel + (rel_t - rel) * (1 - exp(-dt * 12));
@@ -5586,7 +5376,7 @@ namespace Runout.Sim
 			_man_grace = (man_a > 0.05 ? 0.5 : maxf(0.0, _man_grace - dt));
 			double pull = clampf((-body_in - m_from) / maxf(0.05, 1.0 - m_from), 0.0, 1.0);
 			double pull_t = T.get("manPullTime", 0.25);
-			if (air && Env.s("BMX_OLD_LOOPOUT") == "")
+			if (air)
 			{
 				_pull_age = maxf(_pull_age, 1.0);
 			}
@@ -5598,7 +5388,7 @@ namespace Runout.Sim
 			{
 				_pull_age += dt;
 			}
-			if (-body_in < 0.12 && !(air && Env.s("BMX_OLD_LOOPOUT") == ""))   // back at the centre: it has to be pulled again
+			if (-body_in < 0.12 && !air)   // back at the centre: it has to be pulled again
 			{
 				_man_armed = false;
 			}
@@ -5834,7 +5624,7 @@ namespace Runout.Sim
 
 		public static double drag_k()
 		{
-			return (_OLD_DRAG ? 1.0 : DRAG_REAL);
+			return DRAG_REAL;
 		}
 
 		public double spin_top(double p_sprint)
@@ -5859,7 +5649,7 @@ namespace Runout.Sim
 				{
 					_pop_latch = true;
 				}
-				if (!front_air && !air && !_OLD_LIPLOAD)
+				if (!front_air && !air)
 				{
 					nose_k = smooth01((_g_pitch - 0.4) / 0.35) * (1.0 - smooth01((absf(v) - 9.0) / 6.0));
 					pitch_v += POP_FRONT_LIFT * clampf(pw, 0.0, 1.0) * nose_k;
@@ -6045,10 +5835,7 @@ namespace Runout.Sim
 		private void _pivot_step(double dt, double steer_input, double brake_k)
 		{
 			bool on = absf(v) < 2.5 && brake_k > 0.3 && absf(steer_input) > 0.1 && !front_air && !rear_air;
-			if (!_OLD_SLOW)
-			{
-				on = on && v > 0.5 && !brake_back;
-			}
+			on = on && v > 0.5 && !brake_back;
 			if (!on)
 			{
 				pivot = maxf(0.0, pivot - dt * 5);
@@ -6186,26 +5973,18 @@ namespace Runout.Sim
 
 		private double _ls(double n, double n0)
 		{
-			if (_OLD_LS)
-			{
-				return 1.0;
-			}
 			return clampf(1.0 - LOAD_SENS * (n / maxf(0.1, n0) - 1.0), 0.75, 1.15);
 		}
 
 		private double _relax_t(double t_ref, double va)
 		{
-			if (_OLD_RELAX)
-			{
-				return maxf(0.005, t_ref);
-			}
 			return (t_ref > 0.005 ? clampf(t_ref * RELAX_V / maxf(va, 1.5), 0.015, 0.12) : 0.005);
 		}
 
 		private double _brake_mu(long su)
 		{
 			long i = clampi(su, 0, 3);
-			return (_OLD_DIRT ? BRAKE_MU_OLD[(int)(i)] : T.get(BRAKE_MU_KEYS[(int)(i)], BRAKE_MU[(int)(i)]));
+			return T.get(BRAKE_MU_KEYS[(int)i], BRAKE_MU[(int)i]);
 		}
 
 		private double _lock_slide(long su)
@@ -6285,10 +6064,7 @@ namespace Runout.Sim
 			double patch = 1.0 - T.get("gripLoose", 0.5) * 0.4 * loose;
 			double @lock = rear_lock;   // the rear brake past what the tyre holds (the brakes, longitudinal step)
 			_nR_s = (is_nan(_nR_s) ? nR : _nR_s + (nR - _nR_s) * minf(1.0, dt / _relax_t(0.08, va)));
-			if (!_OLD_GRIP)
-			{
-				nR = _nR_s;
-			}
+			nR = _nR_s;
 			double r_cap = maxf(0.3, mu * nR);
 			double use = clampf(_a_rear / r_cap, 0.0, 1.0);   // its own drive / brake only (the front brake is the front's)
 			use = maxf(use, @lock);
@@ -6315,10 +6091,7 @@ namespace Runout.Sim
 			acc += pw * sin(crank * 2.0) * clampf(a_pedal / r_cap, 0.0, 1.0) * (1.25 - minf(1.0, g)) * 3.0 * spd;
 			slip_w += acc * dt;
 			double bmp = T.get("gripBumps", 1.0) * (1.0 - T.get("weightSteady", 0.5) * maxf(0.0, weight_in) + 0.5 * maxf(0.0, -weight_in));
-			if (!_OLD_STRAIGHTWHIP)
-			{
-				bmp *= 1.0 - T.get("whipGlide", 0.6) * whip_hold;
-			}
+			bmp *= 1.0 - T.get("whipGlide", 0.6) * whip_hold;
 			double jolt = minf(absf(compress_v - _grip_cv) / maxf(dt, 1e-4), 60.0);
 			_grip_cv = compress_v;
 			_grip_rough += (jolt - _grip_rough) * minf(1.0, dt * 5.0);

@@ -202,7 +202,7 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       **Ride-feel to-do (from the 2026-11-29 lock / double-code review, not done yet)**: steering lag ~0.2 s, four stages in series
       (steerEase -> barSpeed -> turnWeight -> lean spring + leanRate; user: "a little floaty", tunes it on the sliders for now, later);
       right stick sideways barely visible on the ground (flickLean / flickSteer 0: the user's own MX vs ATV choice, kept); 3-4 smoothing
-      stages between sim and drawn rider (lean, air pitch); ~120 lines only behind _OLD_ switches + BikeSim.Body.cs (857, unused).
+      stages between sim and drawn rider (lean, air pitch); BikeSim.Body.cs (857 lines, off: kept on purpose, user).
       **Rough ground** (done same day, `BMX_OLD_SKIPSTEER=1`): a front skip shorter than `frontSkipTime` 0.15 s keeps `frontSkipSteer`
       0.4 of the steering (it was cut to 0), light tyres let the lean answer at least `leanLightFloor` 0.3 (was 0.12). SimTests
       `ROUGH_ONLY=1`, 6 cm washboard at 12 m/s, half steer 1 s: turned 4 -> 23 deg, lean 23 -> 39 deg.
@@ -220,6 +220,10 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       formula (legs' landing prep, the air aim's rotation-to-go) read `_land_t`. SimTests `LAND_ONLY=1` (error vs the real touch-down,
       last 1.2 s): flat 34 -> 16 ms, step-up 48-74 -> 23 ms; the legs' timing on a drop was the flat formula's, up to 423 ms out.
       Trace `hop` now differs (6 cm), `rollers` got closer to Godot (1.09 -> 0.21 m).
+      **Old switches cleaned** (same day, user: Godot-era ones only): 56 Godot-era `_OLD_` switches (+ BODYHIT / LOOPOUT / LANDUP inline
+      checks, BRAKE_MU_OLD) and their old branches removed from BikeSim.cs (-227 lines); SimTests output byte-identical before / after
+      (full run + every *_ONLY check). Kept: the Unity-era ones in this file (AIRFLOAT, AIRMOMENTUM, AIRRATE, AIRSTYLE, BERMFREE,
+      BRAKEGRAB, FRAME, HARDSTOP, LANDT, OVERCOOK, REFLEX, SKIPSTEER, SLIDEFREE). godot/HANDOFF.md's BMX_OLD_ names no longer exist here.
       **Side camera**: C cycles Trail -> Chase -> Side (square to the travel, `sideDist` 7 m, `sideHeight`, `sideFov`).
       Not done: the research's full model (system angular momentum per axis, flips as momentum from the lip + tuck), the
       bike landing on a bump (user: "ignores it": not looked at yet). Slow jumps (below 7.5 .. 11.5 m/s): tall approach on
