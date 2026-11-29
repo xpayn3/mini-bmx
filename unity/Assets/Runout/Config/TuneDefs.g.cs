@@ -254,7 +254,7 @@ namespace Runout.Config
             new TuneRow("Corners: rider", "turnHips", "Hips turn / tilt into the turn (x)", 1.0, 0, 3, 0.05, "×"),
             new TuneRow("Corners: rider", "cornerReach", "Arms may reach this share of their length when countering", 0.97, 0.8, 1, 0.005, ""),
             new TuneRow("Corners: rider", "cornerElbowDown", "Outside elbow drops when the body counters", 0.7, 0, 1.5, 0.05, ""),
-            new TuneRow("Jumping", "airAssist", "Landing help in the air, hands off (0 = all yours)", 0.6, 0.0, 1.0, 0.05, ""),
+            new TuneRow("Jumping", "airAssist", "Landing help in the air, hands off: puts the nose on the landing (0 = all yours)", 0.92, 0.0, 1.0, 0.05, ""),
             new TuneRow("Jumping", "shortAim", "Short hops: how much sooner he lines the bike up (0 = off)", 0.0, 0.0, 1.0, 0.05, ""),
             new TuneRow("Speed", "topSpeed", "Top speed", 1.2, 0.5, 2.0, 0.05, "×"),
             new TuneRow("Speed", "pedalLaunch", "Launch push", 8.0, 2.0, 16.0, 0.5, "m/s²"),
