@@ -30,7 +30,7 @@ namespace Runout.Game
             st = sim; ground = g; rig = r;
             Snap();
             stepper.BeforeStep += Snap;
-            stepper.AfterStep += () => _bar_tick(st);
+            stepper.AfterStep += () => { _bar_tick(st); _buzz_tick(st); };
         }
 
         void Snap()
@@ -178,6 +178,89 @@ namespace Runout.Game
             }
             // the rider, posed on the drawn bike (Godot: Game._process -> rider.update_pose)
             if (rider != null) { rider.alpha = a; rider.Draw(dt, p_draw, y_draw, _frame_y, _lean_c, _steer_c, _mcap); }
+            Buzz(dt);
+        }
+
+        // ---- road buzz (drawing only, like racing games' "road noise": the physics gives the slow motion, this the
+        // fast small shake the 120 Hz physics and the suspension leave out). Rough ground = how much each wheel's vertical
+        // speed changes from one physics step to the next (rms, eased); fades in the air, slow, crashed. Added AFTER the
+        // rider is posed: the frame, bars and the rider's contact points shake, his torso / head stay as they were (the
+        // arms and legs soak it). Sliders: group Vibration (vibe, vibeFrame, vibeBars, vibeArms; camBuzz in the camera) ----
+        const float BUZZ_TAU = 0.12f, BUZZ_FROM = 0.02f, BUZZ_FULL = 0.3f;   // s; m/s per physics step (rms)
+        const float BUZZ_Z = 0.003f, BUZZ_ROLL = 0.0035f, BUZZ_BAR = 0.009f; // m at each axle, rad, rad (at full roughness, slider 1)
+        const float BUZZ_ELBOW = 0.014f, BUZZ_TWIST = 2.2f;                  // m sideways at the elbow hint, deg of forearm twist
+        float _vwf_b, _vwr_b, _rf2, _rr2, _bt;
+        /// how rough it is now under the bike, 0..1 (the camera's buzz reads it)
+        [System.NonSerialized] public float BuzzK;
+        public static bool NoBuzz;   // (tests: off)
+
+        void _buzz_tick(BikeSim s)
+        {
+            float df = (float)s.vw_f - _vwf_b, dr = (float)s.vw_r - _vwr_b;
+            _vwf_b = (float)s.vw_f; _vwr_b = (float)s.vw_r;
+            if (s.crash_on || s.air || s.front_air) df = 0f;
+            if (s.crash_on || s.air || s.rear_air) dr = 0f;
+            float k = 1f - Mathf.Exp(-(1f / 120f) / BUZZ_TAU);
+            _rf2 += (df * df - _rf2) * k;
+            _rr2 += (dr * dr - _rr2) * k;
+        }
+
+        /// smooth noise -1..1 made of three incommensurate sines (~17-31 Hz), one phase set per channel
+        static float BN(float t, int ch)
+        {
+            float a = ch * 1.7f, b = ch * 2.9f + 1.1f, c = ch * 4.3f + 2.3f;
+            return (Mathf.Sin(t * 108.7f + a) + 0.7f * Mathf.Sin(t * 150.2f + b) + 0.5f * Mathf.Sin(t * 195.4f + c)) / 2.2f;
+        }
+
+        void Buzz(float dt)
+        {
+            BuzzK = 0f;
+            if (NoBuzz || st.crash_on || st.body_mode || st.frame_tilt >= 0.05 || rig.wheel_f == null || rig.wheel_r == null) return;
+            float master = (float)st.T.get("vibe", 1.0);
+            if (master <= 0f) return;
+            float va = Mathf.Abs((float)st.v);
+            float gate = Sm(1.5f, 6f, va) * (1f - Mathf.Clamp01((float)st.air_k));
+            float kF = Sm(BUZZ_FROM, BUZZ_FULL, Mathf.Sqrt(_rf2)) * gate, kR = Sm(BUZZ_FROM, BUZZ_FULL, Mathf.Sqrt(_rr2)) * gate;
+            BuzzK = master * 0.5f * (kF + kR);
+            if (kF + kR < 1e-4f) return;
+            _bt += Mathf.Min(dt, 0.05f) * (0.75f + 0.25f * Sm(3f, 15f, va));   // (a little higher with speed)
+            float fk = master * (float)st.T.get("vibeFrame", 1.0), bk = master * (float)st.T.get("vibeBars", 1.0);
+            float ak = master * (float)st.T.get("vibeArms", 1.0);
+            float zF = BN(_bt, 0) * BUZZ_Z * kF * fk, zR = BN(_bt, 1) * BUZZ_Z * kR * fk;
+            float roll = BN(_bt, 2) * BUZZ_ROLL * 0.5f * (kF + kR) * fk;
+            float bar = BN(_bt, 3) * BUZZ_BAR * kF * bk;
+            // where the contact points were (Unity world), to move the rider's hands / feet with them after
+            var lt0 = rig.limb_targets();
+            Vector3 hL0 = GodotSpace.P(rig.LeanToWorld(lt0.handL)), hR0 = GodotSpace.P(rig.LeanToWorld(lt0.handR));
+            Vector3 fL0 = GodotSpace.P(rig.LeanToWorld(lt0.footL)), fR0 = GodotSpace.P(rig.LeanToWorld(lt0.footR));
+            float wf0 = GodotSpace.WorldPos(rig.wheel_f).y, wr0 = GodotSpace.WorldPos(rig.wheel_r).y;
+            // the frame: up / down at each axle (= a little pitch) + roll; the bars a little steering buzz
+            float wb = Mathf.Max(0.5f, (float)st.L);
+            rig.position.y += 0.5f * (zF + zR);
+            rig.pitch_z += (zF - zR) / wb;
+            rig.lean_x += roll;
+            rig.set_steer(_steer_c + bar + (rider != null ? (float)rider.clips.barSteer : 0f));
+            rig.Place();
+            // the wheels stay on the ground: the suspension takes the frame's move (fork / swingarm work)
+            if (rig.susp != null && rig.susp.wheels_follow)
+            {
+                Quaternion mb = rig.ModelRot;
+                float upF = Mathf.Max(0.4f, (mb * rig.susp.axis).normalized.y), upR = Mathf.Max(0.4f, (mb * Vector3.up).normalized.y);
+                rig.susp.apply();
+                float dF = GodotSpace.WorldPos(rig.wheel_f).y - wf0, dR = GodotSpace.WorldPos(rig.wheel_r).y - wr0;
+                if (rig.susp.has_f) rig.susp.xF = Mathf.Clamp(rig.susp.xF - dF / upF, rig.susp.F_min, rig.susp.F_max);
+                if (rig.susp.has_r) rig.susp.xR = Mathf.Clamp(rig.susp.xR - dR / upR, rig.susp.R_min, rig.susp.R_max);
+                rig.susp.apply();
+            }
+            if (rider == null) return;
+            var lt1 = rig.limb_targets();
+            Vector3 hL = GodotSpace.P(rig.LeanToWorld(lt1.handL)) - hL0, hR = GodotSpace.P(rig.LeanToWorld(lt1.handR)) - hR0;
+            Vector3 fL = GodotSpace.P(rig.LeanToWorld(lt1.footL)) - fL0, fR = GodotSpace.P(rig.LeanToWorld(lt1.footR)) - fR0;
+            // the forearms: a little shake of their own on the grips (the elbow swinging in / out, the forearm twisting)
+            float armK = ak * Mathf.Max(kF, 0.6f * kR);
+            rider.FollowBuzz(hL, hR, fL, fR,
+                BN(_bt * 0.9f, 4) * BUZZ_ELBOW * armK, BN(_bt * 0.9f, 5) * BUZZ_ELBOW * armK,
+                BN(_bt * 1.1f, 6) * BUZZ_TWIST * armK, BN(_bt * 1.1f, 7) * BUZZ_TWIST * armK);
         }
 
         [System.NonSerialized] public RiderView rider;
