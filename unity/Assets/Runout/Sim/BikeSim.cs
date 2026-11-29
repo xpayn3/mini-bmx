@@ -2730,7 +2730,10 @@ namespace Runout.Sim
 					// that way for WHIP_PULSE_T, then back. HELD out longer = a tabletop (the lay-over below), no whip
 					if (absf(sx) < 0.25)
 					{
-						if (_tap_on && _aflick_t <= TAP_MAX_T) { _whip_on = _tap_side; _whip_tm = 0.0; }
+						// (2026-11-29: with momentum air control the stick's own push already whips the bike; the canned 0.4 s tap pulse on
+						// top fought it. airTapWhip 1 = the pulse back)
+						bool tap_ok = _OLD_AIRRATE || T.get("airRate", 1.0) < 0.5 || T.get("airTapWhip", 0.0) >= 0.5;
+						if (tap_ok && _tap_on && _aflick_t <= TAP_MAX_T) { _whip_on = _tap_side; _whip_tm = 0.0; }
 						_tap_on = false; _aflick_t = 0.0;
 					}
 					else
