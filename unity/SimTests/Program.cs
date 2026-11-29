@@ -16,6 +16,7 @@ namespace Runout.Sim.Tests
             if (Environment.GetEnvironmentVariable("TUNE_CHECK") == "1") return TuneCheck.Run();
             if (Environment.GetEnvironmentVariable("ALLOC_PROFILE") == "1") { AllocProfile.Run(); return 0; }
             if (Environment.GetEnvironmentVariable("ROAD_BAKE") == "1") return RoadBakeCheck.Run();
+            if (Environment.GetEnvironmentVariable("BODY_ONLY") == "1") return BodyCheck.Run();
             // the world port vs Godot (WORLD_ONLY=1: just this)
             _fail += WorldCheck.Run(System.IO.Path.GetFullPath(System.IO.Path.Combine(RefDir(), "..")));
             if (Environment.GetEnvironmentVariable("WORLD_ONLY") == "1") { Console.WriteLine(_fail == 0 ? "SIMTESTS PASS" : $"SIMTESTS FAIL {_fail}"); return _fail; }
@@ -33,6 +34,8 @@ namespace Runout.Sim.Tests
             if (diff > 0) { Console.WriteLine($"FAIL trace_compare {diff} run(s) drift from Godot"); _fail += diff; }
             // the test playground course (Assets/Runout/Levels) vs Godot (godot/tools/pg_dump.gd -> SimTests/ref/playground)
             _fail += PlaygroundCheck.Run(RefDir());
+            // the 3D rigid-body ride (BikeSim.Body.cs): real physics checks
+            _fail += BodyCheck.Run();
             Console.WriteLine(_fail == 0 ? "SIMTESTS PASS" : $"SIMTESTS FAIL {_fail}");
             return _fail;
         }
@@ -341,6 +344,7 @@ namespace Runout.Sim.Tests
             public double jump_mask(double x, double z) => 0;
             public List<GdDict> colliders_near(double x, double z) => new List<GdDict>();
             public RayHit cast(V3 o, V3 d, double m) => new RayHit();
+            public double land_height(double x, double z) => 0;
         }
 
         static void StepperIsDeterministic()

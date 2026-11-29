@@ -134,7 +134,22 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       (style keys), copied from the Tune into the pose's style every frame by RiderView, so they're live; the sim / camera ones
       are read with `T.get`. The panel's group tabs no longer shrink under the list (they overlapped once wrapped to 6 rows).
       Also: 8944e61 had re-exported dh.ride.txt from Godot with the 9-50T cassette (the SRAM mech can't run it: "MECH CAN'T RUN
-      THIS CASSETTE"); back to 10-24. Slow jumps (below 7.5 .. 11.5 m/s): tall approach on
+      THIS CASSETTE"); back to 10-24.
+      **Air acrobatics, two bodies** (2026-11-29, user: "ours is basic", "in-air lean back / forward super jerky and too
+      fast"; research: Tan 2014 + Meijaard 2007 in GameResearch, game reviews; MX vs ATV's air was criticised as jerky).
+      (1) The bike-vs-body springs (pitch `air_tilt`, roll `lean`, yaw whip `air_tw`) now have an acceleration and speed limit
+      (the rider's muscles): `airTiltRate` 2.2 rad/s / `airTiltAccel` 25 rad/s2 (x1.6 / x2 for the landing), `airRollRate` 3.5 /
+      `airRollAccel` 40, `airWhipRate` 6 / `airWhipAccel` 60: the bike ramps into a move, carries, eases out. dtable_66 stick
+      back: 160 -> 80 deg/s peak. (2) Hands-off style: on real flights (> 0.45 s) the bike is laid over (`airStyleLay` 0.55 rad)
+      and whipped (`airStyleWhip` 0.4 rad) x `airStyle` 0.7 toward the next turn (or alternating), peak mid-flight, straight for
+      the landing; any stick / steer takes over. (3) The drawn torso's world angle follows its target on a 2nd-order spring
+      (`floatBodyHz` 2.5, `floatBodyZeta` 0.6): it lags the bike and settles. (4) The air pose lets go over ~0.25 s after
+      landing (it snapped off with air_st). (5) The rider's ~30 pose inputs read from the sim are blended between the last two
+      physics steps like the bike (RiderView `_ip`, BikeDraw calls `SnapPrev` before each step): head shake vs the bike in the
+      air median 17 -> 11, p90 59 -> 36 m/s2. `BMX_OLD_AIRMOMENTUM` / `BMX_OLD_AIRSTYLE` = before; AirTests `interp=0`.
+      **Side camera**: C cycles Trail -> Chase -> Side (square to the travel, `sideDist` 7 m, `sideHeight`, `sideFov`).
+      Not done: the research's full model (system angular momentum per axis, flips as momentum from the lip + tuck), the
+      bike landing on a bump (user: "ignores it": not looked at yet). Slow jumps (below 7.5 .. 11.5 m/s): tall approach on
       straight legs, a light pump (preload pose x0.3, legs' sink x0.4), the deep load only for fast, long jumps. Camera: follow
       springs x `airLoose` 0.55 in the air. `BMX_OLD_AIRFLOAT` / `BMX_OLD_SLOWJUMP` = before. Test `AirTests.JumpSideView`
       (options in Temp/air_test.txt: id, v, mode none / pop / back / fwd / whip / circle): side-view contact sheet
@@ -242,6 +257,26 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       step in the water (Godot game.gd's wpush), a landing in it throws a ring. Test `Tools/run_in_editor.ps1 -Filter WaterTests`
       (water_*.png, incl. HDRP's deformation / foam debug views). Cost ~0.7-1 ms GPU with a lake in view (noisy measure).
       Not done: Godot's shore foam lines, the ragdoll / crashed bike pushing the water, puddles' own small wake, lakes past 2 km.
+- [x] **Wallrides, one ride for every angle** (2026-11-29, user: "a smart transition based on angles, no matter what"; the
+      user's photos: a curved plank wall berm with ramped ends, a big near-vertical plank wall on a timber frame).
+      `Levels/WallRide.cs`: plan arc (`planRadius`), cross-section = a curved foot (`radius`) + a straight face (`faceDeg`),
+      ends ramped (`rampLen`, `endDeg`, `endHeight`), planks + posts / braces as the mesh, the exact surface as a triangle grid
+      for `IGround.cast`. Playground (z -160): `wallberm` (16 m, 2.6 m, 78 deg, curved round 9 m) and `wallride` (9 m, 3.4 m,
+      84 deg, square ends). **No separate wall mode** (the old `BikeSim.WallMode.cs` glued the bike on, ignored the controls and
+      launched it at the end: deleted): `Sim/BikeSim.Frame.cs` runs the normal ride in a frame tilted towards a surface steeper
+      than 45 deg (by the rest, eased 5 rad/s, about the bike), ground read along the frame's up by casting into the world
+      (walls via cast, land by marching land_height), gravity turned into the frame (`_fr_gy` for the springs; `_fr_df` /
+      `_fr_dl` = the frame's tilt along / across the travel added wherever the ride weighs the ground against gravity: slope,
+      bank, camber pull, lean need / fall, grip), the state turned in and back each step (the true velocity carried between
+      steps: rebuilt from a steep world pitch it blew up). Under 45 deg nothing is turned: SimTests reference traces identical
+      with `BMX_OLD_FRAME=1`. Air = the world's frame. Tests: `WallTests` (Temp/wall_test.txt "angle speed id": contact sheet
+      Logs/wall_sheet.png), SimTests `BODY_ONLY=1 WALLOLD=1 [WALL_KIND=berm WALL_ANGS=.. WALL_STEER=.. WALL_DETAIL=1]`.
+      Not done: landing onto a steep face from the air (the flight is the world's: reads as a cliff), overhangs, posts /
+      rocks on a face (none), not ridden by the user yet. The 3D rigid-body ride (`BikeSim.Body.cs`, `bodyPhysics` on the
+      PlaygroundWorld) is kept, off.
+- [x] **F8 ride log** (2026-11-29, Godot's F8): `Game/RideLog.cs` keeps the last 60 s of every physics step (state + every
+      input) in memory; F8 / pad right stick click (`SimHost`) writes `Logs/ridelogs/ride_<date>.csv` + `_notes.txt` (the
+      ride's log lines, crash reasons). Editor + development builds only.
 - Note: keep the project on a short path (D:\Runout): deep paths hit Windows' 260-character limit in HDRP's import.
 
 ## Commands

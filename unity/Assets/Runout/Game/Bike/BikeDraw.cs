@@ -22,7 +22,7 @@ namespace Runout.Game
         [System.NonSerialized] public bool HasFollow;
 
         // the physics state the drawing interpolates (Godot: _prev + _lerp_k)
-        double _px, _py, _pz, _pyd, _ppd, _ph, _pby, _pp;
+        double _px, _py, _pz, _pyd, _ppd, _ph, _pby, _pp, _psf, _psr;
         float t;
 
         public void Init(BikeSim sim, IGround g, BikeRig r, FixedStepper stepper)
@@ -35,10 +35,12 @@ namespace Runout.Game
 
         void Snap()
         {
-            _px = st.x; _py = st.y; _pz = st.z; _pyd = st.y_draw; _ppd = st.pitch_draw; _ph = st.heading; _pby = st.body_y; _pp = st.pitch;
+            _px = st.x; _py = st.y; _pz = st.z; _pyd = st.y_draw; _ppd = st.pitch_draw; _ph = st.heading; _pby = st.body_y; _pp = st.pitch; _psf = st.body_s_f; _psr = st.body_s_r;
+            if (rider != null) rider.SnapPrev();   // (the rider's pose inputs are blended the same way)
         }
 
         double L(double prev, double cur, double a) => prev + (cur - prev) * a;
+        [System.NonSerialized] public double AlphaNow;
 
         const float LIFT_UP = 2.4f, LIFT_DOWN = 0.6f, LIFT_AIR = 1.5f;
         float _slip_k, _piv_w = 0.5f, _piv_c, _lift_s;
@@ -60,6 +62,7 @@ namespace Runout.Game
             }
             t += dt;
             double a = alpha;
+            AlphaNow = a;
             if (new Vector2((float)(st.x - _px), (float)(st.z - _pz)).magnitude > 2f) a = 1.0;
             float y_draw = (float)(st.crash_on ? L(_py, st.y, a) : L(_pyd, st.y_draw, a));
             // wrapped interpolation: mid-flip the pitch jumps +PI -> -PI between two steps
@@ -103,7 +106,7 @@ namespace Runout.Game
             rig.pose(drawn_pos.x, y_draw, drawn_pos.z, hd, p_draw, (float)st.hop_nose,
                 _lean_c + (float)st.rock + wobble + dab_lean, _steer_c - wobble * 1.5f + (rider != null ? (float)rider.clips.barSteer : 0f), (float)st.wheel_f, (float)st.wheel_r, (float)st.crank);
             // the drawn bike moved so the axle carrying it is where the physics has it (back wheel / nose / both / in the air)
-            if (!st.crash_on && rig.wheel_f != null && rig.wheel_r != null)
+            if (!st.crash_on && !st.body_mode && st.frame_tilt < 0.05 && rig.wheel_f != null && rig.wheel_r != null)
             {
                 Vector3 lr = rig.PitchLocal(GodotSpace.WorldPos(rig.wheel_r));
                 Vector3 lf = rig.PitchLocal(GodotSpace.WorldPos(rig.wheel_f));
@@ -122,9 +125,10 @@ namespace Runout.Game
                 rig.Place();
             }
             else _piv_c = 0f;
+            // (on a wall: its surface is the ground, the physics holds both tyres on it; neither of these two fits runs)
             // the physics' tyres follow the smooth ground; the drawn ground is a mesh with rocks: fit the wheels through the
             // suspension, then lift / tilt the drawn bike until no tyre is inside it (eased)
-            if (!st.crash_on && rig.wheel_f != null && rig.wheel_r != null)
+            if (!st.crash_on && !st.body_mode && st.frame_tilt < 0.05 && rig.wheel_f != null && rig.wheel_r != null)
             {
                 System.Func<double, double, double> top = ground.top_height;
                 rig.fit_wheels(top);
@@ -155,9 +159,21 @@ namespace Runout.Game
                 rig.Place();
                 _frame_y = pre_y;
             }
-            else _frame_y = rig.position.y;
+            else
+            {
+                _frame_y = rig.position.y;
+                // the 3D ride (BikeSim.Body.cs) knows each wheel's travel exactly: the drawn suspension takes it as it is
+                if (st.body_mode && !st.crash_on && rig.susp != null)
+                {
+                    // (blended between the last two physics steps like everything else drawn: raw, the frame stepped at
+                    // the physics rate and the rider on it stuttered after every landing)
+                    rig.susp.xF = Mathf.Clamp((float)L(_psf, st.body_s_f, a), rig.susp.F_min, rig.susp.F_max);
+                    rig.susp.xR = Mathf.Clamp((float)L(_psr, st.body_s_r, a), rig.susp.R_min, rig.susp.R_max);
+                    rig.susp.apply();
+                }
+            }
             // the rider, posed on the drawn bike (Godot: Game._process -> rider.update_pose)
-            if (rider != null) rider.Draw(dt, p_draw, y_draw, _frame_y, _lean_c, _steer_c, _mcap);
+            if (rider != null) { rider.alpha = a; rider.Draw(dt, p_draw, y_draw, _frame_y, _lean_c, _steer_c, _mcap); }
         }
 
         [System.NonSerialized] public RiderView rider;

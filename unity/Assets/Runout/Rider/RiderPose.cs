@@ -209,6 +209,7 @@ namespace Runout.Rider
         Vec3 pel_s, pel_v, ch_s, ch_v;
         bool spring_init;
         Vec3 _roll_dp, _roll_dc, _roll_dp_prev, _roll_dc_prev;
+        double _air_croll;
         double sm_turn, sm_aero, sm_fold, sm_reach, _sink, sm_airst, _abs_p, _abs_c;
         double sm_pre, sm_ext, sm_popfx, sm_squash, sm_lip, sm_tuck;
         Vec2 _air_ref = Vec2.ZERO; bool _air_ref_ok;
@@ -217,7 +218,8 @@ namespace Runout.Rider
         double _spin_calm, _hd_s; bool _hd_on; double _hd_t;
         double _so_s, _so_up, _so_t, _so_next = 1.5;
         double _fa;   // the air-float share this frame (0 on the ground)
-        double _bar_lim;   // the bars-out-in-front limit's eased weight
+        double _bar_lim, _fa_s, _tw_a, _tw_v; bool _tw_init;
+        const double FLOAT_OUT_RATE = 8.0;   // 1/s: how quickly the air-float pose lets go after landing   // the bars-out-in-front limit's eased weight
         /// how far along unit `dir` point d (relative to a centre) must move to be at least r from it (0 if it already is)
         static double _push_out(Vec2 d, Vec2 dir, double r)
         {
@@ -239,6 +241,7 @@ namespace Runout.Rider
 
         public void reset_pose()
         {
+            _tw_init = false; _fa_s = 0.0;
             _so_s = 0.0; _so_up = 0.0; _so_t = 0.0;
             _cap_ok = false;
             spring_init = false;
@@ -335,7 +338,9 @@ namespace Runout.Rider
             ("slowJumpTall", 0.04),
             ("gripRoll", 0.65),
             ("gripDev", 0.35),
-            ("gripDevMax", 0.3)
+            ("gripDevMax", 0.3),
+            ("floatBodyHz", 2.5),
+            ("floatBodyZeta", 0.6)
         };
         void _load_tuned()
         {
@@ -495,7 +500,10 @@ namespace Runout.Rider
             tuck_out = j_tuck;
             // air float: the body stays steady in the world, the bike moves under it; the tuck is hips dropped low to the
             // top tube, knees up, chest kept up (not folded flat over the bars)
-            double fa = FLOAT_OFF ? 0.0 : air_st * clampf(S("airFloat", 1.0), 0.0, 1.5);
+            // (its own blend: on with the flight, but let go over ~0.25 s after touch-down: following air_st it switched off
+            // within a frame or two of landing and the upright torso / hip pivot / tuck snapped to the ground pose)
+            _fa_s = air_st > _fa_s ? air_st : _fa_s + (air_st - _fa_s) * (1.0 - exp_(-FLOAT_OUT_RATE * jh));
+            double fa = FLOAT_OFF ? 0.0 : _fa_s * clampf(S("airFloat", 1.0), 0.0, 1.5);
             _fa = clampf(fa, 0.0, 1.0);
             // (the reference stands on straight legs while the bike points up off the lip and only tucks as it comes round:
             // with the bike steep the tuck's hip drop sat him back in a chair)
@@ -817,6 +825,7 @@ namespace Runout.Rider
                 pelvis.x = lerpf(pelvis.x, ph_t.x, fk); pelvis.y = lerpf(pelvis.y, ph_t.y, fk);
                 chest.x = lerpf(chest.x, ch_t.x, fk); chest.y = lerpf(chest.y, ch_t.y, fk);
             }
+            if (_fa <= 0.0) _tw_init = false;
             if (_fa > 0.0)
             {
                 // air float: the torso's angle in the WORLD = FLOAT_TORSO forward of upright - FLOAT_TORSO_K x the bike's pitch (the bike
@@ -826,7 +835,22 @@ namespace Runout.Rider
                 // (measured off a slow-motion side view of a dirt jump, research/jump hLL72gTTkqI 13:52-14:05: bike +45 deg off the lip
                 // -> torso ~upright behind it; +15 at the peak -> ~30 forward; -30 coming down -> ~50 forward, pushing the bike away)
                 double rp2 = clampf(raw_p, -1.0, 1.2);
-                double ta2 = maxf(FLOAT_TORSO - FLOAT_TORSO_K * rp2, FLOAT_TORSO_MIN) + rp2;   // (never hung back past FLOAT_TORSO_MIN)
+                double tw_t = maxf(FLOAT_TORSO - FLOAT_TORSO_K * rp2, FLOAT_TORSO_MIN);   // (never hung back past FLOAT_TORSO_MIN)
+                // the body has its own weight: its world angle follows that target on a second-order spring (t3ssel8r /
+                // Holden: f, zeta), stepped at <= 1/240 s whatever the frame rate, so it lags the bike a touch and settles
+                // with a small swing instead of copying the bike's angle every frame
+                if (!_tw_init) { _tw_a = Math.Atan2(chest.x - pelvis.x, chest.y - pelvis.y) - rp2; _tw_v = 0.0; _tw_init = true; }   // (from his pose now)
+                {
+                    double w = 2.0 * PI * S("floatBodyHz", 2.5), z = S("floatBodyZeta", 0.6);
+                    int n = Math.Max(1, (int)Math.Ceiling(minf(dt, 0.1) * 240.0));
+                    double hh = minf(dt, 0.1) / n;
+                    for (int i = 0; i < n; i++)
+                    {
+                        _tw_v += (w * w * (tw_t - _tw_a) - 2.0 * z * w * _tw_v) * hh;
+                        _tw_a += _tw_v * hh;
+                    }
+                }
+                double ta2 = _tw_a + rp2;
                 double cur = Math.Atan2(chest.x - pelvis.x, chest.y - pelvis.y);
                 double a2 = cur + wrapf(ta2 - cur, -PI, PI) * fk2;
                 double tl = Math.Sqrt((chest.x - pelvis.x) * (chest.x - pelvis.x) + (chest.y - pelvis.y) * (chest.y - pelvis.y));
@@ -1009,6 +1033,7 @@ namespace Runout.Rider
             double roll_fix = 1.0 - air;
             if (roll_fix > 0.0) tw = Basis.axis_angle(Vec3.RIGHT, cr_c * roll_fix) * tw;
             _body_roll = cr_c * roll_fix;
+            _air_croll = cr_c * (1.0 - roll_fix);   // (in the air the upper body's own roll against the laid-over bike)
             object hl0 = p.get("handL"), hr0 = p.get("handR");
             if (absf(tw_air) > 1e-3 && hl0 is Vec3 hl0v && hr0 is Vec3 hr0v && !standing)
             {
@@ -1280,14 +1305,19 @@ namespace Runout.Rider
             {
                 double reach = (L_UARM + L_FARM) * clampf(0.9 - 0.2 * S("armBend"), 0.55, 0.98);
                 reach = lerpf(reach, (L_UARM + L_FARM) * FACE_REACH, maxf(_face_k, clampf(_num(p, "flipExt"), 0.0, 1.0)));
-                reach = lerpf(reach, (L_UARM + L_FARM) * LEAN_REACH, maxf(clampf(absf(_body_roll) / 0.35, 0.0, 1.0), _stop_long));
+                // (the body's roll against the bike, on the ground or in the air: the arms reach long to the bars of a bike
+                // laid over under an upright body; and the shoulders are on the rolled torso. Without it, in the air the
+                // chest was pulled back over the tilted bars and the rider went over with the bike: the bike never moved
+                // under him)
+                double roll_all = _body_roll + _air_croll;
+                reach = lerpf(reach, (L_UARM + L_FARM) * LEAN_REACH, maxf(clampf(absf(roll_all) / 0.35, 0.0, 1.0), _stop_long));
                 reach = lerpf(reach, (L_UARM + L_FARM) * FLOAT_REACH, _fa);   // (air float: arms long, the chest isn't pulled down to the bars)
                 double worst = 0.0;
                 for (int si = 0; si < 2; si++)
                 {
                     double sd = si == 0 ? -1.0 : 1.0;
                     Vec3 tgt = si == 0 ? hl : hr;
-                    Vec3 shp = chest + Basis.axis_angle(Vec3.RIGHT, _body_roll) * new Vec3(-SHOULDER_BACK, -SHOULDER_DOWN, sd * S("shoulders"));
+                    Vec3 shp = chest + Basis.axis_angle(Vec3.RIGHT, roll_all) * new Vec3(-SHOULDER_BACK, -SHOULDER_DOWN, sd * S("shoulders"));
                     double over = shp.distance_to(tgt) - reach;
                     if (over > worst) worst = over;
                 }

@@ -97,20 +97,23 @@ namespace Runout.Rider
 
         static Clip Make(string nm, string trigger = "manual_only", string time = "clip") => new Clip { name = nm, trigger = trigger, time = time };
 
+        // (Whip / Tabletop / Scrub had a "bike under body" roll (rel_roll) + a torso roll: first guesses from before the
+        // rider's in-air counter-lean existed. On top of it they turned the whole rider back onto the laid-over bike (-45 deg
+        // against the counter-lean's +40): he went over with the bike. The counter-lean does that job now, so they're out)
         public static List<Clip> Starter()
         {
             var o = new List<Clip>();
             var c = Make("Jump style", "jump", "jump"); c.fade_in = 0.05; c.fade_out = 0.1;
             o.Add(c);
             c = Make("Whip", "whip", "clip"); c.length = 0.45; c.fade_in = 0.08; c.fade_out = 0.3;
-            c.ks.Add(K(0.0)); c.ks.Add(K(0.35, ("rel_roll", 0.35), ("torso_roll", -0.2), ("hip_z", -0.06), ("torso_yaw", 0.2), ("head_yaw", -0.25), ("knees_out", 0.25)));
-            c.ks.Add(K(1.0, ("rel_roll", 0.45), ("torso_roll", -0.25), ("hip_z", -0.08), ("torso_yaw", 0.25), ("head_yaw", -0.3), ("knees_out", 0.3)));
+            c.ks.Add(K(0.0)); c.ks.Add(K(0.35, ("hip_z", -0.06), ("torso_yaw", 0.2), ("head_yaw", -0.25), ("knees_out", 0.25)));
+            c.ks.Add(K(1.0, ("hip_z", -0.08), ("torso_yaw", 0.25), ("head_yaw", -0.3), ("knees_out", 0.3)));
             o.Add(c);
             c = Make("Tabletop", "tabletop", "clip"); c.length = 0.35; c.fade_in = 0.12; c.fade_out = 0.3;
-            c.ks.Add(K(0.0)); c.ks.Add(K(1.0, ("rel_roll", 0.7), ("torso_roll", -0.3), ("hip_z", -0.1), ("knees_out", 0.4), ("elbows_out", 0.2), ("head_yaw", -0.2)));
+            c.ks.Add(K(0.0)); c.ks.Add(K(1.0, ("hip_z", -0.1), ("knees_out", 0.4), ("elbows_out", 0.2), ("head_yaw", -0.2)));
             o.Add(c);
             c = Make("Scrub", "scrub", "clip"); c.length = 0.25; c.fade_in = 0.08; c.fade_out = 0.3;
-            c.ks.Add(K(0.0)); c.ks.Add(K(1.0, ("rel_roll", 0.5), ("hip_y", -0.08), ("hip_x", -0.05), ("torso_pitch", 0.3), ("knees_out", 0.3)));
+            c.ks.Add(K(0.0)); c.ks.Add(K(1.0, ("hip_y", -0.08), ("hip_x", -0.05), ("torso_pitch", 0.3), ("knees_out", 0.3)));
             o.Add(c);
             c = Make("Back flip tuck", "backflip", "clip"); c.length = 0.8; c.fade_in = 0.1; c.fade_out = 0.3; c.mirror = false;
             c.ks.Add(K(0.0)); c.ks.Add(K(0.4, ("hip_y", -0.06), ("torso_pitch", 0.35), ("head_pitch", 0.25), ("knees_out", 0.25)));

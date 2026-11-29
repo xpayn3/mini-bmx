@@ -53,6 +53,7 @@ namespace Runout.Sim.Tests
             public double jump_mask(double x, double z) => 0.0;
             public List<GdDict> colliders_near(double x, double z) => new List<GdDict>();
             public RayHit cast(V3 o, V3 d, double m) => new RayHit();
+            public double land_height(double x, double z) => height(x, z);
         }
 
         /// slope_stress's Host: nothing drawn, a crash starts the ride's crash

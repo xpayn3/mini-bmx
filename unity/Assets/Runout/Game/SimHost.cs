@@ -30,9 +30,23 @@ namespace Runout.Game
             Pose = _stepper.Drawn;
         }
 
+        string _logMsg; float _logMsgT;
+
         void Update()
         {
             if (_stepper == null) return;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            // F8 / pad right stick click: save the ride log (the last 60 s, every physics step) to Logs/ridelogs
+            bool save = (UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.f8Key.wasPressedThisFrame)
+                     || (UnityEngine.InputSystem.Gamepad.current != null && UnityEngine.InputSystem.Gamepad.current.rightStickButton.wasPressedThisFrame);
+            if (save)
+            {
+                try { string f = RideLog.Save("F8"); _logMsg = "LOG SAVED  Logs/ridelogs/" + System.IO.Path.GetFileName(f); }
+                catch (System.Exception e) { _logMsg = "LOG NOT SAVED: " + e.Message; Debug.LogException(e); }
+                _logMsgT = 3f;
+            }
+            if (_logMsgT > 0f) _logMsgT -= Time.unscaledDeltaTime;
+#endif
             long a = AllocProbe.Mark();
             RideInput inp = overrideInput ?? (input != null ? input.Read() : _none);
             AllocProbe.Add("input", a); a = AllocProbe.Mark();
@@ -42,6 +56,14 @@ namespace Runout.Game
             if (drawer != null) drawer.Draw(_stepper.Alpha, Time.deltaTime);
             else if (bikeView != null) bikeView.Apply(Pose);
             AllocProbe.Add("bike + rider drawing", a);
+        }
+
+        void OnGUI()
+        {
+            if (_logMsgT <= 0f || string.IsNullOrEmpty(_logMsg)) return;
+            var st = new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            st.normal.textColor = new Color(1f, 0.85f, 0.2f, Mathf.Clamp01(_logMsgT));
+            GUI.Label(new Rect(0, Screen.height * 0.18f, Screen.width, 40), _logMsg, st);
         }
     }
 }
