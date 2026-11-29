@@ -325,6 +325,7 @@ namespace Runout.Sim
 		// kept pulling 1 s after letting go. Now the assist grows with the steer (bermAssistFrom), the hold is bankLockHold and a steer
 		// out of the berm lets go at once. BMX_OLD_BERMFREE=1 = before)
 		public static bool _OLD_BERMFREE = Env.raw("BMX_OLD_BERMFREE") != "";
+		public static bool _OLD_SLIDEFREE = Env.raw("BMX_OLD_SLIDEFREE") != "";
 		public double weave_lean = 0.0;   // the weave's share of bike_lean this step (read by Game)
 		public double _weave = 0.0;   // the bike's own small roll under the rider (step 2)
 		public double _wv_t = 0.0;   // the bike's own small roll under the rider (step 2)
@@ -2508,10 +2509,19 @@ namespace Runout.Sim
 				double wk = whip * whip * (3.0 - 2.0 * whip);
 				whip_hold = maxf(wk, whip_hold - dt / maxf(0.1, T.get("whipCatch", 0.9)));
 				catch_k *= 1.0 - 0.85 * whip_hold;
-				catch_k *= 1.0 + T.get("reflexCatch", 1.5) * T.get("riderSkill", 1.0) * risk;   // reflex: fights a slide harder the worse it gets
+				// (2026-11-29, user: "slides caught for you"): a slide the player keeps steering INTO (steer the way the rear came round,
+				// past slideFreeFrom of the stick) counts as asked: no slideHold catch, no reflex fighting it; it drifts until he
+				// lets go or countersteers (countersteer still catches it, as on a real bike). BMX_OLD_SLIDEFREE=1 = before
+				double drift_ask = 0.0;
+				if (!_OLD_SLIDEFREE && absf(slip - _squirm) > 0.1)
+				{
+					drift_ask = clampf(T.get("slideFree", 0.8), 0.0, 1.0) * smooth01(signf(slip) * steer / maxf(0.05, T.get("slideFreeFrom", 0.4)));
+				}
+				catch_k *= 1.0 - T.get("slideFreeCatch", 0.7) * drift_ask;   // (and the tyre's own pull back eases while he drives it)
+				catch_k *= 1.0 + T.get("reflexCatch", 1.5) * T.get("riderSkill", 1.0) * risk * (1.0 - drift_ask);   // reflex: fights a slide harder the worse it gets
 				if (!_OLD_GRIP)
 				{
-					double asked = maxf(maxf(rear_lock, whip_hold), spin * sprint);
+					double asked = maxf(maxf(maxf(rear_lock, whip_hold), spin * sprint), drift_ask);
 					double out_k = smooth01((absf(slip - _squirm) - 0.07) / 0.12);
 					catch_k += T.get("slideHold", 6.0) * out_k * (1.0 - asked) * smooth01((va - 2.0) / 3.0);
 				}
