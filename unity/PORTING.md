@@ -169,6 +169,12 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       after letting go is `bankLockHold` 0.5 s (was 1 s fixed) and steering out of the berm lets go at once (`BMX_OLD_BERMFREE=1` =
       before). SimTests `BERM_ONLY=1`: at 8 m/s on an 18 deg bank the turn already followed the steer (the assist only matters
       very slow), steering out: 15 -> 9 deg/s of leftover turn, let go 33 -> 30 deg/s (bankLock is ~7 of that).
+      **Momentum manual + balance bar** (same day, user's pick): `manMomentum` 1 (0 = the stick sets the height, `manDirect`): the stick
+      at `manHold` 0.5 of its pull holds the front where it is, more lifts it, less lets it down, it drifts off the balance point by
+      `manTip`, weight `manMomDamp`; pulled past the loop-out and kept there = off the back (no lock-out). Starts from the quick pull
+      or any pull past `manPullDeep`. SimTests `MANUAL_ONLY=1`: a feathering test player sits 3.1 s in the sweet spot, full pull held
+      loops out. Traces `manual` / `sprint` now differ from Godot (expected). `Game/BalanceBar.cs` = Godot's BalanceMeter (sweet spot,
+      loop-out end, knob, time; OnGUI until the HUD is ported), added by RideBootstrap.
       **Side camera**: C cycles Trail -> Chase -> Side (square to the travel, `sideDist` 7 m, `sideHeight`, `sideFov`).
       Not done: the research's full model (system angular momentum per axis, flips as momentum from the lip + tuck), the
       bike landing on a bump (user: "ignores it": not looked at yet). Slow jumps (below 7.5 .. 11.5 m/s): tall approach on

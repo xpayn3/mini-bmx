@@ -5509,7 +5509,19 @@ namespace Runout.Sim
 			{
 				_man_pw = 0.0;
 			}
-			if (T.get("manDirect", 1.0) >= 0.5 && pull_t > 0.0)
+			// MOMENTUM MANUAL (manMomentum, 2026-11-29, user: like the air, a balance you find): the stick pulls the front up
+			// as a torque, the bike tips away from its balance point (manBalance) by gravity, you hold it by feathering the
+			// stick / rear brake; pulled past the loop-out and kept there = off the back. No lock-out, no speed cut. It starts
+			// from the quick pull as before, or from any pull past manPullDeep. manMomentum 0 = the stick sets the height
+			double mom = clampf(T.get("manMomentum", 1.0), 0.0, 1.0);
+			if (mom >= 0.5)
+			{
+				double p_cap = b / (b + T.get("manLoop", 0.42) + 0.08);
+				bool deep = pull >= T.get("manPullDeep", 0.75) && gate_ok;
+				if (deep && !air && lip_state != 2) _man_armed = true;
+				pull = maxf((_man_armed ? pull : 0.0), minf(pull, p_cap) * minf(1.0, _man_pw));
+			}
+			else if (T.get("manDirect", 1.0) >= 0.5 && pull_t > 0.0)
 			{
 				// (the pedals alone lift it to the balance point at most: only a pull can take it over the back)
 				double p_cap = b / (b + T.get("manLoop", 0.42) + 0.08);
@@ -5547,7 +5559,18 @@ namespace Runout.Sim
 				}
 				drive -= lift * 0.8 * clampf((body_in - 0.2) / 0.6, 0.0, 1.0);
 				V2 t = _tip(man_a, man_w, b, T.get("manGravity", 7.0), drive, dt);
-				double direct = clampf(T.get("manDirect", 1.0), 0.0, 1.0);
+				double direct = clampf(T.get("manDirect", 1.0), 0.0, 1.0) * (1.0 - mom);   // (momentum: the tipping balance above is the manual)
+				if (mom > 0.0)
+				{
+					// (the stick at manHold holds the front where it is, more pull lifts it, less lets it down; manTip = how much it
+					// drifts away from the balance point by itself (the balance you work), manMomDamp = how heavy it feels)
+					double acc_m = drive - lift * T.get("manHold", 0.5) * (man_a > 0.01 || pull > 0.0 ? 1.0 : 0.0) * (1.0 - minf(1.0, 1.5 * _sprint_lift))
+						+ T.get("manTip", 2.0) * sin(man_a - b) * smooth01(man_a / 0.1) - T.get("manMomDamp", 2.8) * man_w;
+					double wm = man_w + acc_m * dt;
+					double am2 = man_a + wm * dt;
+					if (am2 <= 0.0) { am2 = 0.0; wm = maxf(0.0, wm); }
+					t = new V2(lerpf(t.x, am2, mom), lerpf(t.y, wm, mom));
+				}
 				double loop_at = b + T.get("manLoop", 0.42);
 				if (direct > 0.0)
 				{
@@ -5575,7 +5598,7 @@ namespace Runout.Sim
 				}
 				if (t.x > loop_at)
 				{
-					if (direct >= 0.5)
+					if (direct >= 0.5 || mom >= 0.5)
 					{
 						// pulled too far and kept there: he goes off the back (manFall; 0 = the front just floats at the top)
 						_man_over += dt;
