@@ -175,6 +175,10 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       or any pull past `manPullDeep`. SimTests `MANUAL_ONLY=1`: a feathering test player sits 3.1 s in the sweet spot, full pull held
       loops out. Traces `manual` / `sprint` now differ from Godot (expected). `Game/BalanceBar.cs` = Godot's BalanceMeter (sweet spot,
       loop-out end, knob, time; OnGUI until the HUD is ported), added by RideBootstrap.
+      **Slides you drive are yours** (same day): a slide (past the tyre's own slip angle by 0.1 rad) that the player keeps steering
+      INTO counts as asked (`slideFree` 0.8 from `slideFreeFrom` 0.4 of the stick): no slideHold catch, no reflex fighting it, the
+      tyre's own pull back x(1 - `slideFreeCatch` 0.7). Countersteer / letting go still catch it. SimTests `SLIDE_ONLY=1`: rear kicked
+      out at 10 m/s then steered into + pedalling: out 0.58 -> 1.12 s; let go / countersteer unchanged. `BMX_OLD_SLIDEFREE=1` = before.
       **Side camera**: C cycles Trail -> Chase -> Side (square to the travel, `sideDist` 7 m, `sideHeight`, `sideFov`).
       Not done: the research's full model (system angular momentum per axis, flips as momentum from the lip + tuck), the
       bike landing on a bump (user: "ignores it": not looked at yet). Slow jumps (below 7.5 .. 11.5 m/s): tall approach on
