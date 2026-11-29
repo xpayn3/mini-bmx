@@ -11,6 +11,9 @@ namespace Runout.Game
     /// SynthSources: rendered on Unity's audio thread at the output's sample rate (OnAudioFilterRead).
     ///   bed        wind rising + brightening with speed (gusts, a helmet whistle), the tyres on gravel (pebble knocks laid per
     ///              metre, tone per surface, skids louder / grittier), splashes
+    ///   chain      the chain rub (Godot's recording, Art/Resources/Audio/chain_rub.ogg, looped) quietly under everything while
+    ///              the legs turn the cranks on the ground; its rate follows the wheel speed, it fades out coasting / stopped / in
+    ///              the air (the freewheel has the coasting)
     ///   freewheel  the hub's pawls clicking as fast as the wheel overruns the cranks (pedalling = silent), knocked by hits on
     ///              the rear wheel, wobbling on rough ground
     ///   one-shots  the landing slam (sized by the impact, sideways = the rear lands late, hard ones with the parts' clatter),
@@ -25,6 +28,8 @@ namespace Runout.Game
         [Header("Mix (linear)")]
         [Range(0f, 2f)] public float master = 1f;
         [Range(0f, 2f)] public float wind = 1f;     // Godot bus "Wind": the bed (wind, tyres), pass-bys
+        [Range(0f, 4f), Tooltip("the tyres on the ground (gravel knocks + rolling rumble) on top of the Wind channel: they were lost under the open-landscape air at 1")]
+        public float tyres = 2f;
         [Range(0f, 2f)] public float bike = 1f;     // "Bike": freewheel
         [Range(0f, 2f)] public float impacts = 1f;  // "Impacts": landings
         [Range(0f, 2f)] public float worldAir = 1f; // "World": open-landscape air
@@ -62,7 +67,46 @@ namespace Runout.Game
             for (int i = 0; i < 4; i++) _slamPl.Add(Voice("Slam"));
             for (int i = 0; i < 3; i++) _gatePl.Add(Voice("Gate whoosh"));
             for (int i = 0; i < 4; i++) _nearPl.Add(Voice("Near pass"));
+            SetupChain();
         }
+
+        // ======================================================================== chain rub (Godot _setup_chain / _update_chain)
+        const double CHAIN_DB = -6.0;   // the recording itself is very quiet (mean -40 dB, peaks -16 dB)
+        const double CHAIN_REF = 7.0;   // m/s: the speed it was recorded at (playback rate 1)
+        AudioSource _chain;
+        double _chainAmp, _crankLast, _crankW; bool _crankInit;
+
+        void SetupChain()
+        {
+            var clip = Resources.Load<AudioClip>("Audio/chain_rub");
+            if (clip == null) { Debug.LogWarning("RideAudio: Audio/chain_rub missing"); return; }
+            _chain = Voice("Chain rub");
+            _chain.clip = clip;
+            _chain.loop = true;
+            _chain.volume = 0f;
+            _chain.Play();
+            _chain.time = UnityEngine.Random.value * Mathf.Max(0f, clip.length - 0.1f);
+        }
+
+        /// only while the legs spin the cranks: the raw gas key (the smoothed pedal lingers ~0.5 s) AND the cranks measurably
+        /// turning, on the ground; louder with speed, its rate the wheel speed
+        void UpdateChain(double dt, double va, bool onGround)
+        {
+            if (_chain == null) return;
+            if (dt > 0.0 && _crankInit)
+            {
+                double w = Math.Abs(sim.crank - _crankLast) / dt;
+                _crankW += (Math.Min(w, 40.0) - _crankW) * Math.Min(1.0, dt * 10.0);
+            }
+            _crankInit = true;
+            _crankLast = sim.crank;
+            bool spinning = sim.throttle_in >= 0.1 && sim.pedal > 0.05 && onGround;
+            double t = spinning ? Sm(0.6, 2.0, _crankW) * Sm(0.3, 3.0, va) * (0.6 + 0.4 * Math.Clamp(va / 14.0, 0.0, 1.0)) : 0.0;
+            _chainAmp += (t - _chainAmp) * Math.Min(1.0, dt * (t > _chainAmp ? 5.0 : 14.0));
+            _chain.volume = _chainAmp > 0.003 ? (float)(Math.Pow(10.0, CHAIN_DB / 20.0) * _chainAmp * bike * master) : 0f;
+            _chain.pitch = (float)Math.Clamp(va / CHAIN_REF, 0.6, 1.4);
+        }
+        public float ChainVolume => _chain != null ? _chain.volume : -1f;
 
         AudioSource Voice(string name)
         {
@@ -77,11 +121,16 @@ namespace Runout.Game
         float[] OnBed(int n)
         {
             float[] gb = _gravel.Render(n, _gSpeed, _gAmp, _gTone, _gCrack, _gRumble);
+            double sg = 0; for (int i = 0; i < gb.Length; i++) sg += gb[i] * gb[i];
+            _rmsGravel = Math.Sqrt(sg / Math.Max(1, gb.Length)) * wind * master;
             float[] bb = _bed.Render(n, _windTone, _rollTone, _wind, _roll, _skid, _water, _whistle, gb);
+            double sb = 0; for (int i = 0; i < bb.Length; i++) sb += bb[i] * bb[i];
+            _rmsBed = Math.Sqrt(sb / Math.Max(1, bb.Length)) * wind * master;
             if (MixShots(bb, n)) for (int i = 0; i < bb.Length; i++) bb[i] = (float)Math.Tanh(bb[i]);   // stacked hits squash
             return bb;
         }
 
+        double _rmsGravel, _rmsBed;   // (probe: the tyres-on-gravel synth alone / the whole bed, after the mix gain)
         float[] OnFreewheel(int n)
         {
             lock (_fwLock) return _fw.Render(n, _fwClicks, _fwAmp);
@@ -229,12 +278,12 @@ namespace Runout.Game
             _wind += (wt - _wind) * Math.Min(1.0, dt * 4);
             _windTone += ((0.018 + Math.Clamp(va / 24.0, 0, 1.15) * 0.09) - _windTone) * k;
             _whistle += ((Math.Clamp((va - 9.0) / 14.0, 0, 1) * 0.15) - _whistle) * k;
-            _roll += ((onGround ? Math.Clamp(va / 12.0, 0, 1) * SURF_AMP[surf] : 0.0) - _roll) * k;
+            _roll += ((onGround ? Math.Clamp(va / 12.0, 0, 1) * SURF_AMP[surf] * tyres : 0.0) - _roll) * k;
             _rollTone += (ROLL_TONE[surf] - _rollTone) * k;
             _skid += ((sim.skid_fx && onGround && va > 1 ? 0.5 : 0.0) - _skid) * Math.Min(1.0, dt * 12);
             double sk = _skid * 2.0;
             _gSpeed = onGround ? va * (1.0 + 0.6 * sk) : 0.0;
-            _gAmp += ((onGround ? GRAVEL_SURF[surf, 0] * (0.7 + 0.3 * Math.Clamp(va / 12.0, 0, 1)) * (1.0 + 0.9 * sk) : 0.0) - _gAmp) * k;
+            _gAmp += ((onGround ? GRAVEL_SURF[surf, 0] * (0.7 + 0.3 * Math.Clamp(va / 12.0, 0, 1)) * (1.0 + 0.9 * sk) * tyres : 0.0) - _gAmp) * k;
             _gTone += (GRAVEL_SURF[surf, 1] - _gTone) * k;
             _gCrack += (GRAVEL_SURF[surf, 2] * (1.0 + sk) - _gCrack) * k;
             _gRumble += (GRAVEL_SURF[surf, 3] - _gRumble) * k;
@@ -245,6 +294,7 @@ namespace Runout.Game
             _fwClicks = coasting ? fs / sim.RWR / (2 * Math.PI) * FW_POE : 0.0;
             _fwAmp = 0.23 * FW_VOL * Sm(0.12, 0.25, fs) * (1.0 - FW_FADE * Math.Clamp((fs - 8.0) / 10.0, 0.0, 1.0));
             FwHits(dt);
+            UpdateChain(dt, va, onGround);
             if (_bedSrc != null) _bedSrc.gain = wind * master;
             if (_fwSrc != null) _fwSrc.gain = bike * master;
             VastAirStep((float)dt, va);
@@ -503,6 +553,6 @@ namespace Runout.Game
 
         /// (tests) what has played: close pass-bys; the bed's controls now
         public int NearPlayed { get; private set; }
-        public string Probe => $"wind {_wind:0.00} roll {_roll:0.00} gravel amp {_gAmp:0.000} speed {_gSpeed:0.0} skid {_skid:0.00} fw clicks/s {_fwClicks:0} amp {_fwAmp:0.00} shake {_fwShake:0.00} open {_vast:0.00}/{_vastLvl:0.00} vast loops {_vastPl.Count}";
+        public string Probe => $"tyres rms {_rmsGravel:0.0000} bed rms {_rmsBed:0.0000} chain vol {ChainVolume:0.000} wind {_wind:0.00} roll {_roll:0.00} gravel amp {_gAmp:0.000} speed {_gSpeed:0.0} skid {_skid:0.00} fw clicks/s {_fwClicks:0} amp {_fwAmp:0.00} shake {_fwShake:0.00} open {_vast:0.00}/{_vastLvl:0.00} vast loops {_vastPl.Count}";
     }
 }
