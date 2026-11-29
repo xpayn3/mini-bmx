@@ -47,6 +47,7 @@ namespace Runout.Game
         public System.Action onGetUp;
         public void start_crash(string reason)
         {
+            RideLog.Note("CRASH " + reason);
             Debug.Log("CRASH " + reason);
             audio?.Crash();
             sim.begin_crash();
@@ -69,7 +70,7 @@ namespace Runout.Game
         }
         public void on_bad_landing(double k) { }
         public void ride_fx(double dt, V3 f, double va, bool in_water) { }
-        public void log(string text) => Debug.Log(text);
+        public void log(string text) { Debug.Log(text); RideLog.Note(text); }
         public void crashlog_note(string text) => Debug.Log(text);
         public void crash_body_step(BikeSim s, double dt, RideInput inp)
         {

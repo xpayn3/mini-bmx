@@ -684,9 +684,14 @@ namespace Runout.Game
             Vec3 tor = (pose.J[1] - pose.J[2]).normalized();
             Vec3 rHip = (pose.J[12] - pose.J[9]).normalized(), rSh = (pose.J[6] - pose.J[3]).normalized();
             double share = PelvisShare(tor);
+            // (only the torso's forward bend is shared out like that; its sideways roll against the bike (the body kept
+            // level while the bike is laid over in the air, or upright over a bike thrown under it) is the whole trunk's,
+            // from the hips up: shared out too, the drawn upper body went over with the bike)
+            double tRoll = Math.Atan2(tor.z, tor.y);
+            Vec3 torP = new Vec3(tor.x, Math.Sqrt(tor.y * tor.y + tor.z * tor.z), 0.0).normalized();
             void Trunk(HumanBodyBones hb, double k, double twist)
             {
-                Vec3 u = Nl(up0, tor, k);
+                Vec3 u = Basis.axis_angle(new Vec3(1, 0, 0), tRoll) * Nl(up0, torP, k);
                 Vec3 r = Nl(rHip, rSh, twist);
                 r = (r - u * r.dot(u)).normalized();
                 Vec3 fwd = u.cross(r);   // (Godot axes: y up x z right = x forward)

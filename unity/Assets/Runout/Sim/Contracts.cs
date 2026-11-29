@@ -97,8 +97,11 @@ namespace Runout.Sim
 		double jump_mask(double x, double z);
 		/// posts / trunks / rocks / fences / tape near (x, z): plain dictionaries (x, z, r, top, base, fence, tape, ...)
 		List<GdDict> colliders_near(double x, double z);
-		/// the general contact query: from `origin` along `dir` up to `max_dist`
+		/// the general contact query: from `origin` along `dir` up to `max_dist` (the world's built objects: wallrides,
+		/// ramps, anything that isn't one height per spot; the land itself answers land_height)
 		RayHit cast(V3 origin, V3 dir, double max_dist);
+		/// the land alone as a height field (no object cast() answers): what the 3D ride (BikeSim.Body.cs) marches rays on
+		double land_height(double x, double z);
 	}
 
 	public struct RayHit

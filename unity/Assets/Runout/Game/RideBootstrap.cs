@@ -35,6 +35,7 @@ namespace Runout.Game
 #endif
             // the test playground when the scene has one (its course is the ground), else the scene's terrain
             var playground = FindFirstObjectByType<PlaygroundWorld>();
+            _pg = playground;
             if (playground != null && playground.Course == null) playground.Rebuild();
             // the procedural world (our field, Unity Terrain tiles) when the scene has a streamer
             var world = FindFirstObjectByType<WorldStreamer>();
@@ -42,6 +43,7 @@ namespace Runout.Game
             IGround g = world != null ? world.Ground
                 : playground != null ? playground.Ground : new TerrainGround(ground != null ? ground : Terrain.activeTerrain);
             var host = new RideHost(g);
+            _host = host;
             // the ride as Godot rides the DH (Config/Rides/dh.ride.txt, from godot/tools/port_trace.tscn ride_out=): the
             // effective Tune values (the player's sliders x the bike's multipliers) and the bike config. None: Tune defaults
             var ride = BikeExtras.Parse(rideConfig != null ? rideConfig.text : "");
@@ -105,6 +107,7 @@ namespace Runout.Game
             {
                 V3 s = playground.Spawn();   // (x, heading, z) in sim coordinates
                 Sim.reset_at(s.x, s.z, s.y);
+                Sim.body_mode = playground.bodyPhysics;   // the 3D rigid-body ride (BikeSim.Body.cs)
             }
             else Sim.reset_at(spawn.x, -spawn.z, heading * Mathf.Deg2Rad);
             sh.Attach(new BikeSimStep(Sim, host));
@@ -169,11 +172,25 @@ namespace Runout.Game
         /// bail (Godot: the bail key held BAIL_HOLD_MS = a crash on purpose): hold F / pad B
         float _bailHeld;
         const float BAIL_HOLD = 0.35f;
+        RideHost _host;
+        PlaygroundWorld _pg;
         void Update()
         {
             if (Sim == null) return;
             var kb = UnityEngine.InputSystem.Keyboard.current;
             var gp = UnityEngine.InputSystem.Gamepad.current;
+            // reset: R / pad View = back up on the bike right where it is (out of a crash too); Backspace = back to the start
+            bool here = (kb != null && kb.rKey.wasPressedThisFrame) || (gp != null && gp.selectButton.wasPressedThisFrame);
+            bool start = kb != null && kb.backspaceKey.wasPressedThisFrame;
+            if (here || start)
+            {
+                if (Sim.crash_on && _host != null) _host.begin_getup();   // (ends the crashed bike + ragdoll first)
+                double hd = Sim.heading;
+                if (start && _pg != null) { V3 s = _pg.Spawn(); Sim.reset_at(s.x, s.z, s.y); }
+                else Sim.reset_at(Sim.x, Sim.z, hd);
+                _bailHeld = 0f;
+                return;
+            }
             bool down = (kb != null && kb.fKey.isPressed) || (gp != null && gp.buttonEast.isPressed);
             _bailHeld = down ? _bailHeld + Time.unscaledDeltaTime : 0f;
             if (_bailHeld >= BAIL_HOLD && !Sim.crash_on && Sim.crash_pending == "")

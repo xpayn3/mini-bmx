@@ -16,6 +16,7 @@ namespace Runout.Game
         public double height(double x, double z) =>
             _t != null ? _t.SampleHeight(new Vector3((float)x, 0f, (float)-z)) + _t.transform.position.y : 0.0;
         public double deck_height(double x, double z) => height(x, z);
+        public double land_height(double x, double z) => height(x, z);
         public double top_height(double x, double z) => height(x, z);
         public long surface(double x, double z) => 1;   // trail
         public double jump_mask(double x, double z) => 0.0;

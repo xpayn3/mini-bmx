@@ -14,6 +14,9 @@ namespace Runout.Game
         {
             _host.tick();
             sim.step(dt, input);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            RideLog.Record(sim, input, dt);   // (the last 60 s, F8 saves it)
+#endif
         }
 
         public void Capture(ref SimPose p)

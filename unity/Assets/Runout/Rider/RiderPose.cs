@@ -209,6 +209,7 @@ namespace Runout.Rider
         Vec3 pel_s, pel_v, ch_s, ch_v;
         bool spring_init;
         Vec3 _roll_dp, _roll_dc, _roll_dp_prev, _roll_dc_prev;
+        double _air_croll;
         double sm_turn, sm_aero, sm_fold, sm_reach, _sink, sm_airst, _abs_p, _abs_c;
         double sm_pre, sm_ext, sm_popfx, sm_squash, sm_lip, sm_tuck;
         Vec2 _air_ref = Vec2.ZERO; bool _air_ref_ok;
@@ -1032,6 +1033,7 @@ namespace Runout.Rider
             double roll_fix = 1.0 - air;
             if (roll_fix > 0.0) tw = Basis.axis_angle(Vec3.RIGHT, cr_c * roll_fix) * tw;
             _body_roll = cr_c * roll_fix;
+            _air_croll = cr_c * (1.0 - roll_fix);   // (in the air the upper body's own roll against the laid-over bike)
             object hl0 = p.get("handL"), hr0 = p.get("handR");
             if (absf(tw_air) > 1e-3 && hl0 is Vec3 hl0v && hr0 is Vec3 hr0v && !standing)
             {
@@ -1303,14 +1305,19 @@ namespace Runout.Rider
             {
                 double reach = (L_UARM + L_FARM) * clampf(0.9 - 0.2 * S("armBend"), 0.55, 0.98);
                 reach = lerpf(reach, (L_UARM + L_FARM) * FACE_REACH, maxf(_face_k, clampf(_num(p, "flipExt"), 0.0, 1.0)));
-                reach = lerpf(reach, (L_UARM + L_FARM) * LEAN_REACH, maxf(clampf(absf(_body_roll) / 0.35, 0.0, 1.0), _stop_long));
+                // (the body's roll against the bike, on the ground or in the air: the arms reach long to the bars of a bike
+                // laid over under an upright body; and the shoulders are on the rolled torso. Without it, in the air the
+                // chest was pulled back over the tilted bars and the rider went over with the bike: the bike never moved
+                // under him)
+                double roll_all = _body_roll + _air_croll;
+                reach = lerpf(reach, (L_UARM + L_FARM) * LEAN_REACH, maxf(clampf(absf(roll_all) / 0.35, 0.0, 1.0), _stop_long));
                 reach = lerpf(reach, (L_UARM + L_FARM) * FLOAT_REACH, _fa);   // (air float: arms long, the chest isn't pulled down to the bars)
                 double worst = 0.0;
                 for (int si = 0; si < 2; si++)
                 {
                     double sd = si == 0 ? -1.0 : 1.0;
                     Vec3 tgt = si == 0 ? hl : hr;
-                    Vec3 shp = chest + Basis.axis_angle(Vec3.RIGHT, _body_roll) * new Vec3(-SHOULDER_BACK, -SHOULDER_DOWN, sd * S("shoulders"));
+                    Vec3 shp = chest + Basis.axis_angle(Vec3.RIGHT, roll_all) * new Vec3(-SHOULDER_BACK, -SHOULDER_DOWN, sd * S("shoulders"));
                     double over = shp.distance_to(tgt) - reach;
                     if (over > worst) worst = over;
                 }

@@ -219,6 +219,26 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       `Tools/run_in_editor.ps1 -Filter AudioTests` (reads Unity's mixed output). Not done: an AudioMixer asset (groups +
       snapshots; the mix is RideAudio's sliders for now), the player's freewheel presets (Stock hub), the recorded layers
       (chain rub, shifter clips, breathing), the Garmin beeps (no HUD yet), sounds in replays, trees / bushes as pass-bys.
+- [x] **Wallrides, one ride for every angle** (2026-11-29, user: "a smart transition based on angles, no matter what"; the
+      user's photos: a curved plank wall berm with ramped ends, a big near-vertical plank wall on a timber frame).
+      `Levels/WallRide.cs`: plan arc (`planRadius`), cross-section = a curved foot (`radius`) + a straight face (`faceDeg`),
+      ends ramped (`rampLen`, `endDeg`, `endHeight`), planks + posts / braces as the mesh, the exact surface as a triangle grid
+      for `IGround.cast`. Playground (z -160): `wallberm` (16 m, 2.6 m, 78 deg, curved round 9 m) and `wallride` (9 m, 3.4 m,
+      84 deg, square ends). **No separate wall mode** (the old `BikeSim.WallMode.cs` glued the bike on, ignored the controls and
+      launched it at the end: deleted): `Sim/BikeSim.Frame.cs` runs the normal ride in a frame tilted towards a surface steeper
+      than 45 deg (by the rest, eased 5 rad/s, about the bike), ground read along the frame's up by casting into the world
+      (walls via cast, land by marching land_height), gravity turned into the frame (`_fr_gy` for the springs; `_fr_df` /
+      `_fr_dl` = the frame's tilt along / across the travel added wherever the ride weighs the ground against gravity: slope,
+      bank, camber pull, lean need / fall, grip), the state turned in and back each step (the true velocity carried between
+      steps: rebuilt from a steep world pitch it blew up). Under 45 deg nothing is turned: SimTests reference traces identical
+      with `BMX_OLD_FRAME=1`. Air = the world's frame. Tests: `WallTests` (Temp/wall_test.txt "angle speed id": contact sheet
+      Logs/wall_sheet.png), SimTests `BODY_ONLY=1 WALLOLD=1 [WALL_KIND=berm WALL_ANGS=.. WALL_STEER=.. WALL_DETAIL=1]`.
+      Not done: landing onto a steep face from the air (the flight is the world's: reads as a cliff), overhangs, posts /
+      rocks on a face (none), not ridden by the user yet. The 3D rigid-body ride (`BikeSim.Body.cs`, `bodyPhysics` on the
+      PlaygroundWorld) is kept, off.
+- [x] **F8 ride log** (2026-11-29, Godot's F8): `Game/RideLog.cs` keeps the last 60 s of every physics step (state + every
+      input) in memory; F8 / pad right stick click (`SimHost`) writes `Logs/ridelogs/ride_<date>.csv` + `_notes.txt` (the
+      ride's log lines, crash reasons). Editor + development builds only.
 - Note: keep the project on a short path (D:\Runout): deep paths hit Windows' 260-character limit in HDRP's import.
 
 ## Commands

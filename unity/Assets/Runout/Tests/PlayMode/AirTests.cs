@@ -21,6 +21,41 @@ namespace Runout.Tests
         Quaternion _h0; bool _h0Set;
         double _hd0, _yawAcc; bool _hd0Set;
         readonly List<float> airAcc = new List<float>();
+        long _stepsPrev;
+        /// sideways tilt of a direction from the world's up, seen along the travel (deg, + = to the left)
+        static string _Segs(RiderView rv, BikeDraw draw)
+        {
+            var ids = new[] { HumanBodyBones.Hips, HumanBodyBones.Spine, HumanBodyBones.Chest, HumanBodyBones.UpperChest, HumanBodyBones.Neck, HumanBodyBones.Head };
+            string o = "";
+            Vector3 prev = Vector3.zero;
+            for (int i = 0; i < ids.Length; i++)
+            {
+                var t = rv.character.GetBoneTransform(ids[i]);
+                if (t == null) { o += "x,"; continue; }
+                Vector3 q = draw.rig.LeanLocal(GodotSpace.WorldPos(t));
+                if (i > 0) { Vector3 d = q - prev; o += $"{Mathf.Atan2(d.z, d.y) * Mathf.Rad2Deg:0}/{d.magnitude:0.00},"; }
+                prev = q;
+            }
+            return o;
+        }
+        static float _PoseRel(RiderView rv)
+        {
+            var d = rv.pose.J[1] - rv.pose.J[2];
+            return (float)(System.Math.Atan2(d.z, d.y) * 57.3);
+        }
+        static float _DrawRel(RiderView rv, BikeDraw draw)
+        {
+            Vector3 n = draw.rig.LeanLocal(GodotSpace.WorldPos(rv.character.GetBoneTransform(HumanBodyBones.Neck)));
+            Vector3 h = draw.rig.LeanLocal(GodotSpace.WorldPos(rv.character.GetBoneTransform(HumanBodyBones.Hips)));
+            Vector3 d = n - h;
+            return Mathf.Atan2(d.z, d.y) * Mathf.Rad2Deg;
+        }
+        static float _RollOf(Vector3 d, Vector3 fwd)
+        {
+            Vector3 left = Vector3.Cross(fwd, Vector3.up).normalized;
+            Vector3 q = d - fwd * Vector3.Dot(d, fwd);
+            return Mathf.Atan2(Vector3.Dot(q, left), q.y) * Mathf.Rad2Deg;
+        }
         Vector3 _hb1, _hb2, _pb1, _pb2; int _hbN; float _dtPrev = 0.016f; float _landT_pred = 9f;
 
         [UnityTest]
@@ -55,6 +90,7 @@ namespace Runout.Tests
             sim.reset_at(s.x, s.z, s.y);
             for (int i = 0; i < 3; i++) yield return null;
             sim.v = v0;
+            if (sim.body_mode) sim.body_reset();   // (the 3D ride keeps its own velocity: start it again at that speed)
 
             var draw = Object.FindFirstObjectByType<BikeDraw>();
             var rv = Object.FindFirstObjectByType<RiderView>();
@@ -113,6 +149,10 @@ namespace Runout.Tests
                     if (mode == "table") inp.set("body_lean", a < 0.6f ? 0.65 : 0.0);
                     if (mode == "turndown") { if (a < 0.6f) { inp.set("body_lean", 0.6); inp.set("body_fwd", 0.6); } }
                     if (mode == "nose") inp.set("body_fwd", a < 0.6f ? 1.0 : 0.0);
+                    // the keys, as a player: A / D held in the air (steer), the arrows (body lean) held
+                    if (mode == "keysteer") inp.set("steer", a < 0.7f ? 1.0 : 0.0);
+                    if (mode == "keylean") { inp.set("body_lean", a < 0.7f ? 0.75 : 0.0); inp.v.Remove("pad"); }
+                    if (mode == "keytap") { inp.set("body_lean", a > 0.1f && a < 0.25f ? 0.75 : 0.0); inp.v.Remove("pad"); }
                     if (mode == "circle") { inp.set("body_lean", 0.7 * Mathf.Sin(a * 6f)); inp.set("body_fwd", 0.7 * Mathf.Cos(a * 6f)); }
                     inp.set("pad", 1.0);
                 }
@@ -151,9 +191,9 @@ namespace Runout.Tests
                         bool near = landed ? t - landT < 0.5f : (air && _landT_pred < 0.35f);
                         if (near) { landJerkHead = Mathf.Max(landJerkHead, d2h); landJerkHips = Mathf.Max(landJerkHips, d2p); }
                         else if (air) { airJerkHead = Mathf.Max(airJerkHead, d2h); airAcc.Add(d2h); }
-                        if (near) log.AppendLine($"LANDLOG t={(landed ? t - landT : -_landT_pred):0.000} landed={landed} acc_head={d2h:0} acc_hips={d2p:0} m/s2 dt={Time.deltaTime * 1000f:0}ms");
+                        if (near) log.AppendLine($"LANDLOG t={(landed ? t - landT : -_landT_pred):0.000} landed={landed} acc_head={d2h:0} acc_hips={d2p:0} m/s2 dt={Time.deltaTime * 1000f:0}ms steps={host.Stepper.Steps - _stepsPrev} a={draw.AlphaNow:0.00} sy={sim.y:0.000} by={sim.body_y:0.000} hy={hb.y:0.000} py={pb.y:0.000} sf={sim.body_s_f:0.000} sr={sim.body_s_r:0.000} | phys y={sim.y:0.000} p={sim.pitch * 57.3:0.0} pd={sim.pitch_draw * 57.3:0.0} yd={sim.y_draw:0.000} cf={sim.c_f} cr={sim.c_r} air={sim.air} | draw y={draw.FollowPos.y:0.000} rigY={draw.rig.position.y:0.000} rigP={draw.rig.model.eulerAngles.z:0.0} hopN={sim.hop_nose * 57.3:0.0}");
                     }
-                    _hb2 = _hb1; _hb1 = hb; _pb2 = _pb1; _pb1 = pb; _hbN++; _dtPrev = Time.deltaTime;
+                    _hb2 = _hb1; _hb1 = hb; _pb2 = _pb1; _pb1 = pb; _hbN++; _dtPrev = Time.deltaTime; _stepsPrev = host.Stepper.Steps;
                     _landT_pred = (float)sim._land_t;
                 }
                 if (air && !landed) { elbowMin = Mathf.Min(elbowMin, elbow); barHipMin = Mathf.Min(barHipMin, barHip); }
@@ -169,7 +209,7 @@ namespace Runout.Tests
                     yawMax = Mathf.Max(yawMax, Mathf.Abs((float)(_yawAcc * Mathf.Rad2Deg)));
                     leanMax = Mathf.Max(leanMax, Mathf.Abs((float)(sim.bike_lean * Mathf.Rad2Deg)));
                     twMax = Mathf.Max(twMax, Mathf.Abs((float)(sim.air_tw * Mathf.Rad2Deg)));
-                    log.AppendLine($"AIRLOG t={airT:0.000} bike={bike:0.0} tilt={sim.air_tilt * Mathf.Rad2Deg:0.0} air_w={sim.air_w:0.00} torso={torso:0.0} hand={hand:0.0} elbow={elbow:0} barhip={barHip:0.00} y={sim.y:0.00} lean={sim.bike_lean * Mathf.Rad2Deg:0.0} tw={sim.air_tw * Mathf.Rad2Deg:0.0} lp={sim._land_pitch * Mathf.Rad2Deg:0.0} lt={sim._land_t:0.00} pro={sim.pro_flight} help={sim.air_help:0.00} own={sim._air_own:0.00}");
+                    log.AppendLine($"AIRLOG t={airT:0.000} bike={bike:0.0} tilt={sim.air_tilt * Mathf.Rad2Deg:0.0} air_w={sim.air_w:0.00} torso={torso:0.0} hand={hand:0.0} elbow={elbow:0} barhip={barHip:0.00} y={sim.y:0.00} lean={sim.bike_lean * Mathf.Rad2Deg:0.0} tw={sim.air_tw * Mathf.Rad2Deg:0.0} lp={sim._land_pitch * Mathf.Rad2Deg:0.0} lt={sim._land_t:0.00} pro={sim.pro_flight} help={sim.air_help:0.00} own={sim._air_own:0.00} bodyRoll={_RollOf(dd, fwd):0.0} bikeRoll={_RollOf(draw.rig.model.rotation * Vector3.up, fwd):0.0} simLean={sim.lean * Mathf.Rad2Deg:0.0} bankL={sim.bank_lean * Mathf.Rad2Deg:0.0} poseRel={_PoseRel(rv):0.0} drawRel={_DrawRel(rv, draw):0.0} segs={_Segs(rv, draw)} spineVsBike={_RollOf(Quaternion.Inverse(draw.rig.model.rotation) * rv.character.GetBoneTransform(HumanBodyBones.UpperChest).up, Vector3.right):0.0} neckVsBike={_RollOf(Quaternion.Inverse(draw.rig.model.rotation) * (neck - hips), Vector3.right):0.0} counter={sim.counter * Mathf.Rad2Deg:0.0} steer={sim.steer * Mathf.Rad2Deg:0.0}");
                 }
                 // shots from just before the lip through the landing
                 bool shoot = shot < shots && (air || (lipIn < 1.0 && !landed) || (landed && t - landT < 0.6f)) && t >= nextShot;
@@ -182,6 +222,11 @@ namespace Runout.Tests
                         Vector3 hp = rv.character.GetBoneTransform(HumanBodyBones.LeftHand).position;
                         cam.transform.position = hp + side * 4.5f + Vector3.up * 0.3f;
                         cam.transform.LookAt(hp);
+                    }
+                    else if (camMode == "back")
+                    {
+                        cam.transform.position = c - fwd * 6.5f + Vector3.up * 0.6f;
+                        cam.transform.LookAt(c);
                     }
                     else
                     {

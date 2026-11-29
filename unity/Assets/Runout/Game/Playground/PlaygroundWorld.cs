@@ -22,6 +22,13 @@ namespace Runout.Game
         public string startFeatureId = "";
         [Tooltip("metres before the feature to start")]
         public float startBack = 25f;
+        [Tooltip("the wallrides north of the lanes (ridden by the normal ride, tilted to steep faces: BikeSim.Frame.cs); start in front of one with startFeatureId wallberm / wallride")]
+        public bool wallrides = true;
+        [Tooltip("ride on the 3D rigid-body physics (BikeSim.Body.cs: real tyres, suspension, balance, walls) instead of the height-field ride")]
+        public bool bodyPhysics = false;
+
+        /// the wallrides (Levels/WallRide): exact surfaces the ride reads through IGround.cast (and height() for their foot)
+        public List<WallRide> Walls { get; private set; } = new List<WallRide>();
 
         public PlaygroundCourse Course { get; private set; }
         public IGround Ground => _ground;
@@ -54,7 +61,18 @@ namespace Runout.Game
         {
             _dirty = false;
             Course = new PlaygroundCourse(referenceLanes);
-            _ground = new PlaygroundGround(Course);
+            Walls = new List<WallRide>();
+            if (wallrides)
+            {
+                // south of the lanes (the designed jumps lane ends at z -104): open flat all round; the riding side faces -z
+                // wallride: as built with a generous curved foot (rolled onto from the ground); wallride_steep: the usual
+                // trail build, a 0.6 m foot (hop onto it)
+                // (on open flat ground south of the lanes) a wall berm: curved round the rider, its face easing in low at
+                // both ends and twisting up to 78 deg in the middle; and a big wall: 3.4 m, 84 deg, a long curved transition
+                Walls.Add(new WallRide(-10.0, -160.0, 0.0, 16.0, 2.6, 78.0, 2.0) { id = "wallberm", planRadius = 9.0, rampLen = 5.0, endDeg = 18.0, endHeight = 0.3 });
+                Walls.Add(new WallRide(30.0, -160.0, 0.0, 9.0, 3.4, 84.0, 2.4) { id = "wallride", rampLen = 1.0, endDeg = 70.0, endHeight = 3.0 });
+            }
+            _ground = new PlaygroundGround(Course, Walls);
             EnsureMaterials();
             Clear(true);
             _fixedRoot = Root("Playground (generated)");
@@ -63,6 +81,7 @@ namespace Runout.Game
             AddMesh(_fixedRoot, "Plane", PlaneMesh());
             BuildRocks(_fixedRoot, Course.rocks);
             BuildPosts(_fixedRoot, Course.feats);
+            foreach (var w in Walls) BuildWall(_fixedRoot, w);
             RebuildPlaced();
         }
 
@@ -96,10 +115,28 @@ namespace Runout.Game
         public V3 Spawn()
         {
             if (Course == null) Rebuild();
+            // a wallride: on the flat, 14 m out, aimed at its first third at 20 deg (the start of a glancing wallride)
+            foreach (var w in Walls)
+                if (!string.IsNullOrEmpty(startFeatureId) && startFeatureId == w.id) return WallSpawn(w, 20.0, 14.0);
             Feature f = null;
             if (startAt != null && startAt.placed != null) f = startAt.placed.feat;
             else if (!string.IsNullOrEmpty(startFeatureId)) f = Course.feature_by_id(startFeatureId);
             return f != null ? Course.spawn_for(f, startBack) : Course.default_spawn();
+        }
+
+        /// (x, heading, z) in sim coordinates: `back` m from the wall's transition foot, aimed at its first third at `angleDeg`
+        public static V3 WallSpawn(WallRide w, double angleDeg, double back)
+        {
+            double a = angleDeg * System.Math.PI / 180.0;
+            // aim at a third of the way along, where the transition meets the ground, coming in at angleDeg to the wall
+            double ta = w.length * 0.35;
+            w.At(ta, w.radius, 0, out double tx, out _, out double tz);
+            w.DirAt(ta, out double ax, out double az);
+            w.OutAt(ta, out double ox, out double oz);
+            double dx = System.Math.Cos(a) * ax - System.Math.Sin(a) * ox, dz = System.Math.Cos(a) * az - System.Math.Sin(a) * oz;
+            double sx = tx - dx * back, sz = tz - dz * back;
+            double hd = System.Math.Atan2(-dz, dx);   // forward = (cos h, 0, -sin h)
+            return new V3(sx, hd, sz);
         }
 
         // ---- drawing ------------------------------------------------------------------------------------------
@@ -289,6 +326,39 @@ namespace Runout.Game
             return m;
         }
 
+        Material _wallMat;
+        /// a wallride: its exact surface as a mesh (sim -> Unity: z mirrored), plywood-coloured, double sided
+        void BuildWall(Transform parent, WallRide w)
+        {
+            var vs = new List<V3>(); var ns = new List<V3>(); var ts = new List<int>();
+            w.Mesh(vs, ns, ts, 32);
+            var V = new Vector3[vs.Count]; var N = new Vector3[ns.Count]; var UV = new Vector2[vs.Count];
+            for (int i = 0; i < vs.Count; i++)
+            {
+                V[i] = new Vector3((float)vs[i].x, (float)vs[i].y, (float)-vs[i].z);
+                N[i] = new Vector3((float)ns[i].x, (float)ns[i].y, (float)-ns[i].z);
+                UV[i] = new Vector2((float)(vs[i].x + vs[i].z), (float)vs[i].y);
+            }
+            for (int i = 0; i + 2 < ts.Count; i += 3) { int t = ts[i + 1]; ts[i + 1] = ts[i + 2]; ts[i + 2] = t; }   // (the mirror flips the winding)
+            var m = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32, hideFlags = HideFlags.DontSave };
+            m.vertices = V; m.normals = N; m.uv = UV; m.SetTriangles(ts, 0); m.RecalculateBounds();
+            if (_wallMat == null)
+            {
+                _wallMat = new Material(Shader.Find("HDRP/Lit")) { hideFlags = HideFlags.DontSave };
+                _wallMat.SetColor("_BaseColor", new Color(0.72f, 0.58f, 0.40f));
+                _wallMat.SetTexture("_BaseColorMap", _mats[0].GetTexture("_BaseColorMap"));
+                _wallMat.SetTextureScale("_BaseColorMap", new Vector2(0.2f, 0.2f));
+                _wallMat.SetFloat("_Smoothness", 0.25f);
+                _wallMat.SetFloat("_DoubleSidedEnable", 1f);
+                _wallMat.SetFloat("_CullMode", 0f);
+                HDMaterial.ValidateMaterial(_wallMat);
+            }
+            var go = new GameObject("Wallride " + w.id) { hideFlags = HideFlags.DontSave | HideFlags.NotEditable };
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = m;
+            go.AddComponent<MeshRenderer>().sharedMaterial = _wallMat;
+        }
+
         void BuildRocks(Transform parent, List<Rock> rocks)
         {
             if (rocks == null || rocks.Count == 0) return;
@@ -346,14 +416,29 @@ namespace Runout.Game
     public sealed class PlaygroundGround : IGround
     {
         readonly PlaygroundCourse _c;
+        readonly List<WallRide> _walls;
         static readonly List<GdDict> NONE = new List<GdDict>();
-        public PlaygroundGround(PlaygroundCourse c) { _c = c; }
+        public PlaygroundGround(PlaygroundCourse c, List<WallRide> walls = null) { _c = c; _walls = walls ?? new List<WallRide>(); }
 
-        public double height(double x, double z) => _c.height_rocks(x, z);
-        public double deck_height(double x, double z) => _c.height(x, z);
-        public double top_height(double x, double z) => _c.height_rocks(x, z);
+        /// the course's height with the wallrides' feet on it (the transition's lower part; their tops)
+        double Walls(double x, double z, double h)
+        {
+            for (int i = 0; i < _walls.Count; i++)
+            {
+                double wh = _walls[i].Height(x, z);
+                if (!double.IsNaN(wh) && wh > h) h = wh;
+            }
+            return h;
+        }
+
+        public double height(double x, double z) => Walls(x, z, _c.height_rocks(x, z));
+        /// the course alone (the wallrides answer cast())
+        public double land_height(double x, double z) => _c.height_rocks(x, z);
+        public double deck_height(double x, double z) => Walls(x, z, _c.height(x, z));
+        public double top_height(double x, double z) => Walls(x, z, _c.height_rocks(x, z));
         public long surface(double x, double z)
         {
+            foreach (var w in _walls) { double wh = w.Height(x, z); if (!double.IsNaN(wh) && wh > 0.01) return w.surface; }
             int sf = _c.surface_at(x, z);
             if (sf >= 0) return sf;
             return _c.is_dirt(x, z) ? 1 : 0;
@@ -376,6 +461,19 @@ namespace Runout.Game
             return _near;
         }
 
-        public RayHit cast(V3 origin, V3 dir, double max_dist) => new RayHit { hit = false };
+        /// the wallrides' exact surfaces (the land itself is a height field: it never answers here)
+        public RayHit cast(V3 origin, V3 dir, double max_dist)
+        {
+            RayHit best = new RayHit { hit = false, distance = double.MaxValue };
+            for (int i = 0; i < _walls.Count; i++)
+            {
+                var w = _walls[i];
+                if (!w.Near(origin.x, origin.z, max_dist + 1.0)) continue;
+                var h = w.Cast(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, max_dist);
+                if (h.hit && h.distance < best.distance) best = h;
+            }
+            if (!best.hit) best.distance = 0.0;
+            return best;
+        }
     }
 }

@@ -61,6 +61,8 @@ namespace Runout.World
             return l;
         }
         public RayHit cast(V3 origin, V3 dir, double max_dist) => new RayHit { hit = false };
+        /// the land the 3D ride marches its tyre rays on (rock domes and ruts in it, as height() has them)
+        public double land_height(double x, double z) => height(x, z);
 
         /// where a ride starts: `along` metres down the trail, on its centreline, facing down it.
         /// Returns (x, z, heading) in sim coordinates (heading 0 = +x, forward = (cos h, 0, -sin h)).
