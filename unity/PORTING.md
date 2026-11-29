@@ -387,6 +387,11 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       HDRP's buffers: pixel row 0 = the BOTTOM of the screen (the ray in the march / composite). Test `Tools/run_in_editor.ps1
       -Filter DustTests` (dust_*.png, DUSTTEST lines; Temp/dust_test.txt "secs kmh"). Not done: puddles damping the dust (no CPU
       puddle_at yet), snow, the grains' motion vectors (TAA can smear fast grit), cloud shadows on the dust, GPU cost not measured.
+- [x] **Narrower trails** (2026-11-29, user: "they are for a car, we have cycling off-road tracks"): `TrailCourse.WIDTH`
+      half-widths start / road / jump / finish 3.0 / 2.7 / 2.5 / 3.0 -> 1.8 / 1.4 / 1.8 / 1.8 m (road 5.4 -> 2.8 m wide);
+      switchbacks, esses, rocks and the forest singletrack unchanged. Berms, tape, flags, signs, rocks, grass, racing line
+      follow `W`. Every world's trail differs from Godot's now (world_ref check, if re-dumped). `BMX_OLD_ROADWIDTH=1` =
+      before. Not looked at in Unity yet; built jumps keep their own 1.9 m half-width.
 - Note: keep the project on a short path (D:\Runout): deep paths hit Windows' 260-character limit in HDRP's import.
 
 ## Commands

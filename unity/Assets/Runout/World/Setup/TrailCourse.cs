@@ -13,7 +13,12 @@ namespace Runout.World
     {
         public const double STEP = 2.0;
         public const int START = 0, ROAD = 1, SWITCH = 2, ESSES = 3, ROCKS = 4, JUMP = 5, FINISH = 6, FOREST = 7;
-        public static readonly double[] WIDTH = { 3.0, 2.7, 1.35, 1.45, 1.7, 2.5, 3.0, 0.35 };
+        // half-widths per kind (m). 2026-11-29 (user: "they are for a car, we have cycling off-road tracks"): start / road /
+        // jump / finish narrowed to bike-trail size (were 3.0 / 2.7 / 2.5 / 3.0 = a 5-6 m car road); the thin kinds
+        // (switchbacks, esses, rocks, forest singletrack) unchanged. BMX_OLD_ROADWIDTH=1 = before (Godot's).
+        public static readonly double[] WIDTH = WorldFlags.Env("BMX_OLD_ROADWIDTH") is { Length: > 0 }
+            ? new[] { 3.0, 2.7, 1.35, 1.45, 1.7, 2.5, 3.0, 0.35 }
+            : new[] { 1.8, 1.4, 1.35, 1.45, 1.7, 1.8, 1.8, 0.35 };
         public static readonly double[] BERM = { 0.0, 0.45, 1.0, 0.9, 0.3, 0.0, 0.0, 1.8 };
         public const double CELL = 16.0;
         public const double QR = 19.0;
