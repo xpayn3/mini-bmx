@@ -1,0 +1,201 @@
+// Drawing the dust (port of godot/shaders/smoke/smoke_march.glsl + smoke_taa.glsl, the same look):
+//   March (half resolution): raymarch the sim's light volume for every half-res pixel (which of the 4 full-res pixels it
+//     stands for rotates every frame), with empty-space skipping, noise erosion of the edges, sun through the dust
+//     (3-octave multiple scattering, Henyey-Greenstein), sky light; out: premultiplied dust + the distances.
+//   Taa: blended with last frame reprojected, clamped to this frame's neighbourhood.
+// The composite (full resolution, depth aware) is a pixel pass in SmokeDraw.shader. Driven by Game/Fx/SmokePass.cs.
+// Everything here is in Unity world space (current floating origin); radiance is NOT pre-exposed (the composite does it).
+#pragma kernel March
+#pragma kernel Taa
+
+SamplerState linearClampSampler;
+SamplerState pointClampSampler;
+SamplerState linearRepeatSampler;
+
+float4 _CamPos;      // xyz camera, w frame number
+float4 _CamRight;    // xyz, w tan(half fov x)
+float4 _CamUp;       // xyz, w tan(half fov y)
+float4 _CamFwd;      // xyz
+float4 _PrevPos, _PrevRight, _PrevUp, _PrevFwd;
+float4 _OriginHm;    // grid corner x, z (Unity world), heightmap cells, -
+float4 _SizeStep;    // grid size m (x, y, z), march step (m)
+float4 _BoxMin;      // xyz, extinction
+float4 _BoxMax;      // xyz, -
+float4 _SunDir;      // xyz toward the sun, detail amount
+float4 _SunCol;      // rgb, max steps
+float4 _AmbCol;      // rgb, history weight of this frame (1 = no history)
+float4 _DustCol;     // rgb
+float4 _Drift;       // xyz detail drift (m)
+float4 _Sizes;       // full w, h, half w, h
+
+Texture2D<float> _EyeDepth;      // full res: linear eye depth of the scene (SmokeDraw pass 0)
+Texture3D<float4> _Light;        // r density, g sun through dust, b sky
+Texture3D<float4> _ColV;         // dust colour (premultiplied by a)
+Texture3D<float> _OccT;          // occupancy bricks
+Texture2D<float> _Hmap;          // the ground under the grid (33 x 33)
+Texture3D<float> _Detail;        // tiling noise
+RWTexture2D<float4> _OutDust;
+RWTexture2D<float2> _OutDist;    // x: reprojection distance, y: surface distance
+
+float3 rayDir(float2 uv)
+{
+    float2 s = uv * 2.0 - 1.0;   // (HDRP's buffers: pixel row 0 is the bottom of the screen)
+    return normalize(_CamFwd.xyz + s.x * _CamRight.w * _CamRight.xyz + s.y * _CamUp.w * _CamUp.xyz);
+}
+float hg(float c, float g)
+{
+    float g2 = g * g;
+    return (1.0 - g2) / pow(max(1.0 + g2 - 2.0 * g * c, 1e-4), 1.5);
+}
+float ground(float2 g)
+{
+    float hm = _OriginHm.z;
+    return _Hmap.SampleLevel(linearClampSampler, (g * hm + 0.5) / (hm + 1.0), 0);
+}
+float detail(float3 q) { return _Detail.SampleLevel(linearRepeatSampler, q, 0); }
+
+[numthreads(8, 8, 1)]
+void March(uint3 gid : SV_DispatchThreadID)
+{
+    int2 hp = int2(gid.xy);
+    int2 hs = int2(_Sizes.zw);
+    if (any(hp >= hs)) return;
+    float2 full = _Sizes.xy;
+    int fr = (int)_CamPos.w;
+    int2 sub = int2(fr & 1, (fr >> 1) & 1);
+    int2 fp = min(hp * 2 + sub, int2(full) - 1);
+    float2 uv = (float2(fp) + 0.5) / full;
+    float3 ro = _CamPos.xyz;
+    float3 rd = rayDir(uv);
+    float tsurf = _EyeDepth[fp] / max(dot(rd, _CamFwd.xyz), 1e-3);
+    float3 inv = 1.0 / rd;
+    float3 t0 = (_BoxMin.xyz - ro) * inv, t1 = (_BoxMax.xyz - ro) * inv;
+    float3 tn = min(t0, t1), tf = max(t0, t1);
+    float ta = max(max(max(tn.x, tn.y), tn.z), 0.05);
+    float tb = min(min(tf.x, tf.y), tf.z);
+    float3 origin = float3(_OriginHm.x, 0.0, _OriginHm.y);
+    float3 size_m = _SizeStep.xyz;
+    float step_m = _SizeStep.w;
+    float ext = _BoxMin.w;
+    float detail_amt = _SunDir.w;
+    float3 sun_dir = _SunDir.xyz;
+    float3 drift = _Drift.xyz;
+    tb = min(tb, tsurf);
+    float3 col = 0.0;
+    float T = 1.0;
+    float tw = 0.0, wsum = 0.0;
+    if (tb > ta)
+    {
+        float cth = dot(rd, sun_dir);
+        float jit = frac(52.9829189 * frac(dot(float2(hp) + (fr % 64) * float2(5.588238, 5.588238), float2(0.06711056, 0.00583715))));
+        float t = ta + step_m * jit;
+        int maxs = (int)_SunCol.w;
+        [loop] for (int i = 0; i < maxs; i++)
+        {
+            if (t >= tb) break;
+            float3 p = ro + rd * t;
+            float2 g = (p.xz - origin.xz) / size_m.xz;
+            float ds = step_m * 2.5;
+            if (all(g > 0.0) && all(g < 1.0))
+            {
+                float gr = ground(g);
+                float gy = (p.y - gr) / size_m.y;
+                if (gy >= 1.0)
+                {
+                    if (rd.y >= 0.0) { if (rd.y > 0.3 || p.y > _BoxMax.y - 0.3) break; }
+                    else ds = max(ds, (gy - 1.0) * size_m.y / -rd.y * 0.5);
+                }
+                else if (gy > 0.0 && _OccT.SampleLevel(pointClampSampler, float3(g.x, gy, g.y), 0) < 0.004)
+                {
+                    ds = 1.2;
+                }
+                else if (gy > 0.0 && gy < 1.0)
+                {
+                    float4 s = _Light.SampleLevel(linearClampSampler, float3(g.x, gy, g.y), 0);
+                    float d = s.r;
+                    float n = 0.5;
+                    if (d > 0.004)
+                    {
+                        float3 q = p - drift;
+                        n = detail(q * 0.13 + 0.71) * 0.36 + detail(q * 0.37) * 0.34 + detail(q * 0.95 + 0.37) * 0.18 + detail(q * 2.3 + 0.19) * 0.12;
+                        d *= clamp(1.0 + (d * 1.6 - n) * 3.0 * detail_amt, 0.0, 2.2);
+                    }
+                    if (d > 0.004)
+                    {
+                        ds = step_m;
+                        float a = 1.0 - exp(-d * ext * ds);
+                        float3 ps = p + sun_dir * 0.28;
+                        float2 gs = (ps.xz - origin.xz) / size_m.xz;
+                        float dsn = _Light.SampleLevel(linearClampSampler, float3(gs.x, (ps.y - gr) / size_m.y, gs.y), 0).r;
+                        float3 qs = ps - drift;
+                        float ns = detail(qs * 0.37) * 0.6 + detail(qs * 0.95 + 0.37) * 0.4;
+                        dsn *= clamp(1.0 + (dsn * 1.6 - ns) * 3.0 * detail_amt, 0.0, 2.2);
+                        float occl = exp(-dsn * ext * 0.45);
+                        float powder = lerp(1.0, 1.0 - exp(-d * 3.0), 0.45);
+                        float4 cv = _ColV.SampleLevel(linearClampSampler, float3(g.x, gy, g.y), 0);
+                        float3 dcol = lerp(_DustCol.rgb, cv.rgb / max(cv.a, 1e-3), saturate(cv.a));
+                        float ts = s.g * occl;
+                        float ms = 0.0;
+                        float oa = 1.0, ob = 1.0, oc = 1.0;
+                        [unroll] for (int o = 0; o < 3; o++)
+                        {
+                            ms += oa * pow(max(ts, 1e-5), ob) * lerp(hg(cth, 0.55 * oc), hg(cth, -0.2 * oc), 0.35);
+                            oa *= 0.38; ob *= 0.45; oc *= 0.5;
+                        }
+                        float3 L = dcol * (_SunCol.rgb * (ms * powder * (1.25 - n * 0.7)) + _AmbCol.rgb * (0.3 + 0.7 * s.b) + _SunCol.rgb * 0.04);
+                        col += T * a * L;
+                        tw += T * a * t; wsum += T * a;
+                        T *= 1.0 - a;
+                        if (T < 0.01) break;
+                    }
+                }
+            }
+            t += ds;
+        }
+    }
+    _OutDust[hp] = float4(col, 1.0 - T);
+    float trep = wsum > 0.05 ? tw / wsum : tsurf;
+    _OutDist[hp] = float2(min(trep, 6e4), min(tsurf, 6e4));
+}
+
+RWTexture2D<float4> _CurDust;
+RWTexture2D<float2> _CurDist;
+Texture2D<float4> _Hist;
+RWTexture2D<float4> _OutHist;
+
+[numthreads(8, 8, 1)]
+void Taa(uint3 gid : SV_DispatchThreadID)
+{
+    int2 hp = int2(gid.xy);
+    int2 hs = int2(_Sizes.zw);
+    if (any(hp >= hs)) return;
+    float4 c = _CurDust[hp];
+    float4 mn = c, mx = c;
+    for (int y = -1; y <= 1; y++)
+        for (int x = -1; x <= 1; x++)
+        {
+            float4 nb = _CurDust[clamp(hp + int2(x, y), 0, hs - 1)];
+            mn = min(mn, nb); mx = max(mx, nb);
+        }
+    float k = _AmbCol.w;
+    float4 res = c;
+    if (k < 0.999)
+    {
+        float2 uv = (float2(hp) + 0.5) / float2(hs);
+        float t = _CurDist[hp].x;
+        float3 w = _CamPos.xyz + rayDir(uv) * t;
+        float3 rel = w - _PrevPos.xyz;
+        float z = dot(rel, _PrevFwd.xyz);
+        if (z > 0.01)
+        {
+            float2 s = float2(dot(rel, _PrevRight.xyz) / (z * _PrevRight.w), dot(rel, _PrevUp.xyz) / (z * _PrevUp.w));
+            float2 puv = s * 0.5 + 0.5;
+            if (all(puv > 0.0) && all(puv < 1.0))
+            {
+                float4 hh = clamp(_Hist.SampleLevel(linearClampSampler, puv, 0), mn, mx);
+                res = lerp(hh, c, k);
+            }
+        }
+    }
+    _OutHist[hp] = res;
+}

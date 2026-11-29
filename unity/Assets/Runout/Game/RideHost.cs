@@ -33,13 +33,16 @@ namespace Runout.Game
         {
             bool broke = onSmash != null && onSmash(c, vel, pos);
             // wooden planks breaking (a torn tape is silent; Godot Game.smash)
+            if (broke && c.has("fence")) dust?.Smash(pos);
             if (broke && audio != null && c.has("fence")) audio.WoodCrash(System.Math.Clamp(System.Math.Sqrt(vel.x * vel.x + vel.z * vel.z) / 12.0, 0.3, 1.5));
             return broke;
         }
         /// the ride's procedural sound (Game/Audio/RideAudio), null = silent
         public RideAudio audio;
+        /// the ride's dust, grit and clods (Game/Fx/RideDust), null = none
+        public RideDust dust;
         public void rock_chips(GdDict c) { }
-        public void burst(V3 pos, long n, long surf, double power) { }
+        public void burst(V3 pos, long n, long surf, double power) => dust?.Burst(pos, n, surf, power);
         /// the crash (Godot Game.start_crash): the physics' crash state, then our crashed-bike body and the ragdoll
         public CrashView crash;
         public System.Action<string> onCrash;            // (the rider: the ragdoll starts from his pose)
@@ -67,9 +70,10 @@ namespace Runout.Game
         public void on_landing(double air_time, double impact)
         {
             if (audio != null && air_time > 0.15) audio.Landing(impact, sim.land_yaw);
+            dust?.Landing(air_time, impact);
         }
         public void on_bad_landing(double k) { }
-        public void ride_fx(double dt, V3 f, double va, bool in_water) { }
+        public void ride_fx(double dt, V3 f, double va, bool in_water) => dust?.RideFx(dt, f, va, in_water);
         public void log(string text) { Debug.Log(text); RideLog.Note(text); }
         public void crashlog_note(string text) => Debug.Log(text);
         public void crash_body_step(BikeSim s, double dt, RideInput inp)
