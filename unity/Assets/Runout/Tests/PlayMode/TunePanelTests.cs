@@ -31,6 +31,15 @@ namespace Runout.Tests
             Debug.Log($"TUNETEST feelGrip {feel} -> {feel + 0.3}: ride grip {grip0:0.####} -> {grip1:0.####}");
             Assert.Greater(grip1, grip0 + 1e-6, "moving Feel > Grip changes the grip the physics reads");
             typeof(TunePanel).GetMethod("Toggle", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(panel, null);
+            // the new pose sliders reach the rider (they go through the rider's style each frame)
+            t.set_value("floatTorso", 0.3);
+            yield return null; yield return null;
+            var rv = Object.FindFirstObjectByType<RiderView>();
+            if (rv != null) Assert.AreEqual(0.3, rv.pose.style["floatTorso"], 1e-9, "Air float: rider sliders reach the pose");
+            t.set_value("floatTorso", 0.52);
+            // show the air-float rows in the shot
+            var sf = (UnityEngine.UIElements.TextField)typeof(TunePanel).GetField("_search", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(panel);
+            if (sf != null) sf.value = "float";
             float w = 0f; while (w < 4f) { w += Time.unscaledDeltaTime; yield return null; }   // (the editor compiles the UI shaders async: cyan first)
             yield return new WaitForEndOfFrame();
             var shot = ScreenCapture.CaptureScreenshotAsTexture();

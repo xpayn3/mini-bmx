@@ -102,6 +102,45 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       Not done: a long-cage (Eagle-class) mech for 10-52+ cassettes (the HDA's "built" rd_type 0 is the way), a
       procedural cassette per build (the wheel's is fixed), the ring mesh for other chainrings, the physics changing
       gear before the chain has climbed (it switches at once), shift clips + the mech load only in the editor.
+- [x] **Air float** (2026-11-29, from Shuttle Bums' reels frame by frame: the bike swings 60-120 deg through a flight under a
+      rider who stays upright and compact). Sim (`BikeSim`, air block): hands off the bike no longer holds its take-off attitude
+      for `airAimDelay` and then snaps to the landing: it turns all through the flight by how far along the predicted flight it is
+      (`airFloat` 1, 0 = old), the nose let up `AIR_FLOAT_PULL` off the lip first, the bike-vs-body spring stiffer
+      (`AIR_FLOAT_K` 34) and a little underdamped (`AIR_FLOAT_ZETA` 0.6, dead-beat again for the landing); `airTilt` 0.45 -> 0.9
+      rad (the old cap kept the bike from ever reaching the landing slope; TuneDefs.g.cs is hand-edited now). Pose (`RiderPose`):
+      in the air the torso holds `FLOAT_TORSO` 0.42 rad forward of upright IN THE WORLD whatever the bike does (it folded ~65 deg
+      over the bars once the pop's stand-tall wore off), the body levels 0.8 of the bike's pitch both ways, the tuck drops the hips
+      0.24 m with the chest up, arms may reach 0.95 of their length. Matched to the slow-motion side view in
+      `GameResearch/jump/...hLL72gTTkqI...` (13:52-14:05, neutral + pop): torso in the world = 30 deg - 0.7 x the bike's pitch
+      (upright behind a +45 deg bike off the lip, ~30 deg at the peak, ~50 deg pushing it down for the landing), never hung back
+      past -5 deg; the body levels about the feet (hips over the pedals); the tuck waits until the bike comes round from
+      steep (0.25 .. 0.7 rad).
+      **Hands roll on the grips** (same day): `RiderPose.orient_grip` held each hand at one angle to the bar (the wrist bent
+      up to 51 deg first); now the hand rolls round the grip with the forearm (`GRIP_ROLL` 0.65 of its angle about the bar, the
+      wrist the rest) and angles along it as the elbow goes in / out (`GRIP_DEV` 0.35, max 0.3 rad); the knuckles orbit the
+      bar with it. `BMX_OLD_HANDROLL` = before. `AirTests` option `cam=hand`: a long-lens close-up of the left hand, no motion
+      blur / depth of field on the test camera.
+      **Bars out in front** (same day, user: "weird arm bends, handlebar between the hips"): with the bike steep (take-off, early
+      air) under an upright body the bars swung back to the hips and the elbows folded to 45 deg. `RiderPose` now moves the
+      whole body straight back in the world (keeps its height) until the arms are `FLOAT_ARM_MIN` 0.8 straight and the hips
+      `FLOAT_HIP_BAR` 0.5 m clear of the bar; weight `_bar_lim` comes on fast at the lip / in the air (25 /s), off gently; the
+      hips box grows with it (x to -0.95, y to 1.6: "back" is up the bike's frame when it points up). Pushing along the
+      shoulder line was tried: it pushed him down under the bars. dj_video pop: elbow min 45 -> 75 deg, hands-hips min
+      0.16 -> 0.26 m; dtable_43 0.40 m. AirTests prints `elbow min` / `hands-hips min`.
+      **Sliders for all of it** (same day): P panel groups **Air float** (airFloat, airFloatPull, airFloatK, airFloatZeta,
+      camAirLoose), **Air float: rider** (floatTorso, floatTorsoK, floatTorsoMin, floatLevel, floatTuckFrom / To, floatHipDown,
+      floatHipBack, floatChest, floatReach, floatArmMin, floatHipBar), **Slow jumps** (slowJumpFrom / To, slowJumpPre / Sink /
+      Tall), **Hands on bars** (gripRoll, gripDev, gripDevMax); defaults = the values above. The pose ones are `RiderPose.TUNED`
+      (style keys), copied from the Tune into the pose's style every frame by RiderView, so they're live; the sim / camera ones
+      are read with `T.get`. The panel's group tabs no longer shrink under the list (they overlapped once wrapped to 6 rows).
+      Also: 8944e61 had re-exported dh.ride.txt from Godot with the 9-50T cassette (the SRAM mech can't run it: "MECH CAN'T RUN
+      THIS CASSETTE"); back to 10-24. Slow jumps (below 7.5 .. 11.5 m/s): tall approach on
+      straight legs, a light pump (preload pose x0.3, legs' sink x0.4), the deep load only for fast, long jumps. Camera: follow
+      springs x `airLoose` 0.55 in the air. `BMX_OLD_AIRFLOAT` / `BMX_OLD_SLOWJUMP` = before. Test `AirTests.JumpSideView`
+      (options in Temp/air_test.txt: id, v, mode none / pop / back / fwd / whip / circle): side-view contact sheet
+      Logs/air_<id>_<mode>.png + AIRLOG lines. dtable_43 hands off: torso max 69 -> 40 deg; dj_video: bike 57 deg off the lip,
+      turned 45 deg down against the body by touch-down. Not ridden by the user yet; roll (whip / tabletop) body steadiness not
+      changed beyond what was there.
 - [x] **Trail surface** (2026-11-28): Godot's ground.gdshader road on Unity's terrain. `RunoutTerrain.shadergraph` = HDRP's own
       terrain graph + one Custom Function node (`Shaders/Terrain/RunoutRoad.hlsl`), built by `Tools/build_terrain_graph.py`
       (re-run after an HDRP upgrade). Per near tile `World/Ground/RoadBake.cs` bakes the trail frame on the streaming workers

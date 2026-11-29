@@ -591,6 +591,8 @@ namespace Runout.Game
             // default as in Godot; they may turn the bike under the body (clips.riderXf, drawn through RP / RD)
             clips.SetCrankPivot(rig.crank_n != null ? V(rig.LeanLocal(GodotSpace.WorldPos(rig.crank_n))) : new Vec3(0, 0.3, 0));
             clips.Apply(dt, st, pi);
+            // the pose knobs that are sliders (P panel: Air float: rider, Slow jumps, Hands on bars): live from the tune
+            foreach (var kd in RiderPose.TUNED) if (T.v.TryGetValue(kd.key, out var tv)) pose.style[kd.key] = tv;
             pose.update_pose(dt, pi);
             var pkd = pi.TryGetValue("pk", out object pko) ? pko as Dictionary<string, double> : null;
             double pkGrip = 0, pkPull = 0;
