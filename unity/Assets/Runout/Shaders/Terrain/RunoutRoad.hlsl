@@ -140,7 +140,7 @@ float rd_prof(float o, float4 E, float4 F, float minBank)
     return p;
 }
 
-void RunoutRoad_float(float3 BaseColor, float3 NormalTS, float Smoothness, float Occlusion, float LandHeight, float3 PosAbs, float3 PosRWS, float3 NormalWS, float2 UV,
+void RunoutRoadBase(float3 BaseColor, float3 NormalTS, float Smoothness, float Occlusion, float LandHeight, float3 PosAbs, float3 PosRWS, float3 NormalWS, float2 UV,
                       out float3 OutColor, out float3 OutNormal, out float OutSmooth, out float OutAO)
 {
     OutColor = BaseColor; OutNormal = NormalTS; OutSmooth = Smoothness; OutAO = Occlusion;
@@ -598,6 +598,139 @@ void RunoutRoad_float(float3 BaseColor, float3 NormalTS, float Smoothness, float
         else OutColor = float3(dbgSt, dbgLw, dbgFace);                           // 7: shoulder stones, forest litter, bank face
         OutSmooth = 0.0;
     }
+#endif
+}
+
+// ==== ruts + tyre prints (RutView / RutField; Godot shaders/ruts.gdshaderinc), everywhere near the rider, on the trail
+// and off it. A toroidal window round the rider (5 cm texels): _RutA = (depth m (+ dug, - lip), signed distance to the
+// prints' edge (m, < 0 inside, 9 = none), strength, blood), _RutB = (skid smear, cos 2a * 0.5 + 0.5, sin 2a * 0.5 + 0.5).
+// _RutWin = (x0, z0 (Godot), size m, on), _RutCtr = (rider x, z (Godot), fade starts, fade ends).
+TEXTURE2D(_RutA); TEXTURE2D(_RutB);
+TEXTURE2D(_RutTread); SAMPLER(sampler_RutTread);
+float4 _RutWin;
+float4 _RutCtr;
+
+// a true bilinear blend of four texels, toroidal (the prints' edge is a signed distance field: the hardware's filtering
+// drew it as a staircase of cells in Godot)
+float4 rut_load(TEXTURE2D(t), float2 xz)
+{
+    uint w, h;
+    t.GetDimensions(w, h);
+    int n = (int)w;
+    float2 q = xz / (_RutWin.z / (float)n) - 0.5;
+    int2 i = (int2)floor(q);
+    float2 f = q - (float2)i;
+    int2 i0 = ((i % n) + n) % n, i1 = (((i + 1) % n) + n) % n;
+    float4 a = LOAD_TEXTURE2D(t, i0), b = LOAD_TEXTURE2D(t, int2(i1.x, i0.y));
+    float4 c = LOAD_TEXTURE2D(t, int2(i0.x, i1.y)), d = LOAD_TEXTURE2D(t, i1);
+    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+}
+
+float rut_depth(float2 xz) { return rut_load(_RutA, xz).r; }
+
+float rut_vnoise(float2 p)
+{
+    float2 i = floor(p), f = frac(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = rd_hash2(i).x, b = rd_hash2(i + float2(1, 0)).x, c = rd_hash2(i + float2(0, 1)).x, d = rd_hash2(i + float2(1, 1)).x;
+    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+}
+
+// the prints at a point: x = how much of the ground is print (0..1), y = tread depth 0..1 (the knobs' dimples, their
+// average where a pixel is too big for them), z = the lip of pushed-out soil, w = blood. px = the pixel's size on the
+// ground (m). kslope = the knob rows' surface slope (Godot x / z)
+float4 rut_prints(float2 xz, float px, out float2 kslope)
+{
+    kslope = 0;
+    float4 o = float4(0, 0.35, 0, 0);
+    float4 s = rut_load(_RutA, xz);
+    float e = s.g;
+    if (e < 0.5 * px && s.b > 0.001)
+    {
+        float4 t = rut_load(_RutB, xz);
+        float au = saturate(1.0 + e / 0.045);              // across the print: 0 middle .. 1 its edge
+        float smear = smoothstep(0.02, 0.25, t.r);          // any hint of a skid wipes the knobs out
+        float2 c = t.gb * 2.0 - 1.0;
+        float a = 0.5 * atan2(c.y, c.x);
+        float2 dir = float2(cos(a), sin(a));
+        float v = dot(xz, dir);                             // metres along (either sign: the pattern is symmetric)
+        float va = abs(v);
+        float band = 1.0 - smoothstep(-0.03 - 0.5 * px, 0.5 * px, e);
+        float lip = smoothstep(-0.03, -0.012, e) * (1.0 - smoothstep(-0.008, 0.004 + px, e));
+        const float ROW = 0.024;
+        float2 tuv = float2(au, v / (2.0 * ROW));
+        float2 tgx = float2(px / 0.045, 0.0), tgy = float2(0.0, px / (2.0 * ROW));
+        float h = SAMPLE_TEXTURE2D_GRAD(_RutTread, sampler_RutTread, tuv, tgx, tgy).r;
+        float dv = max(px, 0.002);
+        float h1 = SAMPLE_TEXTURE2D_GRAD(_RutTread, sampler_RutTread, tuv + float2(0.0, dv / (2.0 * ROW)), tgx, tgy).r;
+        float h0 = SAMPLE_TEXTURE2D_GRAD(_RutTread, sampler_RutTread, tuv - float2(0.0, dv / (2.0 * ROW)), tgx, tgy).r;
+        kslope = dir * (-(h1 - h0) / (2.0 * dv) * 0.004 * 3.0) * (1.0 - smear);   // 4 mm dimples, x3 to read
+        h = lerp(h, 0.3, smear);                            // a skid: a plain pressed band
+        float nv = 0.6 * rut_vnoise(float2(va * 1.3 + 57.0, au * 1.1 + 7.0)) + 0.4 * rut_vnoise(float2(va * 6.0, au * 4.0 + 23.0));
+        float cover = s.b * band * (0.6 + 0.2 * h) * lerp(lerp(0.65, 1.15, nv), 1.05, smear);
+        o = float4(cover, h, lip * s.b * (1.0 + smear), s.a);
+        kslope *= min(o.x * 1.5, 1.0);
+    }
+    return o;
+}
+
+// col / nT (tangent space: T = Unity +x, B = Unity +z = Godot -z) / smoothness with the grooves and prints. p = Godot xz,
+// PosRWS = camera-relative world position (Unity), gpx = the pixel's size on the ground (m)
+void rd_ruts(float2 p, float3 PosRWS, float gpx, inout float3 col, inout float3 nT, inout float smooth)
+{
+    if (_RutWin.w < 0.5) return;
+    float fn = 1.0 - smoothstep(_RutCtr.z, _RutCtr.w, distance(p, _RutCtr.xy));
+    float2 w = (p - _RutWin.xy) / _RutWin.z;
+    if (fn <= 0.0 || w.x <= 0.0 || w.y <= 0.0 || w.x >= 1.0 || w.y >= 1.0) return;
+    // parallax: the groove is that much lower, so the view ray meets its floor further on (three steps; only up close,
+    // where a pixel is smaller than ~3 cm; never more than 12 cm)
+    float3 r = normalize(PosRWS);
+    r = float3(r.x, r.y, -r.z);                          // (camera -> pixel, Godot axes)
+    float down = max(-r.y, 0.2);
+    float pk = (1.0 - smoothstep(0.008, 0.03, gpx)) * fn;
+    float2 q = p;
+    if (pk > 0.0)
+    {
+        [unroll] for (int k = 0; k < 3; k++)
+        {
+            float d0 = max(rut_depth(q), 0.0);
+            float2 off = r.xz * (d0 / down) * pk;
+            float lo = length(off);
+            if (lo > 0.12) off *= 0.12 / lo;
+            q = p + off;
+        }
+    }
+    float d = rut_depth(q);
+    // the groove's walls: the normal leans with the depth's slope (height = -depth), scaled up a little to read
+    const float E = 0.03;
+    float gx = rut_depth(q + float2(E, 0)) - rut_depth(q - float2(E, 0));
+    float gz = rut_depth(q + float2(0, E)) - rut_depth(q - float2(0, E));
+    float2 lean = float2(gx, gz) / (2.0 * E) * 1.6 * fn;
+    // a groove's bottom is packed / damp (darker), the lip of pushed-up loose dirt a little lighter
+    float g = smoothstep(0.003, 0.06, d) * fn, lipd = smoothstep(0.001, 0.012, -d) * fn;
+    col *= (1.0 - 0.16 * g) * (1.0 + 0.10 * lipd);
+    // the tread: pressed soil darker, the knobs' dimples darker still, the lip lighter, blood red
+    float2 ks;
+    float4 pr = rut_prints(q, gpx, ks);
+    pr.x *= fn; pr.z *= fn;
+    float3 pc = col * (0.62 - 0.2 * pr.y) + col * 0.1 * pr.z;
+    pc = lerp(pc, float3(0.32, 0.012, 0.01), pr.w * 0.9);
+    col = lerp(col, pc, saturate(pr.x));
+    lean -= ks * fn;
+    nT = normalize(nT + float3(lean.x, -lean.y, 0.0));
+    // a groove holds a little damp: its bottom a touch less matte
+    smooth = lerp(smooth, max(smooth, 0.3), g * 0.5);
+}
+
+void RunoutRoad_float(float3 BaseColor, float3 NormalTS, float Smoothness, float Occlusion, float LandHeight, float3 PosAbs, float3 PosRWS, float3 NormalWS, float2 UV,
+                      out float3 OutColor, out float3 OutNormal, out float OutSmooth, out float OutAO)
+{
+    RunoutRoadBase(BaseColor, NormalTS, Smoothness, Occlusion, LandHeight, PosAbs, PosRWS, NormalWS, UV, OutColor, OutNormal, OutSmooth, OutAO);
+#ifndef SHADERGRAPH_PREVIEW
+    float2 p = float2(PosAbs.x + _RoadOrigin.x, _RoadOrigin.y - PosAbs.z);
+    float2 pdx = ddx(p), pdy = ddy(p);
+    float gpx = length(abs(pdx) + abs(pdy));
+    if (_RoadParams2.w < 0.5) rd_ruts(p, PosRWS, gpx, OutColor, OutNormal, OutSmooth);
 #endif
 }
 
