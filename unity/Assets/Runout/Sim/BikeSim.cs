@@ -1512,7 +1512,7 @@ namespace Runout.Sim
 					used = maxf(used, absf(throttle - brake_k));
 				}
 				_air_own = (used > 0.15 ? 1.0 : maxf(0.0, _air_own - 2.5 * dt));
-				if (used > 0.25) _air_touch = true;
+				if (new V2(flick_in, body_in).length() > 0.25) _air_touch = true;   // (the right stick only: steering in the air keeps the hands-off float)
 			}
 			air_help = (air ? maxf(T.get("airAssist", 0.6), (test_rider ? TEST_ASSIST : 0.0)) * (1.0 - _air_own) : 0.0);
 			double lean_in = 0.0;
