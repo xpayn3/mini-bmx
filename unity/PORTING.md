@@ -230,6 +230,18 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       Logs/grime_*.png at each level, options in Temp/grime_test.txt). Not done: the rider's kit, the chain (keeps its own
       oily look), mud thrown by real tyre hits (painting where it lands), sounds, the first bake's ~2.8 s hitch (move it to a
       worker / bake at build time), the derailleur when it loads after the bake.
+- [x] **Lakes + the riding wake** (2026-11-29, `Game/World/WaterView.cs`, added to every scene with a world): the world's water
+      (TerrainField.WATER) is HDRP's Water System (`supportWater` on in HDRP.asset): a 2 km calm-lake sheet (OceanSeaLake, Quad
+      geometry, faint swell + wind ripples, refraction / absorption / caustics) centred on the rider in 128 m steps, switched on
+      only while ground within 140 m lies under the water level (a 20 m grid, one row a frame). Not the infinite ocean: from water
+      level it ran on past the streamed land as a sea. The wake = Godot's water_wake.glsl wave equation as a Custom Render Texture
+      (`Resources/Water/WaterWake.shader`: 384 x 384 cells of 12.5 cm = 48 m torus in absolute world cells, floating-origin safe,
+      60 steps / s, idle 9 s after the last push), handed to the water as a Water Decal (`Resources/Water/WaterWakeDecal.shader`,
+      hand-written: passes Deformation + Foam; HDRP reads foam from the atlas's .yz): its height bends HDRP's own normals /
+      refraction / reflections (x `height` 2.5, Godot drew its slope x3), its foam is surface foam. Tyres push it every physics
+      step in the water (Godot game.gd's wpush), a landing in it throws a ring. Test `Tools/run_in_editor.ps1 -Filter WaterTests`
+      (water_*.png, incl. HDRP's deformation / foam debug views). Cost ~0.7-1 ms GPU with a lake in view (noisy measure).
+      Not done: Godot's shore foam lines, the ragdoll / crashed bike pushing the water, puddles' own small wake, lakes past 2 km.
 - Note: keep the project on a short path (D:\Runout): deep paths hit Windows' 260-character limit in HDRP's import.
 
 ## Commands
