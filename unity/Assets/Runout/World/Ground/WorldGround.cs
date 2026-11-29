@@ -22,13 +22,18 @@ namespace Runout.World
         /// the drawn rocks' domes (RockDomes: the tyres roll over them, a boulder is a wall), null = none
         public RockDomes rocks;
 
+        /// the ruts dug by the tyres (RutField, Godot Terrain.rut_at): every height the ride reads is that much lower, so a
+        /// wheel drops into a groove and its walls steer the bike along it. null = none
+        public RutField ruts;
+        double Rut(double x, double z) => ruts != null ? ruts.Depth(x, z) : 0.0;
+
         public double height(double x, double z)
         {
             double g = field.height(x, z);
             if (rocks != null) { double r = rocks.height(x, z); if (r > g) g = r; }
-            return g;
+            return g - Rut(x, z);
         }
-        public double deck_height(double x, double z) => field.deck(x, z);
+        public double deck_height(double x, double z) => field.deck(x, z) - Rut(x, z);
         /// what is drawn (tyres, feet, ragdoll and the ride's ground knock touch this): the host's surface, else the field
         public double top_height(double x, double z)
         {
@@ -38,7 +43,7 @@ namespace Runout.World
                 if (!double.IsNaN(d))
                 {
                     if (rocks != null) { double r = rocks.height(x, z); if (r > d) d = r; }   // (the drawn rocks stick up out of it)
-                    return d;
+                    return d - Rut(x, z);
                 }
             }
             return height(x, z);
