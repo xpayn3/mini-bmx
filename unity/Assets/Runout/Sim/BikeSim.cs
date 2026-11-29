@@ -2708,7 +2708,7 @@ namespace Runout.Sim
 				if (!_OLD_AIRSTEER)
 				{
 					double own_k = (1.0 - _air_own) * (_air_touch && !_OLD_AIRRATE ? 1.0 - clampf(T.get("airRate", 1.0), 0.0, 1.0) : 1.0) * (1.0 - clampf(absf(roll_keys) * 3.0, 0.0, 1.0)) * (1.0 - clampf(absf(stick_yaw) / 1.2, 0.0, 1.0));
-					aim_t = clampf(aim_off, -AIM_MAX, AIM_MAX) * T.get("airAim", 0.6) * own_k * smooth01((air_time - 0.06) / 0.12);
+					aim_t = clampf(aim_off, -AIM_MAX, AIM_MAX) * T.get("airAim", 0.0) * own_k * smooth01((air_time - 0.06) / 0.12);
 				}
 				_air_aim_s += (aim_t - _air_aim_s) * minf(1.0, dt * AIM_EASE);
 				double steered = _air_steer_s + _air_aim_s;
@@ -2729,7 +2729,7 @@ namespace Runout.Sim
 						double tot = air_time + _land_t, prog = air_time / maxf(tot, 0.1);
 						double free_k = (1.0 - _air_own) * (_air_touch && !_OLD_AIRRATE ? 1.0 - clampf(T.get("airRate", 1.0), 0.0, 1.0) : 1.0) * (1.0 - clampf(absf(roll_keys) * 3.0, 0.0, 1.0)) * (1.0 - clampf(absf(stick_yaw) / 1.2, 0.0, 1.0))
 							* (1.0 - clampf(absf(flip_in) * 4.0, 0.0, 1.0));
-						_style_env = T.get("airStyle", 0.7) * free_k * smooth01((tot - STYLE_MIN_T) / 0.35)
+						_style_env = T.get("airStyle", 0.0) * free_k * smooth01((tot - STYLE_MIN_T) / 0.35)
 							* smooth01((prog - 0.06) / 0.3) * (1.0 - smooth01((prog - 0.5) / 0.32)) * _style_side;
 					}
 				}
