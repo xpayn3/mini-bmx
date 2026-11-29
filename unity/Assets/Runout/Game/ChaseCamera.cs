@@ -186,6 +186,7 @@ namespace Runout.Game
         [Tooltip("x the horizon tipping into the lean at speed")] public float speedBank = 1f;
         [Tooltip("x the impact shake (cam_shake)")] public float shake = 1f;
         const float SHAKE_YAW = 0.026f, SHAKE_PITCH = 0.026f, SHAKE_ROLL = 0.044f, SHAKE_RATE = 14f, SHAKE_FLOOR = 0.5f;
+        const float BUZZ_PITCH = 0.004f, BUZZ_YAW = 0.002f, BUZZ_ROLL = 0.003f, BUZZ_RATE = 22f;   // rad at full roughness, camBuzz 1
         float _speedK, _surge, _vPrev = float.NaN, _bank, _fovBase = 50f, _t;
 
         /// 0..1 how fast it feels: from speedFrom, full ~17 m/s above it, quick to come, slow to go; a surge while
@@ -255,6 +256,14 @@ namespace Runout.Game
                 float amt = trauma * trauma, ts = _t * SHAKE_RATE;
                 r *= Quaternion.Euler(amt * SHAKE_PITCH * Mathf.Rad2Deg * N(ts, 37f), amt * SHAKE_YAW * Mathf.Rad2Deg * N(ts, 11f),
                                       amt * SHAKE_ROLL * Mathf.Rad2Deg * N(ts, 73f));
+            }
+            // road buzz (rotation only, small; P panel Vibration > camBuzz, 0 = off): how rough it is under the bike now
+            float cb = _draw != null ? _draw.BuzzK * (float)_sim.T.get("camBuzz", 0.3) : 0f;
+            if (cb > 1e-4f)
+            {
+                float tb = _t * BUZZ_RATE;
+                r *= Quaternion.Euler(cb * BUZZ_PITCH * Mathf.Rad2Deg * N(tb, 5f), cb * BUZZ_YAW * Mathf.Rad2Deg * N(tb, 19f),
+                                      cb * BUZZ_ROLL * Mathf.Rad2Deg * N(tb, 41f));
             }
             transform.rotation *= r;
         }

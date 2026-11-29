@@ -439,6 +439,15 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       0.38): he comes up past standing (hips + `SMACK_LIFT` x the overshoot, ~6 cm after a 4 m drop, ~2 cm after 2 m, chest
       straighter), dips a little once more, settles in ~1 s. One landing fires the smack once (the sim's hit stays up until its
       verdict at ~0.4 s and re-fired it). Not seen in the editor yet (synthetic bike geometry in the check).
+- [x] **Road buzz** (2026-11-29, user: "the suspension takes all the shake out, what about bars / frame"; drawing only, the
+      ride feel untouched). `BikeDraw.Buzz`: roughness per wheel = rms of the one-step change of `vw_f` / `vw_r` (eased 0.12 s,
+      0.02 .. 0.3 m/s), x speed (1.5 .. 6 m/s), none in the air / crashed. After the rider is posed: the frame buzzes up / down
+      at each axle (3 mm, = a little pitch) + roll (0.0035 rad), the bars a steering buzz from the front (0.009 rad), the
+      suspension takes the frame's move (the wheels stay on the ground). `RiderView.FollowBuzz`: only the arms and legs follow
+      the shaken grips / pedals (IK); hips, spine, head stay as posed (the body soaks it); the forearms get their own shake
+      (elbow swung in / out 1.4 cm, forearm twist 2.2 deg). Camera: rotation-only buzz from the same roughness. P panel group
+      **Vibration**: vibe (master), vibeFrame, vibeBars, vibeArms, camBuzz (0.3; 0 = off). `BikeDraw.NoBuzz` = off.
+      Not seen in the editor yet; amounts are first guesses.
 - Note: keep the project on a short path (D:\Runout): deep paths hit Windows' 260-character limit in HDRP's import.
 
 ## Commands

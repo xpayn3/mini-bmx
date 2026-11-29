@@ -653,6 +653,40 @@ namespace Runout.Game
             Retarget();
         }
 
+        /// Road buzz (BikeDraw.Buzz, after the pose): the grips / pedals moved by dHL .. dFR (Unity world). Only the arms and
+        /// legs follow them (two-bone IK on the model's bones, hands / feet keep their rotation); the hips, spine and head
+        /// stay where the pose put them, so the body soaks the shake. The forearms get a little of their own: the elbow
+        /// swung in / out (elbowL / R, m) and the forearm twisted about itself (twistL / R, deg)
+        public void FollowBuzz(Vector3 dHL, Vector3 dHR, Vector3 dFL, Vector3 dFR, float elbowL, float elbowR, float twistL, float twistR)
+        {
+            if (character == null || st == null || st.crash_on || pose == null) return;
+            for (int i = 0; i < 2; i++)
+            {
+                string sd = i == 0 ? "Left" : "Right";
+                Transform ua = Bone(sd + "UpperArm"), la = Bone(sd + "LowerArm"), hb = Bone(sd + "Hand");
+                if (ua != null && la != null && hb != null && stops.hand_hip <= 0.0)
+                {
+                    Vector3 reach = (hb.position - ua.position).normalized;
+                    Vector3 bend = Vector3.Cross(la.position - ua.position, hb.position - la.position);
+                    Vector3 sideJ = bend.sqrMagnitude > 1e-10f ? bend.normalized : Vector3.Cross(reach, Vector3.up).normalized;
+                    Vector3 hint = la.position + sideJ * (i == 0 ? elbowL : elbowR);
+                    TwoBoneIK(ua, la, hb, hb.position + (i == 0 ? dHL : dHR), hint);
+                    float tw = i == 0 ? twistL : twistR;
+                    if (Mathf.Abs(tw) > 1e-3f)
+                    {
+                        Quaternion hr = hb.rotation;
+                        Vector3 ax = hb.position - la.position;
+                        if (ax.sqrMagnitude > 1e-8f) la.rotation = Quaternion.AngleAxis(tw, ax.normalized) * la.rotation;
+                        hb.rotation = hr;
+                    }
+                }
+                Transform ul = Bone(sd + "UpperLeg"), ll = Bone(sd + "LowerLeg"), fb = Bone(sd + "Foot");
+                bool footDown = stops.dab_k > 0.0 && (i == 0) == (stops.dab_side < 0);   // (a foot on the ground stays put)
+                if (ul != null && ll != null && fb != null && !footDown && stops.stop_stand <= 0.0)
+                    TwoBoneIK(ul, ll, fb, fb.position + (i == 0 ? dFL : dFR), ll.position);
+            }
+        }
+
         /// the solver's humanoid bones onto the model: world rotation = (rider frame) * D * (the model's T-pose), D the
         /// bone's change from its rest in rider space; the hips are put where the solver has them
         void Retarget()
