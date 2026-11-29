@@ -28,7 +28,7 @@ namespace Runout.Game
         const int SRC_F = 20;
 
         // tuning (the Dust tab: Tune dust*, read every step)
-        public float ahead = 3f, densityFade = 0.07f, velRelax = 0.35f, rise = 0.55f, vorticity = 0.9f, extinction = 0.6f,
+        public float ahead = 3f, densityFade = 0.07f, velRelax = 0.35f, rise = 0.55f, vorticity = 0.9f, extinction = 0.45f,
             turbulence = 6.5f, turbScale = 0.7f, disperse = 1.3f, disperseReach = 1.6f, wisps = 1.15f;
 
         public bool Ok { get; private set; }
