@@ -27,13 +27,24 @@ namespace Runout.World
         public RutField ruts;
         double Rut(double x, double z) => ruts != null ? ruts.Depth(x, z) : 0.0;
 
+        /// the plank wallrides (FieldTables.walls, built by the host as Levels/WallRide): their surface as the height
+        /// field's ride sees it (NaN = no wall here) and their exact surface for the tilted-frame ride (cast). null = none
+        public Func<double, double, double> wallHeight;
+        public Func<V3, V3, double, RayHit> wallCast;
+        double Wall(double x, double z, double h)
+        {
+            if (wallHeight == null) return h;
+            double w = wallHeight(x, z);
+            return !double.IsNaN(w) && w > h ? w : h;
+        }
+
         public double height(double x, double z)
         {
             double g = field.height(x, z);
             if (rocks != null) { double r = rocks.height(x, z); if (r > g) g = r; }
-            return g - Rut(x, z);
+            return Wall(x, z, g - Rut(x, z));
         }
-        public double deck_height(double x, double z) => field.deck(x, z) - Rut(x, z);
+        public double deck_height(double x, double z) => Wall(x, z, field.deck(x, z) - Rut(x, z));
         /// what is drawn (tyres, feet, ragdoll and the ride's ground knock touch this): the host's surface, else the field
         public double top_height(double x, double z)
         {
@@ -43,12 +54,17 @@ namespace Runout.World
                 if (!double.IsNaN(d))
                 {
                     if (rocks != null) { double r = rocks.height(x, z); if (r > d) d = r; }   // (the drawn rocks stick up out of it)
-                    return d - Rut(x, z);
+                    return Wall(x, z, d - Rut(x, z));
                 }
             }
             return height(x, z);
         }
-        public long surface(double x, double z) => field.surface_at(x, z, field.height(x, z));
+        public long surface(double x, double z)
+        {
+            double g = field.height(x, z);
+            if (wallHeight != null) { double w = wallHeight(x, z); if (!double.IsNaN(w) && w > g + 0.01) return 1; }   // (planks / packed transition: trail grip)
+            return field.surface_at(x, z, g);
+        }
         public double jump_mask(double x, double z) => field.jump_mask(x, z);
         /// what the ride can hit near (x, z) (the trail's tape and fences: MarkState), null = nothing
         public Func<double, double, List<GdDict>> colliders;
@@ -60,9 +76,14 @@ namespace Runout.World
             rocks.NearRocks(x, z, l);
             return l;
         }
-        public RayHit cast(V3 origin, V3 dir, double max_dist) => new RayHit { hit = false };
-        /// the land the 3D ride marches its tyre rays on (rock domes and ruts in it, as height() has them)
-        public double land_height(double x, double z) => height(x, z);
+        public RayHit cast(V3 origin, V3 dir, double max_dist) => wallCast != null ? wallCast(origin, dir, max_dist) : new RayHit { hit = false };
+        /// the land the 3D ride marches its tyre rays on (rock domes and ruts in it; the wallrides answer cast())
+        public double land_height(double x, double z)
+        {
+            double g = field.height(x, z);
+            if (rocks != null) { double r = rocks.height(x, z); if (r > g) g = r; }
+            return g - Rut(x, z);
+        }
 
         /// where a ride starts: `along` metres down the trail, on its centreline, facing down it.
         /// Returns (x, z, heading) in sim coordinates (heading 0 = +x, forward = (cos h, 0, -sin h)).

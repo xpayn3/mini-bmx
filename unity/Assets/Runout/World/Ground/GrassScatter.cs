@@ -152,7 +152,7 @@ namespace Runout.World
                     }
                     if (rb >= bushW * BUSH_MAX && want < 1.0 && r >= want) continue;
                     if (f.q_d < TerrainField.QR && o < 0.3) continue;
-                    if (f.trail(x, z) > 0.02 || f.jump_mask(x, z) > 0.0) continue;
+                    if (f.trail(x, z) > 0.02 || f.keep_out(x, z) > 0.0) continue;
                     double h = f.height(x, z);
                     if (h < TerrainField.WATER + 0.5) continue;
                     double gx = f.height(x + 0.5, z) - f.height(x - 0.5, z), gz = f.height(x, z + 0.5) - f.height(x, z - 0.5);

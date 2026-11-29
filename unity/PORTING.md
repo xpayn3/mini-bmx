@@ -503,6 +503,45 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       (elbow swung in / out 1.4 cm, forearm twist 2.2 deg). Camera: rotation-only buzz from the same roughness. P panel group
       **Vibration**: vibe (master), vibeFrame, vibeBars, vibeArms, camBuzz (0.3; 0 = off). `BikeDraw.NoBuzz` = off.
       Not seen in the editor yet; amounts are first guesses.
+- [x] **Berm v3 + plank wallrides on the world trail** (2026-11-30).
+      **Berms** (`TerrainField.berm_style` / `berm_shape2`, `BMX_OLD_BERM3=1` or `TerrainField.OLD_BERM3` = Godot's v2): v2's face
+      was a flat plane at the bank angle steepening only in its last metre, the rim 2.0-2.8 m above the trail centre on a
+      knife-edge crest (~50 deg to -10 deg within 1 m), the back at the angle smoothstep happened to give, and a lip roll left
+      standing where the bank fades out. v3: always some curve in the face (`bs_c` 0.3..0.8), the face's top held to
+      `BERM_HMIN`..`BERM_HMAX` 0.6..1.45 m by the bank (the rim moves in, never inside 1.4 m), a wider rounded crest, the back
+      at the dirt's repose (`BERM_REPOSE`: smoothstep at most ~31 deg) and the lip only on real berms. The slope at the racing
+      line is unchanged (same bank, same ride there). Rims now ~1.8-2.3 m above the centre. Steep backs that remain are the
+      hillside under the berm (the land itself falls 2-3 m within 7 m on the outside of those bends), not the berm. Test
+      `BermTests` (Logs/berm_<n>_<eye|inside|low|high>[_v2].png, both shapes from the same spots); SimTests `BERMSEC_ONLY=1`
+      (`BERM_SEED`, `BERM_N`): the bank along each bend, cross-sections every 0.5 m with face angles and the land under them.
+      **Plank wall berms** (user: "add wall ride components into our road builder, here or there"; "this is not smooth"; "u get
+      ejected"; "the bike sees it as one smooth berm, only visually wooden planks"). `WorldSetup.BuildWalls` marks a bend
+      (`WallDesc` in FieldTables.walls) every `WALL_EVERY` 450 m at most (chance `WALL_CHANCE`): road / switchback / esses,
+      radius 7-32 m, turning >= 0.9 rad, ridden at 5.5-15 m/s (VA x 1.4), a berm already on its outside (|BT| >= 0.12), not
+      within 40 m of a route feature or a drop, the land behind it neither a hill nor a drop. **The ride sees one smooth berm,
+      like every other**: `TerrainField.berm_shape2` with `bs_wall` (0..1, eased in / out over the stretch's first / last
+      `WALL_EASE` 4 m): the trail's own berm grown to the wall's height (2.2 m, 2.8 for the taller kind), its face curving up
+      to `WALL_MAX_SLOPE` 60 deg at the top, a crisp edge, dirt banked behind. No WallRide / IGround.cast / tilted frame on the
+      world (the frame wall ride lagged a 76 deg face and launched riders; a mid-air speed jump came out of its state turning,
+      F8 log ride_2026-11-30_00-22-15: 46 -> 63 km/h in a step). `Game/World/WallView.cs` only DRAWS: planks laid on the drawn
+      ground (field + drawn_detail, 5-8 cm proud) from ~0.45 m up to where the face rounds over, then 35 cm past it along the
+      face's steepest line (each +-1 cm, user); every plank random (hash of the wall + plank): width 11-17 cm, gap 1-4 cm, a
+      lean of +-4 cm, its own piece of the Wood049 scan at real scale along its length, one of 5 wood tones (fresh .. grey)
+      or 5 % an odd one (new pale, red stain, dark); a post behind every 8th plank; the riders' tyre rub as see-through dark
+      streaks along the face (3-6 lines, own height / length / one of 3 strengths). Nothing is placed on them:
+      `TerrainField.keep_out` (= built jumps + `wall_mask`) in GrassScatter, RoadRocks, MarkBake (tape stakes, flags, fences;
+      tape colliders follow MarkBake.Plant), RoadBake paints dirt there. Tests: `TrailWallTests` (Temp/trail_wall_test.txt
+      "seed index angle speed [follow lineOut]", e.g. "4242 1 0 12 follow 2.0": a pilot riding round the bend high on the
+      outside; shots Logs/trailwall_<n>_*.png + the ride sheet): onto the wall berm ~1-1.5 m up at 43 km/h, no crash.
+      SimTests `WALLS_ONLY=1` (`WALL_SEEDS`, `WALL_BIOME`, `WALL_LAND`, `WALL_AT=x,z`), `WALLREPLAY_ONLY=1`: `WALL_LOG=<F8 csv>
+      WALL_T0 WALL_T1` replays a ride log's inputs on the real world headless; `WALL_SWEEP=1` rides every wall at 8 / 12 / 16
+      m/s, 0-30 deg into it, low / high line (`WALL_NOWALL=1` = the same bends as plain berms): no crashes; at 16 m/s riding
+      high both walls and plain berms throw the bike off the crest (~1 s air), at 8-12 m/s neither. The user's F8 run replayed:
+      carves round, lean up to ~66 deg, no air. Not done: at 58 km/h steep berms (wall or not) launch you off the top (a berm
+      question, not the wall's); berm faces over 45 deg still switch on the frame ride a little (tilt up to ~9 deg: if that
+      ever throws a rider, cap the wall face at 45 deg or keep the frame for cast surfaces only); the frame ride's mid-air
+      speed jump itself (BikeSim.Frame.cs `_to_frame` back to the world) is not fixed (playground walls); the playground's
+      walls still use Levels/WallRide.
 - Note: keep the project on a short path (D:\Runout): deep paths hit Windows' 260-character limit in HDRP's import.
 
 ## Commands

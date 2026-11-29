@@ -62,7 +62,7 @@ namespace Runout.World
         {
             if (Math.Sqrt(st.x * st.x + st.z * st.z) < 10) return null;
             double h = f.height(st.x, st.z);
-            if (h < -1.9 || f.jump_mask(st.x, st.z) > 0.05) return null;
+            if (h < -1.9 || f.keep_out(st.x, st.z) > 0.05) return null;
             if (f.alt_dist(st.x, st.z) < 0.9 + 1.2) return null;
             return h;
         }
@@ -243,7 +243,7 @@ namespace Runout.World
         public static double PostOk(TerrainField f, double x, double z)
         {
             double h = f.height(x, z);
-            if (h < TerrainField.WATER + 0.3 || Math.Sqrt(x * x + z * z) < 14 || f.trail(x, z) > 0.15 || f.jump_mask(x, z) > 0.02) return double.NaN;
+            if (h < TerrainField.WATER + 0.3 || Math.Sqrt(x * x + z * z) < 14 || f.trail(x, z) > 0.15 || f.keep_out(x, z) > 0.02) return double.NaN;
             if (f.alt_dist(x, z) < 1.6) return double.NaN;
             return h;
         }
@@ -434,7 +434,7 @@ namespace Runout.World
                     double nx = -tz * side, nz = tx * side;
                     double bx = C.X[j] + nx * (C.W[j] + 1.3), bz = C.Z[j] + nz * (C.W[j] + 1.3);
                     double h = f.height(bx, bz);
-                    if (h < TerrainField.WATER + 0.3 || f.jump_mask(bx, bz) > 0.0) continue;
+                    if (h < TerrainField.WATER + 0.3 || f.keep_out(bx, bz) > 0.0) continue;
                     double gx = f.height(bx + 0.5, bz) - f.height(bx - 0.5, bz), gz = f.height(bx, bz + 0.5) - f.height(bx, bz - 0.5);
                     if (Math.Sqrt(gx * gx + gz * gz) > 0.7) continue;   // not on a steep bank
                     double rr = Math.Sin(j * 12.9898 + side * 4.1) * 43758.5453;

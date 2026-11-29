@@ -520,6 +520,7 @@ public static class TfX87
 /// immutable seed data shared between forks
 public sealed class TfShared
 {
+	public WallDesc[] walls = new WallDesc[0];
 	public long seed_value;
 	public double sz;
 	public double[] NT;
@@ -760,6 +761,7 @@ public sealed partial class TerrainField
 		sh.s_gx0 = f.s_gx0; sh.s_gz0 = f.s_gz0; sh.s_gnx = f.s_gnx; sh.s_gnz = f.s_gnz;
 		sh.s_start = f.s_start; sh.s_items = f.s_items;
 		sh.alt_pts = f.alt_pts; sh.alt_lines = f.alt_lines; sh.alt_feats = new List<long[]>(f.alt_feats ?? new List<long[]>());
+		sh.walls = f.walls != null ? f.walls.ToArray() : new WallDesc[0];
 		var rf = f.route_feats;
 		sh.route_feats = new TfFeat[rf.Count];
 		for (int i = 0; i < rf.Count; i++)
@@ -793,6 +795,7 @@ public sealed partial class TerrainField
 		c_seg = sh.c_seg; c_run_start = sh.c_run_start; c_runs = sh.c_runs;
 		c_far = sh.c_far; c_far_x0 = sh.c_far_x0; c_far_z0 = sh.c_far_z0; c_far_nx = sh.c_far_nx; c_far_nz = sh.c_far_nz;
 		_route = sh.route_feats;
+		walls = sh.walls ?? new WallDesc[0];
 		sX = sh.sX; sZ = sh.sZ; sS = sh.sS; s_gx0 = sh.s_gx0; s_gz0 = sh.s_gz0; s_gnx = sh.s_gnx; s_gnz = sh.s_gnz;
 		s_start = sh.s_start; s_items = sh.s_items;
 		alt_pts = sh.alt_pts; alt_lines = sh.alt_lines; alt_feats = sh.alt_feats ?? new();
@@ -1434,6 +1437,11 @@ public sealed partial class TerrainField
 	private static readonly bool OLD_BERM = WorldFlags.Env("BMX_OLD_BERM") is { Length: > 0 };
 	private static readonly bool OLD_NARROWBERM = WorldFlags.Env("BMX_OLD_NARROWBERM") is { Length: > 0 };
 	private static readonly bool OLD_WEAR = WorldFlags.Env("BMX_OLD_WEAR") is { Length: > 0 };
+	/// berm v3 (Unity, 2026-11-30): a face that steepens all the way up (no flat plane), its height kept to what the
+	/// bank needs (BERM_HMAX), a rounded crest, a back that lies at the dirt's angle of repose and a lip only on real
+	/// berms. BMX_OLD_BERM3=1 = berm v2 as Godot has it.
+	public static bool OLD_BERM3 = WorldFlags.Env("BMX_OLD_BERM3") is { Length: > 0 };   // (settable: BermTests shoots both)
+	public const double BERM_HMAX = 1.45, BERM_HMIN = 0.6, BERM_REPOSE = 0.6;
 	private double bs_c, bs_F = 2.7, bs_cw = 0.5, bs_lip, bs_scoop;
 
 	/// terrain_field.gd berm_style / berm_shape2 (berm v2)
@@ -1449,6 +1457,7 @@ public sealed partial class TerrainField
 		bs_cw = 0.8 + 0.6 * (bs_c / 0.75);
 		bs_lip = 0.18 * sm(0.0, 0.35, n3);
 		bs_scoop = 0.5 * g * wn;
+		if (!OLD_BERM3) bs_c = 0.3 + 0.5 * sm(-0.4, 0.4, n1);   // always some curve in the face (0.3 .. 0.8)
 		if (!OLD_NARROWBERM)   // narrow trails: rim further out, curved face, no scoop (terrain_field.gd berm_style)
 		{
 			double nk = 1.0 - sm(0.35, 0.85, w);
@@ -1472,6 +1481,32 @@ public sealed partial class TerrainField
 		double c = bs_c;
 		double cw = bs_cw;
 		double h0 = tn * 0.8;
+		double lip = bs_lip;
+		if (!OLD_BERM3)
+		{
+			// the rim no higher above the racing line than the bank needs: steep banks get a short tall face, gentle
+			// ones a low one; the face then reaches it (the rim moves in, never inside the line + 0.6 m)
+			// (the face's top: h0 + tn (F + c (F - 0.9) / 2) = hmax, solved for F)
+			double hmax = BERM_HMIN + (BERM_HMAX - BERM_HMIN) * sm(0.1, 0.6, tn);
+			double fmax = (hmax / Math.Max(1e-3, tn) - 0.8 + 0.45 * c) / (1.0 + 0.5 * c);
+			F = Math.Max(1.4, Math.Min(F, fmax));
+			cw = Math.Max(cw, 0.6 + 0.5 * tn);                       // a rounded crest, wider on steep berms
+			lip *= sm(0.06, 0.3, tn);                                 // no lip roll left where the bank fades out
+			if (bs_wall > 0.0)
+			{
+				// a plank wall berm: the same berm grown taller, its face curving up to WALL_MAX_SLOPE at the top (the
+				// planks are drawn on it: Game/World/WallView), a crisp top edge behind them, no lip
+				double k = bs_wall;
+				double cw2 = Math.Max(0.3, Math.Min(1.8, Math.Tan(WALL_MAX_SLOPE) / Math.Max(1e-3, tn) - 1.0));
+				c = c + (cw2 - c) * k;
+				double hw = bs_wallH;
+				double fw = (hw / Math.Max(1e-3, tn) - 0.8 + 0.45 * c) / (1.0 + 0.5 * c);
+				fw = Math.Max(1.6, Math.Min(3.4, fw));
+				F = F + (fw - F) * k;
+				cw = cw + (0.35 - cw) * k;
+				lip *= 1.0 - k;
+			}
+		}
 		double fo = minf(o, F);
 		double g = 0.0;
 		if (fo > 0.9)
@@ -1495,17 +1530,59 @@ public sealed partial class TerrainField
 			}
 			else
 			{
-				double lb = clampf(hrim / 0.5, 2.5, 6.0);
+				// (smoothstep's steepest = 1.5 x its rise / run: v3 keeps that at the dirt's repose, tan ~31 deg)
+				double lb = OLD_BERM3 ? clampf(hrim / 0.5, 2.5, 6.0) : clampf(hrim * 1.5 / BERM_REPOSE, 2.5, 9.0);
+				if (bs_wall > 0.0) lb += (Math.Max(1.5, hrim * 1.1) - lb) * bs_wall;   // (a wall berm: dirt banked up behind its posts)
 				double t2 = sm(0.0, lb, d - cw);
 				h = hrim * (1.0 - t2);
 			}
 		}
-		if (bs_lip > 0.0)
-			h += bs_lip * (1.0 - sm(0.0, 1.1, Math.Abs(o - (F + cw * 0.6))));
+		if (lip > 0.0)
+			h += lip * (1.0 - sm(0.0, 1.1, Math.Abs(o - (F + cw * 0.6))));
 		if (bs_scoop > 0.0)
 			h -= bs_scoop * sm(F - 1.4, F, o) * (1.0 - sm(F + cw, F + cw + 1.2, o));
 		return maxf(h, 0.0);
 	}
+
+	// ---------------- wallrides (WorldSetup.BuildWalls) ----------------
+	/// the plank wallrides on the course (shared, read only)
+	public WallDesc[] walls = new WallDesc[0];
+	/// how much the berm here is a plank wall berm (0 .. 1, eased in / out over the wall's first / last WALL_EASE m)
+	public const double WALL_EASE = 4.0;
+	/// the steepest a wall berm's face gets (rad): one smooth berm the height-field ride rides like any other (user,
+	/// 2026-11-30: "the bike sees one smooth berm, only the look is planks"; the tilted-frame wall ride threw riders off)
+	public const double WALL_MAX_SLOPE = 60.0 * Math.PI / 180.0;
+	private double bs_wall, bs_wallH;
+	private double _wall_k(out double height)
+	{
+		height = 0.0;
+		for (int i = 0; i < walls.Length; i++)
+		{
+			var w = walls[i];
+			if (q_s < w.s0 || q_s > w.s1) continue;
+			// (the berm stands on the side where q_a < 0 when q_bt > 0)
+			if ((q_bt > 0.0 ? -1.0 : 1.0) != w.side) continue;
+			height = w.height;
+			return Math.Min(sm(w.s0, w.s0 + WALL_EASE, q_s), 1.0 - sm(w.s1 - WALL_EASE, w.s1, q_s));
+		}
+		return 0.0;
+	}
+	/// 1 on and round a wallride (its transition, planks, posts, the dirt behind): nothing is placed there
+	public double wall_mask(double x, double z)
+	{
+		if (walls.Length == 0) return 0.0;
+		for (int i = 0; i < walls.Length; i++)
+		{
+			var w = walls[i];
+			if (x < w.minX || x > w.maxX || z < w.minZ || z > w.maxZ) continue;
+			w.Geo.Frame(x, z, out double a, out double u);
+			// from the transition's start (in the trail) to past the dirt behind the planks, its ends + a margin
+			if (a > -WallGeo.END_FADE - 1.0 && a < w.length + WallGeo.END_FADE + 1.0 && u < w.radius + 0.1 && u > -3.4) return 1.0;
+		}
+		return 0.0;
+	}
+	/// what the scatter (rocks, grass, tape, signs) keeps off: built jumps and wallrides
+	public double keep_out(double x, double z) => Math.Max(jump_mask(x, z), wall_mask(x, z));
 
 	public double berm(double x, double z)
 	{
@@ -1513,6 +1590,8 @@ public sealed partial class TerrainField
 		query(x, z);
 		// q_bt is signed (> 0 left berm, < 0 right) and already smooth along the course
 		double bt = Math.Abs(q_bt) - 0.004;
+		bs_wall = 0.0;
+		if (walls.Length > 0 && bt > 0.0) bs_wall = _wall_k(out bs_wallH);
 		if (q_d < 12.0 && bt > 0.0)
 		{
 			if (OLD_BERM)
@@ -1559,6 +1638,7 @@ public sealed partial class TerrainField
 				else
 				{
 					berm_style(cx, cz, 1.9);
+					bs_wall = 0.0;
 					h = maxf(h, berm_shape2(s * signf(kap), tn) * bon);
 				}
 			}

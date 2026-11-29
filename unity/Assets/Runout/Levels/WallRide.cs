@@ -32,6 +32,7 @@ namespace Runout.Levels
 		public double endHeight = 0.35;  // m: its height at the very ends
 		public double thick = 0.12;      // m: the planks + their rails (the top edge's width)
 		public int surface = 1;          // what the tyres feel (1 = packed / plywood: trail grip)
+		public double grade = 0.0;       // the foot line's rise per metre along it (a wall on a descending trail: < 0)
 		// the wall as the extension of a dirt berm (drawing only: the ride reads the one smooth section either way):
 		public double bermHeight = 0.0;  // m: the section is packed dirt up to here (a berm), planks above it (0 = all planks)
 		public double bermShare = 0.5;   // ... but never more than this share of the section's height (the low ends)
@@ -76,9 +77,47 @@ namespace Runout.Levels
 
 		// ---- the wall's own frame along its (maybe curved) foot line --------------------------------------------------
 		bool Curved => planRadius > 1e-3;
+		// a foot line of points (SetFoot: following a trail's edge), in the base frame (along, out) + arc length
+		double[] _pa, _pu, _ps;
+		bool Poly => _pa != null;
+
+		/// the foot line as world points (sim x, z; the riding side is its left): x0, z0, yaw and length follow from it
+		public void SetFoot(double[] wx, double[] wz)
+		{
+			x0 = wx[0]; z0 = wz[0];
+			yaw = Math.Atan2(-(wz[1] - wz[0]), wx[1] - wx[0]);
+			planRadius = 0.0;
+			int n = wx.Length;
+			_pa = new double[n]; _pu = new double[n]; _ps = new double[n];
+			for (int i = 0; i < n; i++) { ToLocal(wx[i], 0, wz[i], out _pa[i], out _pu[i], out _); if (i > 0) _ps[i] = _ps[i - 1] + Math.Sqrt((_pa[i] - _pa[i - 1]) * (_pa[i] - _pa[i - 1]) + (_pu[i] - _pu[i - 1]) * (_pu[i] - _pu[i - 1])); }
+			length = _ps[n - 1];
+			_footSig = n + ":" + _pa[n - 1].ToString("R") + "," + _pu[n - 1].ToString("R");
+		}
+		string _footSig = "";
+		void PTan(int i, out double ta, out double tu)
+		{
+			int a = Math.Max(0, i - 1), b = Math.Min(_pa.Length - 1, i + 1);
+			ta = _pa[b] - _pa[a]; tu = _pu[b] - _pu[a];
+			double l = Math.Sqrt(ta * ta + tu * tu); ta /= l; tu /= l;
+		}
+
 		/// the foot line's point at a, in the base frame (along, out)
 		void Foot(double a, out double fa, out double fu, out double ta, out double tu, out double na, out double nu)
 		{
+			if (Poly)
+			{
+				int n = _pa.Length, k = 0;
+				if (a >= _ps[n - 1]) k = n - 2;
+				else if (a > 0) { int lo = 0, hi = n - 1; while (hi - lo > 1) { int m = (lo + hi) >> 1; if (_ps[m] <= a) lo = m; else hi = m; } k = lo; }
+				double t = (a - _ps[k]) / Math.Max(1e-9, _ps[k + 1] - _ps[k]);
+				fa = _pa[k] + (_pa[k + 1] - _pa[k]) * t; fu = _pu[k] + (_pu[k + 1] - _pu[k]) * t;
+				PTan(k, out double aa, out double au); PTan(k + 1, out double ba, out double bu);
+				double tt = Clamp01(t);
+				ta = aa + (ba - aa) * tt; tu = au + (bu - au) * tt;
+				double l = Math.Sqrt(ta * ta + tu * tu); ta /= l; tu /= l;
+				na = -tu; nu = ta;
+				return;
+			}
 			if (!Curved) { fa = a; fu = 0; ta = 1; tu = 0; na = 0; nu = 1; return; }
 			double p = a / planRadius;
 			fa = planRadius * Math.Sin(p); fu = planRadius * (1.0 - Math.Cos(p));
@@ -89,6 +128,24 @@ namespace Runout.Levels
 		public void Frame(double x, double z, out double a, out double u)
 		{
 			ToLocal(x, 0, z, out double la, out double lu, out _);
+			if (Poly)
+			{
+				int n = _pa.Length, best = 0; double bd = double.MaxValue, bt = 0;
+				for (int i = 0; i + 1 < n; i++)
+				{
+					double sa = _pa[i + 1] - _pa[i], su = _pu[i + 1] - _pu[i], l2 = sa * sa + su * su;
+					double t = ((la - _pa[i]) * sa + (lu - _pu[i]) * su) / l2;
+					double tc = t < 0 ? (i == 0 ? t : 0) : (t > 1 ? (i == n - 2 ? t : 1) : t);
+					double qa = _pa[i] + sa * tc - la, qu = _pu[i] + su * tc - lu, d = qa * qa + qu * qu;
+					if (d < bd) { bd = d; best = i; bt = tc; }
+				}
+				a = _ps[best] + (_ps[best + 1] - _ps[best]) * bt;
+				Foot(Math.Max(0, Math.Min(length, a)), out double fa, out double fu, out double ta, out double tu, out double na, out double nu);
+				double ex = a < 0 ? a : (a > length ? a - length : 0);
+				fa += ta * ex; fu += tu * ex;
+				u = (la - fa) * na + (lu - fu) * nu;
+				return;
+			}
 			if (!Curved) { a = la; u = lu; return; }
 			double cx = la, cy = lu - planRadius;     // from the centre (0, planRadius)
 			double p = Math.Atan2(cx, -cy);
@@ -99,7 +156,7 @@ namespace Runout.Levels
 		public void At(double a, double u, double y, out double x, out double wy, out double z)
 		{
 			Foot(a, out double fa, out double fu, out _, out _, out double na, out double nu);
-			ToWorld(fa + na * u, fu + nu * u, y, out x, out wy, out z);
+			ToWorld(fa + na * u, fu + nu * u, y + grade * a, out x, out wy, out z);
 		}
 		/// the out direction (towards the riding side) at a, world
 		public void OutAt(double a, out double x, out double z)
@@ -153,7 +210,7 @@ namespace Runout.Levels
 			Frame(x, z, out double a, out double u);
 			double R = radius;
 			if (a < 0.0 || a > length || u > R) return double.NaN;
-			double th = AngleAt(a), h = HeightAt(a);
+			double th = AngleAt(a), h = HeightAt(a), y0 = this.y0 + grade * a;
 			double tc = Math.Min(th, SLOPE_HF);
 			double u1 = R - R * Math.Sin(th), y1 = R - R * Math.Cos(th);
 			double uTop = h > y1 ? u1 - (h - y1) / Math.Tan(th) : R - Math.Sqrt(Math.Max(0, R * R - (R - h) * (R - h)));
@@ -182,7 +239,7 @@ namespace Runout.Levels
 		double[] _cbMinX, _cbMaxX, _cbMinY, _cbMaxY, _cbMinZ, _cbMaxZ;   // each column's bounds
 		string _sig;
 
-		string Sig() => $"{x0},{z0},{y0},{yaw},{length},{height},{faceDeg},{radius},{planRadius},{rampLen},{endDeg},{endHeight}";
+		string Sig() => $"{_footSig},{x0},{z0},{y0},{grade},{yaw},{length},{height},{faceDeg},{radius},{planRadius},{rampLen},{endDeg},{endHeight}";
 
 		void Build()
 		{

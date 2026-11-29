@@ -95,6 +95,8 @@ namespace Runout.World
             // route features + B-lines (read the field with the course bound, no features yet)
             BuildRoute(f, t, course, seed, style);
             f.setup_from(t);
+            // plank wallrides on the outside of some bends (read the field with the features bound)
+            BuildWalls(f, t, course, seed);
             return new World { tables = t, field = f, spine = spine, course = course, ms = sw.Elapsed.TotalMilliseconds };
         }
 
@@ -421,6 +423,149 @@ namespace Runout.World
             foreach (var j in list)
                 t.route_feats.Add(new FeatDesc { x = j.x, z = j.z, dx = j.dx, dz = j.dz, type = j.type, b0 = j.b0, b1 = j.b1, size = j.size, s = j.s });
             BuildAlts(t, C, list, seed);
+        }
+
+        // ---------------- wallrides (Levels/WallRide on the world trail) ----------------
+        const double WALL_EVERY = 450.0, WALL_CHANCE = 0.6, WALL_RMIN = 7.0, WALL_RMAX = 32.0, WALL_TURN = 0.9;
+        const double WALL_VMIN = 5.5, WALL_VMAX = 15.0, WALL_T = 2.0;   // speed into it (m/s), the transition's radius
+
+        /// a plank wall berm on the outside of a bend here or there: a bend (radius WALL_RMIN..WALL_RMAX, turning at least
+        /// WALL_TURN rad) on road / switchback / esses, not near a route feature or a drop, ridden at a speed a wall suits,
+        /// its foot line an arc round the bend's centre just outside the trail, the ground there close to the trail's
+        /// (no hill in the way, no cliff under it). The field drops its berm on that side there (TerrainField.berm) and
+        /// keeps the scatter off it (wall_mask); the game builds the WallRide from the numbers (WorldStreamer).
+        static void BuildWalls(TerrainField f, FieldTables t, TrailCourse C, long seed)
+        {
+            t.walls = new List<WallDesc>();
+            int n = (int)C.n;
+            if (n < 40) return;
+            double last = double.NegativeInfinity;
+            var feats = t.route_feats;
+            for (int i = 20; i < n - 20; i++)
+            {
+                double s = i * CSTEP;
+                if (s < 250.0 || s - last < WALL_EVERY) continue;
+                int kd = C.KD[i];
+                if (kd != TrailCourse.ROAD && kd != TrailCourse.SWITCH && kd != TrailCourse.ESSES) continue;
+                double k = absf(C.KAP[i]);
+                if (k < 1.0 / WALL_RMAX || k > 1.0 / WALL_RMIN) continue;
+                bool peak = true;
+                for (int q = -4; q <= 4 && peak; q++) if (q != 0 && absf(C.KAP[i + q]) > k) peak = false;
+                if (!peak) continue;
+                // the bend's extent: where the curve holds over 60 % of its peak (same side)
+                int a0 = i, a1 = i;
+                while (a0 > 1 && absf(C.KAP[a0 - 1]) > k * 0.6 && C.KAP[a0 - 1] * C.KAP[i] > 0) a0--;
+                while (a1 < n - 2 && absf(C.KAP[a1 + 1]) > k * 0.6 && C.KAP[a1 + 1] * C.KAP[i] > 0) a1++;
+                double turn = 0.0;
+                for (int q = a0; q <= a1; q++) turn += absf(C.KAP[q]) * CSTEP;
+                if (turn < WALL_TURN) continue;
+                double v = C.VA[i] * RIDER_K;
+                if (v < WALL_VMIN || v > WALL_VMAX) continue;
+                bool clear = true;
+                foreach (var fd in feats)
+                {
+                    double len = TfSet.PROFILES.ContainsKey(fd.type) ? TfSet.PROFILES[fd.type].length : 30.0;
+                    if (a1 * CSTEP + 40.0 > fd.s && a0 * CSTEP - 40.0 < fd.s + len) { clear = false; break; }
+                }
+                foreach (var dr in C.drops) if (a1 + 30 > dr[0] && a0 - 30 < dr[1]) clear = false;
+                if (!clear) continue;
+                double hsh = (double)(unchecked(((long)(s * 4.0) * 2654435761L) ^ (seed * 40503L)) & 0xffff) / 65536.0;
+                if (hsh > WALL_CHANCE) continue;
+                var w = WallAt(f, C, i, a0, a1, hsh);
+                if (w == null) continue;
+                t.walls.Add(w);
+                last = s;
+            }
+            if (t.walls.Count == 0) return;
+            f.setup_from(t);   // (berms gone on those sides; y0 still NaN: no dirt berm in the ground yet)
+            // the foot's height from the trail along the wall; drop any whose ground isn't the trail's
+            var keep = new List<WallDesc>();
+            foreach (var w in t.walls)
+            {
+                var g = w.Geo;
+                // (measured a quarter and three quarters along: the trail's own berm still fades out over the ends)
+                double qa = g.Length * 0.25, qb = g.Length * 0.75;
+                g.Point(qa, w.radius, out double ax, out double az);
+                g.Point(qb, w.radius, out double bx, out double bz);
+                double ya = f.height(ax, az), yb = f.height(bx, bz);
+                double grade = (yb - ya) / (qb - qa), y0 = ya - grade * qa;
+                bool ok = true;
+                for (double a = 0.0; a <= g.Length + 1e-6 && ok; a += g.Length / 8.0)
+                {
+                    double yf = y0 + grade * a;
+                    g.Point(a, w.radius, out double tx, out double tz);
+                    bool ends = a < TerrainField.WALL_EASE || a > g.Length - TerrainField.WALL_EASE;
+                    for (double u = -0.3; u >= -2.5 && ok && !ends; u -= 0.7)             // behind: no hill in the planks' way, no drop
+                    {
+                        g.Point(a, u, out double px, out double pz);
+                        double d = f.height(px, pz) - f.berm(px, pz) - yf;   // (the land under the berm)
+                        if (d > 0.9 || d < -1.6) ok = false;
+                    }
+                }
+                if (!ok) continue;
+                w.y0 = y0; w.grade = grade;
+                keep.Add(w);
+            }
+            t.walls = keep;
+            f.setup_from(t);
+        }
+
+        static WallDesc WallAt(TerrainField f, TrailCourse C, int i, int a0, int a1, double hsh)
+        {
+            int n = (int)C.n;
+            // inward = towards the bend's centre (how the tangent turns over the bend)
+            int p0 = Math.Max(0, i - 3), p1 = Math.Min(n - 1, i + 3);
+            double ix = C.TX[p1] - C.TX[p0], iz = C.TZ[p1] - C.TZ[p0];
+            double il = sqrt(ix * ix + iz * iz);
+            if (il < 1e-6) return null;
+            ix /= il; iz /= il;
+            double tx = C.TX[i], tz = C.TZ[i];
+            // the side in q_a's terms: q_a > 0 along (-tz, tx); the wall stands outside (= -inward)
+            double side = (-ix) * (-tz) + (-iz) * tx > 0.0 ? 1.0 : -1.0;
+            // a wall berm grows out of the trail's own berm on that side (TerrainField.berm_shape2): one must be there
+            if (absf(C.BT[i]) < 0.12 || (C.BT[i] > 0.0 ? -1.0 : 1.0) != side) return null;
+            double Rb = 1.0 / Math.Max(1e-4, absf(C.KAP[i]));
+            double W = C.W[i];
+            double off = W + WALL_T - 0.3;                  // the transition starts 0.3 m inside the trail's edge
+            bool big = hsh < 0.2 && Rb < 20.0;              // now and then the tall near-vertical one
+            // its stretch of course: round the apex, as long as the bend holds (the foot runs a little longer: outside)
+            double span = clampf((a1 - a0) * CSTEP * 0.8, 9.0, big ? 13.0 : 18.0);
+            double sA = i * CSTEP - span * 0.5, sB = i * CSTEP + span * 0.5;
+            // the foot line: the trail's edge offset out by `off`, every 0.5 m, the tangent blended between course points
+            var xs = new List<double>(); var zs = new List<double>();
+            for (double sq = sA; sq <= sB + 1e-6; sq += 0.5)
+            {
+                double fq = clampf(sq / CSTEP, 0.0, n - 1.001);
+                int k = (int)Math.Floor(fq); double tt = fq - k;
+                double px = C.X[k] + (C.X[k + 1] - C.X[k]) * tt, pz = C.Z[k] + (C.Z[k + 1] - C.Z[k]) * tt;
+                double qx = C.TX[k] + (C.TX[k + 1] - C.TX[k]) * tt, qz = C.TZ[k] + (C.TZ[k + 1] - C.TZ[k]) * tt;
+                double ql = sqrt(qx * qx + qz * qz); qx /= ql; qz /= ql;
+                xs.Add(px + side * off * -qz); zs.Add(pz + side * off * qx);
+            }
+            // the riding side is the foot's left ((tz, -tx)): towards the trail = -side * (-tz, tx): with the course when side > 0
+            if (side < 0) { xs.Reverse(); zs.Reverse(); }
+            var w = new WallDesc
+            {
+                kind = big ? "wallride" : "wallberm", fx = xs.ToArray(), fz = zs.ToArray(),
+                x0 = xs[0], z0 = zs[0], yaw = Math.Atan2(-(zs[1] - zs[0]), xs[1] - xs[0]), radius = WALL_T,
+                height = big ? 2.8 : 2.2, faceDeg = 60.0, side = side,
+                endDeg = big ? 30.0 : 18.0, endHeight = big ? 0.5 : 0.3,
+                bermHeight = big ? 0.9 : 0.8,
+                s0 = sA, s1 = sB, o0 = W - 0.2, o1 = off + 2.8,
+            };
+            var g = w.Geo;
+            w.length = g.Length;
+            w.rampLen = big ? 3.0 : Math.Min(4.5, w.length * 0.3);
+            w.planRadius = 0.0;
+            double mnx = 1e18, mnz = 1e18, mxx = -1e18, mxz = -1e18;
+            for (int q = 0; q < xs.Count; q++)
+                foreach (double u in new[] { WALL_T + 0.5, -3.5 })
+                {
+                    g.Point(Math.Min(g.Length, q * 0.5), u, out double bx, out double bz);
+                    mnx = Math.Min(mnx, bx); mxx = Math.Max(mxx, bx); mnz = Math.Min(mnz, bz); mxz = Math.Max(mxz, bz);
+                }
+            w.minX = mnx - 3.0; w.minZ = mnz - 3.0; w.maxX = mxx + 3.0; w.maxZ = mxz + 3.0;
+            return w;
         }
 
         static void BuildAlts(FieldTables t, TrailCourse C, List<TfFeat> route, long seed)

@@ -67,7 +67,7 @@ namespace Runout.World
                     for (int q = 0; q < 4; q++)
                     {
                         double qx = x + ((q & 1) - 0.5) * step * 0.5, qz = z + ((q >> 1) - 0.5) * step * 0.5;
-                        ts += Math.Max(f.trail(qx, qz), f.jump_mask(qx, qz));
+                        ts += Math.Max(f.trail(qx, qz), f.keep_out(qx, qz));   // (built jumps and the dirt berms of wallrides: dirt)
                     }
                     double tAvg = Math.Max(ts * 0.25, t * 0.5);
                     f.query(x, z);

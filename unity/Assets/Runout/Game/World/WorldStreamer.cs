@@ -78,6 +78,8 @@ namespace Runout.Game
         public TrailMarking Marking { get; private set; }
         /// what the ride has broken of it (torn tape, stakes knocked over, smashed fence panels) + the colliders it finds there
         public MarkState MarkState { get; private set; }
+        /// the plank wall berms on the trail (WorldSetup.BuildWalls; their berm is in the field, this draws the planks)
+        public WallView Walls { get; private set; }
         readonly HashSet<(long, long)> _redoMark = new HashSet<(long, long)>();
 
         sealed class Ring
@@ -177,6 +179,8 @@ namespace Runout.Game
             Marking = TrailMarking.Plan(Course, Field, tileSize);
             MarkState = new MarkState(Marking, Field) { dirty = (kx, kz) => _redoMark.Add((kx, kz)) };
             Ground.colliders = MarkState.colliders_near;
+            Walls = GetComponent<WallView>() ?? gameObject.AddComponent<WallView>();   // the plank wallrides here and there
+            Walls.Build(Tables, Field);   // (drawn only: the ride sees their smooth berm in the ground)
             var main = Field;
             _forks = new ThreadLocal<TerrainField>(() => { lock (main) return main.fork(); });
             Debug.Log($"WorldStreamer: world seed {seed} built in {sw.Elapsed.TotalMilliseconds:0} ms ({Course.length / 1000.0:0.0} km of trail, {Tables.route_feats.Count} route features)");
