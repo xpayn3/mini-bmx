@@ -224,6 +224,19 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       checks, BRAKE_MU_OLD) and their old branches removed from BikeSim.cs (-227 lines); SimTests output byte-identical before / after
       (full run + every *_ONLY check). Kept: the Unity-era ones in this file (AIRFLOAT, AIRMOMENTUM, AIRRATE, AIRSTYLE, BERMFREE,
       BRAKEGRAB, FRAME, HARDSTOP, LANDT, OVERCOOK, REFLEX, SKIPSTEER, SLIDEFREE). godot/HANDOFF.md's BMX_OLD_ names no longer exist here.
+      **Leaned body hits things** (same day, user: "hit a rock with the head coming in tilted on the edge of the road"): the
+      obstacle step only tested the front wheel + the bike's middle (and the body only against fences, on the forward line), so a
+      leaned head went through roadside rocks. `BikeSim._body_hits` (end of `_step_move`, engine-free, no allocations: fixed
+      arrays, the `near` list the step already had, 1 deck_height + up to 2 top_height a step) puts three spheres where the
+      leaned body is (head 13 cm, inside shoulder 12 cm, hips 16 cm; body lean = bike_lean - counter, about the contact line)
+      and tests them against the rock domes (RockDomes' x z r top base sink), posts (upright cylinders) and, leaned past 0.5 rad,
+      the drawn ground (a bank rising on the inside). Graded by the point's closing speed (lean swing included): under
+      `bodyHitBrush` 2.5 m/s a brush (bike shoved off, stood up out of the lean, "CLOSE ONE!" / "SCRAPE!"), above it a knock
+      (up to 25 % speed, "KNOCKED!"), past `bodyHitHead` 5 / `bodyHitBody` 7 m/s above 3 m/s = HEAD HIT / SHOULDER HIT / BODY
+      HIT crash. P panel group **Body hits** (`bodyHit` 0 = off), `BMX_OLD_LEANHIT=1` = off. SimTests `LEANHIT_ONLY=1` (a 1.6 m
+      boulder at the head's spot in a steady turn, moved out): 9 / 12 m/s dead-on = HEAD HIT, 0.35-0.45 m out = KNOCKED (-0.4..
+      -2.8 m/s, lean -6..-12 deg), 0.55 m+ = nothing; full SimTests unchanged with / without. Not ridden in Unity yet; trees have
+      no colliders in Unity yet (nothing to hit there); the drawn rider isn't read (the sim's own body points stand in for it).
       **Side camera**: C cycles Trail -> Chase -> Side (square to the travel, `sideDist` 7 m, `sideHeight`, `sideFov`).
       Not done: the research's full model (system angular momentum per axis, flips as momentum from the lip + tuck), the
       bike landing on a bump (user: "ignores it": not looked at yet). Slow jumps (below 7.5 .. 11.5 m/s): tall approach on

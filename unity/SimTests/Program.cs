@@ -26,6 +26,7 @@ namespace Runout.Sim.Tests
             if (Environment.GetEnvironmentVariable("ROUGH_ONLY") == "1") return RoughCheck.Run();
             if (Environment.GetEnvironmentVariable("LAND_ONLY") == "1") return LandCheck.Run();
             if (Environment.GetEnvironmentVariable("LANDBODY_ONLY") == "1") return LandBodyCheck.Run();
+            if (Environment.GetEnvironmentVariable("LEANHIT_ONLY") == "1") return LeanHitCheck.Run();
             // the world port vs Godot (WORLD_ONLY=1: just this)
             _fail += WorldCheck.Run(System.IO.Path.GetFullPath(System.IO.Path.Combine(RefDir(), "..")));
             if (Environment.GetEnvironmentVariable("WORLD_ONLY") == "1") { Console.WriteLine(_fail == 0 ? "SIMTESTS PASS" : $"SIMTESTS FAIL {_fail}"); return _fail; }

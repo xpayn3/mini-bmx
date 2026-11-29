@@ -3361,6 +3361,189 @@ namespace Runout.Sim
 					v *= exp(-3.6 * dt);
 				}
 			}
+			_body_hits(dt, f, near);
+		}
+
+		// ---- the rider's body against rocks, posts and the ground beside the trail (2026-11-29, user: "hit a rock with the head
+		// when coming in tilted on the edge of the road"). The checks above only see the front wheel + the bike's middle, and the
+		// body only against fences, along the bike's forward line: a leaned head went straight through a roadside rock. Now three
+		// spheres (head, the inside shoulder, hips) are placed where the leaned body is (bike_lean - counter = the body's own
+		// lean, about the tyres' contact line) and tested against the rocks' domes, the posts and the drawn ground. Graded by how
+		// fast the point closes on what it touches: a brush shoves the bike off and stands it up a little, a knock costs speed,
+		// a solid hit crashes (HEAD HIT / SHOULDER HIT / BODY HIT). Allocation-free: fixed arrays, the `near` list the obstacle
+		// step already fetched, one deck_height + at most two top_height calls a step. bodyHit 0 / BMX_OLD_LEANHIT=1 = off.
+		public static bool _OLD_LEANHIT = Env.raw("BMX_OLD_LEANHIT") != "";
+		// up (m over the bike's y), forward (m, bike frame), sideways to the lean side (m), sphere radius (m)
+		static readonly double[] BH_UP = { 0.98, 0.80, 0.64 };
+		static readonly double[] BH_FWD = { 0.06, 0.04, -0.12 };
+		static readonly double[] BH_SIDE = { 0.0, 0.19, 0.0 };
+		static readonly double[] BH_R = { 0.13, 0.12, 0.16 };
+		static readonly string[] BH_NAME = { "HEAD HIT!", "SHOULDER HIT!", "BODY HIT!" };
+		readonly double[] _bh_px = new double[3], _bh_py = new double[3], _bh_pz = new double[3];
+		readonly List<GdDict> _bh_solid = new List<GdDict>(8);
+		bool _bh_ok;   // last step's points are valid (closing speed from them)
+		double _bh_msg;   // time since the last brush / knock pop-up
+
+		private void _body_hits(double dt, V3 f, List<GdDict> near)
+		{
+			_bh_msg += dt;
+			double on = T.get("bodyHit", 1.0);
+			if (_OLD_LEANHIT || on <= 0.0 || crash_pending != "" || dt <= 0.0)
+			{
+				_bh_ok = false;
+				return;
+			}
+			IGround terrain = _terrain;
+			double lb = bike_lean - counter;   // the body's own lean (+ = left)
+			double alb = absf(lb);
+			double sg = (lb >= 0.0 ? 1.0 : -1.0);
+			_bh_solid.Clear();   // (the solid things near, sorted out once a step: no lookups per point)
+			for (int i = 0; i < near.Count; i++)
+			{
+				GdDict c = near[i];
+				if (c.has("r") && !c.get_b("tape", false) && !c.get_b("fence", false) && !c.get_b("cactus", false)) _bh_solid.Add(c);
+			}
+			bool ground = !air && alb > 0.5;   // upright, the head is a metre over the ground: the flip checks cover it
+			if (_bh_solid.Count == 0 && !ground)
+			{
+				_bh_ok = false;
+				return;
+			}
+			double gb = terrain.deck_height(x, z);   // the lean's pivot: the tyres' contact line
+			double cp = cos(pitch), sp = sin(pitch), cl = cos(lb), sl = sin(lb);
+			double lx = f.z, lz = -f.x;   // left (sim axes: forward (cos h, 0, -sin h))
+			double vx = f.x * v, vz = f.z * v, vyy = (air ? vy : 0.0);
+			double brush = T.get("bodyHitBrush", 2.5), knock_v = T.get("bodyHitHead", 5.0), knock_b = T.get("bodyHitBody", 7.0);
+			int worst = -1;
+			double w_sev = 0.0, w_pen = 0.0, w_cl = 0.0, w_nx = 0.0, w_nz = 0.0;
+			GdDict w_c = null;
+			for (int k = 0; k < 3; k++)
+			{
+				double up = BH_UP[k] * cp + BH_FWD[k] * sp;   // pitch first (bike frame), then the lean about the contact line
+				double fw = BH_FWD[k] * cp - BH_UP[k] * sp;
+				double hgt = (y + up) - gb;
+				double side = BH_SIDE[k] * sg;
+				double lat = hgt * sl + side * cl;
+				double py = gb + hgt * cl - side * sl;
+				double pX = x + f.x * fw + lx * lat;
+				double pZ = z + f.z * fw + lz * lat;
+				// the point's own speed (lean swing included); after a teleport / respawn the bike's
+				double pvx = vx, pvy = vyy, pvz = vz;
+				if (_bh_ok)
+				{
+					double ddx = pX - _bh_px[k], ddy = py - _bh_py[k], ddz = pZ - _bh_pz[k];
+					if (ddx * ddx + ddy * ddy + ddz * ddz < 1.0)
+					{
+						pvx = ddx / dt; pvy = ddy / dt; pvz = ddz / dt;
+					}
+				}
+				_bh_px[k] = pX; _bh_py[k] = py; _bh_pz[k] = pZ;
+				double pr = BH_R[k];
+				for (int i = 0; i < _bh_solid.Count; i++)
+				{
+					GdDict c = _bh_solid[i];
+					double cx = c.f("x"), cz = c.f("z"), r = c.f("r");
+					double dx = pX - cx, dz = pZ - cz;
+					double d2 = dx * dx + dz * dz;
+					double reach = r + pr;
+					if (d2 >= reach * reach) continue;
+					double d = maxf(1e-4, sqrt(d2));
+					double pen, nx, ny, nz;
+					if (c.has("top"))   // a rock: its dome (Godot Terrain.dome_h), the sphere tested against its surface
+					{
+						double top = c.f("top"), b = c.get_f("base", gb), sink = c.get_f("sink", 0.0);
+						if (py - pr > top) continue;
+						double qd = maxf(0.0, d - pr * 0.5) / r;
+						if (qd >= 1.0) continue;
+						double a = top - b + sink;
+						double kk = (a > 1e-9 ? sink / a : 0.0);
+						double surf = b - sink + a * sqrt(1.0 - qd * qd * (1.0 - kk * kk));
+						pen = surf + pr - py;
+						if (pen <= 0.0) continue;
+						double cy = b - sink;   // the stone's middle
+						double ex = dx, ey = (py - cy) * (r / maxf(0.1, a)), ez = dz;
+						double el = maxf(1e-4, sqrt(ex * ex + ey * ey + ez * ez));
+						nx = ex / el; ny = ey / el; nz = ez / el;
+						pen = minf(pen, reach - d + 0.02);   // (beside it, never more than the sideways overlap)
+					}
+					else   // a post / trunk: an upright cylinder
+					{
+						double top = (c.has("ceil") ? c.f("ceil") : terrain.height(cx, cz) + 2.0);
+						if (py - pr > top) continue;
+						pen = reach - d;
+						nx = dx / d; ny = 0.0; nz = dz / d;
+					}
+					double clo = -(pvx * nx + pvy * ny + pvz * nz);
+					double sev = clo / (k == 0 ? knock_v : knock_b);
+					if (worst < 0 || sev > w_sev)
+					{
+						worst = k; w_sev = sev; w_pen = pen; w_cl = clo; w_nx = nx; w_nz = nz; w_c = c;
+					}
+				}
+				if (ground && k < 2)   // head + shoulder against the drawn ground (a bank / rise on the inside of the lean)
+				{
+					double gh = terrain.top_height(pX, pZ);
+					double pen = gh + pr - py;
+					if (pen > 0.0)
+					{
+						double clo = -pvy;   // (falling onto it; the ground's tilt isn't read: a dropped shoulder is a vertical hit)
+						double sev = clo / (k == 0 ? knock_v : knock_b);
+						if (worst < 0 || sev > w_sev)
+						{
+							worst = k; w_sev = sev; w_pen = minf(pen, 0.3); w_cl = clo; w_nx = -lx * sg; w_nz = -lz * sg; w_c = null;
+						}
+					}
+				}
+			}
+			_bh_ok = true;
+			if (worst < 0)
+			{
+				return;
+			}
+			double av = absf(v);
+			// a solid hit at speed: the crash
+			if (w_sev >= 1.0 && av > 3.0)
+			{
+				if (w_c != null && w_c.has("top"))
+				{
+					host.rock_chips(w_c);
+				}
+				_crash(BH_NAME[worst]);
+				return;
+			}
+			// the body is put back out of it: the bike shoved away (horizontal part) and stood up out of the lean
+			double hgt0 = maxf(0.4, (y + BH_UP[worst]) - gb);
+			double out_h = w_pen * 0.6;
+			x += w_nx * out_h;
+			z += w_nz * out_h;
+			double toward = -(w_nx * lx + w_nz * lz) * sg;   // > 0: the thing is on the lean side (the body leans into it)
+			if (toward > 0.0 && alb > 0.05)
+			{
+				double dl = minf(absf(lean), (w_pen / hgt0) * 1.4 * toward);
+				lean -= sg * dl;
+				bike_lean -= sg * minf(absf(bike_lean), dl);
+			}
+			if (w_cl > brush && av > 1.5)   // a knock: speed lost, the bike shaken
+			{
+				double k2 = clampf((w_cl - brush) / maxf(0.5, (worst == 0 ? knock_v : knock_b) - brush), 0.0, 1.0);
+				v *= 1.0 - 0.25 * k2;
+				shake = maxf(shake, 0.2 + 0.25 * k2);
+				if (_bh_msg > 0.8)
+				{
+					_bh_msg = 0.0;
+					host.flash(w_c == null ? "SCRAPE!" : "KNOCKED!");
+				}
+			}
+			else   // a brush: it rubs (the obstacle step's 3.6 /s rub, scaled by how deep) and a pop-up now and then
+			{
+				v *= exp(-2.0 * clampf(w_pen / 0.05, 0.0, 1.0) * dt);
+				shake = maxf(shake, 0.08);
+				if (_bh_msg > 1.5 && av > 4.0 && host.msg_idle())
+				{
+					_bh_msg = 0.0;
+					host.flash(w_c == null ? "SCRAPE!" : "CLOSE ONE!");
+				}
+			}
 		}
 
 		private void _step_vertical(double dt, V3 f, double throttle, bool brake)
