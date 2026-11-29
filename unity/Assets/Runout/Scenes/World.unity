@@ -786,6 +786,8 @@ MonoBehaviour:
   - {fileID: 8574412962073106934, guid: 4a9d29575af3eb3459d4203508f2b2f4, type: 2}
   - {fileID: 8574412962073106934, guid: 7c17af45fd464d646a0491152b0ce4ff, type: 2}
   - {fileID: 8574412962073106934, guid: e4696718efd5e1247b9a5e4895a0fff2, type: 2}
+  - {fileID: 8574412962073106934, guid: 8edc158080c4e024889f1580d0207af1, type: 2}
+  - {fileID: 8574412962073106934, guid: 00a97fefafb453f4595c289459823800, type: 2}
   follow: {fileID: 0}
   pixelError: 3
   splatResolution: 256

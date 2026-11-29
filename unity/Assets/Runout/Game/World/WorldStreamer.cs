@@ -67,8 +67,9 @@ namespace Runout.Game
 
         public const float MIN_Y = -200f, SIZE_Y = 1000f;   // heights stored 0..1 over this range (~1.5 cm steps)
         /// the splat layers, in order (Editor/TerrainLayers.cs builds them in the same order)
-        public static readonly string[] LAYERS = { "Grass", "Forest", "TrailPacked", "Gravel", "Rock", "Mud" };
-        const int GRASS = 0, FOREST = 1, PACKED = 2, GRAVEL = 3, ROCK = 4, MUD = 5;
+        public static readonly string[] LAYERS = { "Grass", "Forest", "TrailPacked", "Gravel", "Rock", "Mud", "Desert", "Tundra" };
+        const int GRASS = 0, FOREST = 1, PACKED = 2, GRAVEL = 3, ROCK = 4, MUD = 5, DESERT = 6, TUNDRA = 7;
+        const int LAYERS_OLD = 6;   // (a scene still holding the first six: desert ground drawn as gravel, tundra as grass)
 
         public FieldTables Tables { get; private set; }
         public TrailCourse Course { get; private set; }
@@ -260,7 +261,7 @@ namespace Runout.Game
                 if (gl.Count > 0) t.tufts = _grassView.Prepare(gl);
             }
             bool road = roadSurface && !r.far;
-            if (layers != null && layers.Length == LAYERS.Length) t.alphas = Splat(f, r, ox, oz, h, step, road);
+            if (layers != null && (layers.Length == LAYERS.Length || layers.Length == LAYERS_OLD)) t.alphas = Splat(f, r, ox, oz, h, step, road);
             if (road)
             {
                 var rb = TakeRoad();
@@ -282,13 +283,15 @@ namespace Runout.Game
         static float Sm(double a, double b, double x) { double t = System.Math.Clamp((x - a) / (b - a), 0.0, 1.0); return (float)(t * t * (3 - 2 * t)); }
 
         /// the ground layers from the field: the trail's packed core and loose edge (trail()), rock on faces steeper than
-        /// ~32-42 deg, mud at the water's edge, forest floor / dry gravel by biome, grass elsewhere
+        /// ~32-42 deg, mud at the water's edge, then the land by biome (the same TerrainField.biome weights the plants
+        /// read, GrassScatter): desert = sandy hardpack with gravel patches, tundra = moss with stony gravel patches,
+        /// dry country = grass and gravel, wetlands = more mud in patches, forest floor, grass elsewhere
         float[,,] Splat(TerrainField f, Ring r, double ox, double oz, float[,] hn, double hstep, bool road)
         {
-            int n = r.splat, hres = r.res, L = LAYERS.Length;
+            int n = r.splat, hres = r.res, L = layers.Length;
             var a = TakeA(n, L);
             double step = r.size / n;
-            var w = new float[L];
+            var w = new float[LAYERS.Length];
             for (int j = 0; j < n; j++)
             {
                 double uz = oz + (j + 0.5) * step;
@@ -300,7 +303,7 @@ namespace Runout.Game
                     double slope = System.Math.Sqrt(gx * gx + gz * gz);
                     double y = hn[hj, hi] * SIZE_Y + MIN_Y + r.drop;
                     f.biome(x, z);
-                    System.Array.Clear(w, 0, L);
+                    System.Array.Clear(w, 0, w.Length);
                     // (with the road surface on, the trail is drawn by the shader per pixel: the splat is the land under it)
                     float trail = road ? 0f : (float)System.Math.Max(f.trail(x, z), f.jump_mask(x, z));
                     float core = Sm(0.55, 0.92, trail);
@@ -308,17 +311,29 @@ namespace Runout.Game
                     w[GRAVEL] = (trail - core) * 1.2f;
                     float off = 1f - System.Math.Min(1f, trail);
                     float rock = Sm(0.62, 0.9, slope);
-                    float mud = System.Math.Min(1f, Sm(TerrainField.WATER + 0.9, TerrainField.WATER + 0.15, y) + 0.25f * (float)f.b_wet);
-                    float forest = (float)f.b_forest;
+                    // stony patches (~9 m) for the desert / tundra mix, wet patches (~14 m) for the marsh mud
+                    float stony = Sm(-0.1, 0.4, f.n(x + 313, z - 877, 1.0 / 9.0));
+                    float boggy = Sm(-0.2, 0.3, f.n(x - 1409, z + 251, 1.0 / 14.0));
+                    float mud = System.Math.Min(1f, Sm(TerrainField.WATER + 0.9, TerrainField.WATER + 0.15, y) + (0.2f + 0.5f * boggy) * (float)f.b_wet);
+                    float desert = Sm(0.45, 0.75, f.b_dry) * (1f - Sm(0.35, 0.6, f.b_cold));
+                    float tundra = Sm(0.35, 0.65, f.b_cold);
                     float dry = Sm(0.35, 0.85, f.b_dry);
+                    float forest = (float)f.b_forest;
                     w[ROCK] += off * rock;
                     float land = off * (1f - rock);
                     w[MUD] += land * mud;
                     land *= 1f - mud;
-                    w[GRAVEL] += land * dry * 0.8f;
-                    land *= 1f - dry * 0.8f;
+                    w[DESERT] += land * desert * (1f - 0.3f * stony);
+                    w[GRAVEL] += land * desert * 0.3f * stony;
+                    land *= 1f - desert;
+                    w[TUNDRA] += land * tundra * (1f - 0.45f * stony);
+                    w[GRAVEL] += land * tundra * 0.45f * stony;
+                    land *= 1f - tundra;
+                    w[GRAVEL] += land * dry * 0.6f;
+                    land *= 1f - dry * 0.6f;
                     w[FOREST] += land * forest;
                     w[GRASS] += land * (1f - forest);
+                    if (L == LAYERS_OLD) { w[GRAVEL] += w[DESERT]; w[GRASS] += w[TUNDRA]; }
                     float sum = 0f;
                     for (int k = 0; k < L; k++) sum += w[k];
                     for (int k = 0; k < L; k++) a[j, i, k] = sum > 0f ? w[k] / sum : (k == GRASS ? 1f : 0f);

@@ -77,6 +77,83 @@ namespace Runout.Tests
             RideSetup.has = false;
         }
 
+        /// The plants of each biome (GrassScatter.BiomeOf / Spread + GrassView's families): for each of meadow, dry, desert,
+        /// cold, wet and forest, the nearest trail spot (of seeds 4242, 5, 12, 2, 7, 31, 123) where that family grows, the bike held
+        /// there, then a riding-height and a verge shot (Logs/grass_bio_<biome>_*.png) + the tufts / bushes near.
+        /// Run: Tools/run_in_editor.ps1 -Filter GrassBiomes
+        [UnityTest]
+        public IEnumerator GrassBiomes()
+        {
+            if (Resources.Load<Runout.Game.Vegetation.ScanPlantSet>(Runout.Game.Vegetation.ScanPlantSet.PATH) == null)
+                Assert.Ignore("no Megascans imported");
+            string[] names = { "meadow", "dry", "desert", "cold", "wet", "forest" };
+            var found = new bool[Runout.World.GrassScatter.BIOMES];
+            foreach (int seed in new[] { 4242, 5, 12, 2, 7, 31, 123 })
+            {
+                if (found.All(b => b)) break;
+                RideSetup.has = true; RideSetup.seed = seed; RideSetup.biome = 0;
+                SceneManager.LoadScene("World");
+                yield return null;
+                yield return null;
+                var world = Object.FindFirstObjectByType<WorldStreamer>();
+                var boot = Object.FindFirstObjectByType<RideBootstrap>();
+                var host = Object.FindFirstObjectByType<SimHost>();
+                var inp = new RideInput();
+                inp.set("brake", 1.0);
+                host.overrideInput = inp;
+                float t = 0f;
+                while (t < 3f) { t += Time.deltaTime; yield return null; }
+                var f = world.Field;
+                var tb = world.Tables;
+                // trail points, every ~10th, from the start on: the first of each family (well inside it: 4 points round agree)
+                for (int i = 0; i < tb.cX.Length; i += 5)
+                {
+                    double x = tb.cX[i], z = tb.cZ[i];
+                    f.biome(x + 5, z);
+                    int bio = Runout.World.GrassScatter.BiomeOf(f, 0.0);
+                    if (found[bio]) continue;
+                    if (f.height(x, z) < Runout.World.TerrainField.WATER + 1.0) continue;   // (a trail point in a lake)
+                    bool sure = true;
+                    foreach (var (ox, oz) in new[] { (20.0, 0.0), (-20.0, 0.0), (0.0, 20.0), (0.0, -20.0) })
+                    {
+                        f.biome(x + ox, z + oz);
+                        if (Runout.World.GrassScatter.BiomeOf(f, 0.0) != bio) { sure = false; break; }
+                    }
+                    if (!sure) continue;
+                    found[bio] = true;
+                    double hd = System.Math.Atan2(-tb.cTZ[i], tb.cTX[i]);
+                    boot.Sim.reset_at(x, z, hd);
+                    boot.Sim.v = 0;
+                    var gv = world.GetComponent<GrassView>();
+                    // a long jump: wait for the land and its plants to stream in round the bike (up to 40 s)
+                    t = 0f;
+                    bool Under()
+                    {
+                        var bp = Object.FindFirstObjectByType<BikeDraw>().FollowPos;
+                        foreach (var te in Terrain.activeTerrains)
+                        {
+                            var o = te.GetPosition(); var sz = te.terrainData.size;
+                            if (bp.x >= o.x && bp.x <= o.x + sz.x && bp.z >= o.z && bp.z <= o.z + sz.z && te.terrainData.heightmapResolution >= 513) return true;
+                        }
+                        return false;
+                    }
+                    while (t < 40f && (t < 9f || gv.Drawn == 0 || !Under())) { t += Time.deltaTime; yield return null; }
+                    for (int w = 0; w < 60; w++) yield return null;
+                    var drawn = Object.FindFirstObjectByType<BikeDraw>();
+                    Vector3 c = drawn.FollowPos;
+                    Vector3 fwd = drawn.FollowFwd; fwd.y = 0f; fwd.Normalize();
+                    Vector3 side = Vector3.Cross(Vector3.up, fwd);
+                    string pre = $"grass_bio_{names[bio]}";
+                    Shot($"{pre}_eye.png", c - fwd * 3.5f + Vector3.up * 1.8f, c + fwd * 20f, 60f);
+                    Shot($"{pre}_verge.png", c + fwd * 2f + side * 3.2f + Vector3.up * 0.9f, c + fwd * 10f + side * 5f, 60f);
+                    Shot($"{pre}_wide.png", c - fwd * 8f + side * 2f + Vector3.up * 5f, c + fwd * 25f + side * 6f, 60f);
+                    Debug.Log($"GRASSTEST biome {names[bio]} seed {seed} trail point {i} at {x:0},{z:0} (waited {t:0} s): held {gv.Held}, drawn {gv.Drawn}, {gv.DrawnTris / 1e6:0.00} M tris");
+                }
+            }
+            for (int b = 0; b < found.Length; b++) if (!found[b]) Debug.Log($"GRASSTEST biome {names[b]}: no trail spot found");
+            RideSetup.has = false;
+        }
+
         /// What the grass costs while riding: the same ride (Green Hills, seed 4242, full throttle 25 s) with the grass and
         /// bushes and without; frame / CPU / GPU times and spikes (WorldTests.FrameStats: GPU needs the editor, not batch
         /// mode), triangles / draw calls / shadow casters, and every Unity sampler with "Detail" or "Terrain" in its name
