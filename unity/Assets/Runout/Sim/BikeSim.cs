@@ -321,6 +321,10 @@ namespace Runout.Sim
 		public double _gx_lean = 0.0;   // the rest of the ground's drawn lean (body stick, slow steer, whip), eased through jumps
 		public double _lock_hold = 0.0;   // steering into tilted ground, held LOCK_HOLD s after letting go (bankLock)
 		public const double LOCK_HOLD = 1.0;
+		// (2026-11-29, user: berms "on rails": bermAssist raised any steer from ~0.28 into the bank to the bank's own turn and bankLock
+		// kept pulling 1 s after letting go. Now the assist grows with the steer (bermAssistFrom), the hold is bankLockHold and a steer
+		// out of the berm lets go at once. BMX_OLD_BERMFREE=1 = before)
+		public static bool _OLD_BERMFREE = Env.raw("BMX_OLD_BERMFREE") != "";
 		public double weave_lean = 0.0;   // the weave's share of bike_lean this step (read by Game)
 		public double _weave = 0.0;   // the bike's own small roll under the rider (step 2)
 		public double _wv_t = 0.0;   // the bike's own small roll under the rider (step 2)
@@ -2371,6 +2375,10 @@ namespace Runout.Sim
 			double cmd = s_in * d_max;
 			double b_in = signf(bk) * steer_eff;
 			double bw_t = (air ? 0.0 : T.get("bermAssist", 0.8) * smooth01((b_in - 0.03) / 0.25) * smooth01((absf(bk) - 0.04) / 0.08) * smooth01((va - 2.5) / 3.0));
+			if (!_OLD_BERMFREE)   // (the berm carries the turn as much as you steer into it: a light hand rides it wider / higher, more steer = all of it; it was all of it from a quarter of the stick: on rails)
+			{
+				bw_t *= smooth01(b_in / maxf(0.05, T.get("bermAssistFrom", 0.6)));
+			}
 			berm_k = (air ? 0.0 : move_toward(berm_k, bw_t, dt * 4.0));
 			double bw = berm_k;
 			if (bw > 0.0)
@@ -2537,7 +2545,9 @@ namespace Runout.Sim
 						// with the steer released stays locked; hands off down a hillside it fed itself into a slalom (leaned -> pulled down ->
 						// leaned more -> over the fall line -> the other way), F8 2026-11-26: "if I just let it roll down the hill we slide
 						// left and right")
-						_lock_hold = maxf(smooth01((b_in - 0.05) / 0.2), _lock_hold - dt / LOCK_HOLD);
+						double hold_t = _OLD_BERMFREE ? LOCK_HOLD : maxf(0.01, T.get("bankLockHold", 0.5));
+						_lock_hold = maxf(smooth01((b_in - 0.05) / 0.2), _lock_hold - dt / hold_t);
+						if (!_OLD_BERMFREE && b_in < -0.05) _lock_hold = 0.0;   // (steering out of it lets go at once)
 						c_pull += T.get("bankLock", 0.6) * smooth01((signf(bk) * (lean + _fr_dl) - 0.05) / 0.3) * _lock_hold;
 					}
 					course_rate += c_pull * G * sin(bk) / maxf(va, 3.0) * smooth01((v - 0.5) / 2.0);

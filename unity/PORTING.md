@@ -165,6 +165,10 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       **Landing straighten** (same day): the automatic "straight for the landing" (`land_st` lay-over, `land_w` / whipReturn whip) no
       longer overrides the stick: once the player flew it, none while the stick is held sideways, `airLandStraight` 0.8 of it once
       let go (`_land_free`). Stick held to touch-down: lands laid over 75 deg (was forced to 3).
+      **Berms** (same day): `bermAssist` now grows with the steer into the bank (`bermAssistFrom` 0.6), the bankLock pull's hold
+      after letting go is `bankLockHold` 0.5 s (was 1 s fixed) and steering out of the berm lets go at once (`BMX_OLD_BERMFREE=1` =
+      before). SimTests `BERM_ONLY=1`: at 8 m/s on an 18 deg bank the turn already followed the steer (the assist only matters
+      very slow), steering out: 15 -> 9 deg/s of leftover turn, let go 33 -> 30 deg/s (bankLock is ~7 of that).
       **Side camera**: C cycles Trail -> Chase -> Side (square to the travel, `sideDist` 7 m, `sideHeight`, `sideFov`).
       Not done: the research's full model (system angular momentum per axis, flips as momentum from the lip + tuck), the
       bike landing on a bump (user: "ignores it": not looked at yet). Slow jumps (below 7.5 .. 11.5 m/s): tall approach on
