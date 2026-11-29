@@ -147,6 +147,28 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       landing (it snapped off with air_st). (5) The rider's ~30 pose inputs read from the sim are blended between the last two
       physics steps like the bike (RiderView `_ip`, BikeDraw calls `SnapPrev` before each step): head shake vs the bike in the
       air median 17 -> 11, p90 59 -> 36 m/s2. `BMX_OLD_AIRMOMENTUM` / `BMX_OLD_AIRSTYLE` = before; AirTests `interp=0`.
+      **Momentum air control** (2026-11-29, user: "stiff, locked, not like other games"). Found the lock: the right stick only set a
+      TARGET angle of the bike against the body (clamped to airTilt + stickAirTilt, chased by a spring capped at airTiltRate 2.2 rad/s),
+      the shared spin `air_w` was damped to 0 every step (airSpinStop 3 /s), spins / flips from the air were OFF (SPIN_AIR_ONLY /
+      FLIP_AIR_ONLY 0) and the hands-off landing aim took over 0.4 s after the stick let go: full stick back for a whole flight turned
+      the bike 36 deg. Now (`airRate` 1, `BMX_OLD_AIRRATE=1` = before) the stick is a torque on the rotation, like MX vs ATV /
+      Descenders: held it spins up (`airPitchAccel` 8 rad/s2 to `airPitchRate` 4 rad/s, faster tucked; reversing x`airPitchBrake`),
+      let go it carries on and slows by `airPitchCarry` /s; roll the same (`airRollSpin`, `airRollTorque`, `airRollCarry`, up to
+      `airRollMax`). Once the stick was used in a flight the float / landing aim stay out except `airLandAssist` 0.5 in the last
+      `airAssistTime` 0.4 s (stick let go); untouched flights float as before. `airSpinFromAir` 0.35 = flat spins from the air alone.
+      All in the P panel, group **Air control**. SimTests `AIR_ONLY=1` (`AirCheck`): stick held back a whole flight 36 -> 113 deg,
+      a 0.15 s tap 10 -> 31 deg and it keeps turning. User: "a lot better".
+      **Yaw too** (same day): the right stick sideways turns rider + bike (`stick_yaw`) as momentum (`airYawRate` 3 rad/s, up to
+      `stickYawRate` x a lip wind-up, `airYawAccel`, `airYawBrake`, `airYawCarry`); the hips no longer pull the bike back onto
+      the travel line (`-sys_slip` out of `tw_t`) and the hands-off air style / next-bend aim stay out once the stick was used.
+      Stick sideways 0.4 s: old 0 deg of turn, now ~60 deg and carrying. `airYawRate` 0 = a pure tabletop (lay-over, no turn).
+      **Landing straighten** (same day): the automatic "straight for the landing" (`land_st` lay-over, `land_w` / whipReturn whip) no
+      longer overrides the stick: once the player flew it, none while the stick is held sideways, `airLandStraight` 0.8 of it once
+      let go (`_land_free`). Stick held to touch-down: lands laid over 75 deg (was forced to 3).
+      **Berms** (same day): `bermAssist` now grows with the steer into the bank (`bermAssistFrom` 0.6), the bankLock pull's hold
+      after letting go is `bankLockHold` 0.5 s (was 1 s fixed) and steering out of the berm lets go at once (`BMX_OLD_BERMFREE=1` =
+      before). SimTests `BERM_ONLY=1`: at 8 m/s on an 18 deg bank the turn already followed the steer (the assist only matters
+      very slow), steering out: 15 -> 9 deg/s of leftover turn, let go 33 -> 30 deg/s (bankLock is ~7 of that).
       **Side camera**: C cycles Trail -> Chase -> Side (square to the travel, `sideDist` 7 m, `sideHeight`, `sideFov`).
       Not done: the research's full model (system angular momentum per axis, flips as momentum from the lip + tuck), the
       bike landing on a bump (user: "ignores it": not looked at yet). Slow jumps (below 7.5 .. 11.5 m/s): tall approach on
