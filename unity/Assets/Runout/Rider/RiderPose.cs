@@ -159,7 +159,8 @@ namespace Runout.Rider
         static double exp_(double x) => Math.Exp(x);
 
         // ---------------- constants (rider.gd) ----------------
-        const double LAT_HIP = 0.06, LAT_CHEST = 0.22, LAT_DROP = 0.03;
+        // corner body knobs (P panel group "Corners: rider", live via TUNED / _load_tuned)
+        double LAT_HIP = 0.06, LAT_CHEST = 0.22, LAT_DROP = 0.03;
         const double SPR_LAG = 0.5;
         const double SPR_KNEE_IN = 0.85, SPR_KNEE_CLEAR = 0.085, SPR_HIP_ROCK = 0.5, SPR_HIP_BACK = 0.05, SPR_CHEST_LOW = 0.30;
         const double SPR_PULL_TWIST = 0.16, SPR_PULL_FWD = 0.015, SPR_PULL_DOWN = 0.012, SPR_PUSH_UP = 0.01, SPR_HEAD_DOWN = 0.34;
@@ -187,12 +188,13 @@ namespace Runout.Rider
         static readonly double ANKLE_DORSI = 50.0 * Math.PI / 180.0, ANKLE_PLANTAR = 135.0 * Math.PI / 180.0;
         const double HEEL_TURN_MAX = 0.3, ANKLE_ROLL_MAX = 0.21, HEEL_OUT_DROP = 0.1;
         const double NECK_ROLL = 0.6, NECK_BEND = 0.4;
-        const double ROLL_HIP_W = 8.0, ROLL_HIP_Z = 0.55, ROLL_CHEST_W = 6.5, ROLL_CHEST_Z = 0.5, ROLL_UNWEIGHT = 0.045;
+        double ROLL_HIP_W = 8.0, ROLL_HIP_Z = 0.55, ROLL_CHEST_W = 6.5, ROLL_CHEST_Z = 0.5;
+        const double ROLL_UNWEIGHT = 0.045;
         const double LIMB_TORSO = 0.18, LIMB_LIMB = 0.105, AIR_COUNTER = 1.4, AIR_HIP_ROLL = 1.05, LIMB_BAR = 0.12, AIR_FACE = 0.7;
         const double AIR_HIP_SIDE = 0.5, AIR_SIDE = 1.2;
-        const double SLOW_FROM = 4.0, SLOW_TO = 11.0, SLOW_PIVOT = 0.18, LEAN_REACH = 0.97, HIP_SIDE = 0.22;
-        const double CORNER_HIP = 0.07, CORNER_CHEST = 0.08, OUT_ELBOW_DOWN = 0.7;
-        const double STOP_HIP_FWD = 0.12, STOP_LEG = 0.95, STOP_TORSO = 0.3, SIT_TORSO = 0.15, SLOW_TALL = 0.05;
+        double SLOW_FROM = 4.0, SLOW_TO = 11.0, SLOW_PIVOT = 0.18, FAST_PIVOT = 0.3, LEAN_REACH = 0.97, HIP_SIDE = 0.22;
+        double CORNER_HIP = 0.07, CORNER_CHEST = 0.08, OUT_ELBOW_DOWN = 0.7, TWIST_CAP = 0.3, SLOW_TALL = 0.05;
+        const double STOP_HIP_FWD = 0.12, STOP_LEG = 0.95, STOP_TORSO = 0.3, SIT_TORSO = 0.15;
         const double AIR_HIP_SHARE = 0.3, AIR_CHEST_CAP = 0.75;
         const double BAR_CHEST = 0.32, BAR_HEAD = 0.31, TORSO_VMAX = 2.5;
         public const int SPINE_BONES = 5;
@@ -340,7 +342,34 @@ namespace Runout.Rider
             ("gripDev", 0.35),
             ("gripDevMax", 0.3),
             ("floatBodyHz", 2.5),
-            ("floatBodyZeta", 0.6)
+            ("floatBodyZeta", 0.6),
+            // corners
+            ("cornerLatHip", 0.06),
+            ("cornerLatChest", 0.22),
+            ("cornerLatDrop", 0.03),
+            ("cornerHipSide", 0.22),
+            ("cornerHipW", 8.0),
+            ("cornerHipZ", 0.55),
+            ("cornerChestW", 6.5),
+            ("cornerChestZ", 0.5),
+            ("cornerSlowFrom", 4.0),
+            ("cornerSlowTo", 11.0),
+            ("cornerSlowPivot", 0.18),
+            ("cornerFastPivot", 0.3),
+            ("cornerSlowTall", 0.05),
+            ("cornerHip", 0.07),
+            ("cornerChest", 0.08),
+            ("cornerReach", 0.97),
+            ("cornerElbowDown", 0.7),
+            ("cornerTwistCap", 0.3),
+            ("turnLow", 1.0),
+            ("turnTwist", 1.0),
+            ("turnHips", 1.0),
+            ("cornerCrouch", 1.0),
+            ("leanFollow", 1.0),
+            ("leanSwing", 1.0),
+            ("leanUnweight", 1.0),
+            ("leanLively", 1.0)
         };
         void _load_tuned()
         {
@@ -364,6 +393,24 @@ namespace Runout.Rider
             GRIP_ROLL = S("gripRoll", 0.65);
             GRIP_DEV = S("gripDev", 0.35);
             GRIP_DEV_MAX = S("gripDevMax", 0.3);
+            LAT_HIP = S("cornerLatHip", 0.06);
+            LAT_CHEST = S("cornerLatChest", 0.22);
+            LAT_DROP = S("cornerLatDrop", 0.03);
+            HIP_SIDE = S("cornerHipSide", 0.22);
+            ROLL_HIP_W = S("cornerHipW", 8.0);
+            ROLL_HIP_Z = S("cornerHipZ", 0.55);
+            ROLL_CHEST_W = S("cornerChestW", 6.5);
+            ROLL_CHEST_Z = S("cornerChestZ", 0.5);
+            SLOW_FROM = S("cornerSlowFrom", 4.0);
+            SLOW_TO = S("cornerSlowTo", 11.0);
+            SLOW_PIVOT = S("cornerSlowPivot", 0.18);
+            FAST_PIVOT = S("cornerFastPivot", 0.3);
+            SLOW_TALL = S("cornerSlowTall", 0.05);
+            CORNER_HIP = S("cornerHip", 0.07);
+            CORNER_CHEST = S("cornerChest", 0.08);
+            LEAN_REACH = S("cornerReach", 0.97);
+            OUT_ELBOW_DOWN = S("cornerElbowDown", 0.7);
+            TWIST_CAP = S("cornerTwistCap", 0.3);
         }
         public void update_pose(double dt, PoseInput p)
         {
@@ -698,7 +745,7 @@ namespace Runout.Rider
                 air_piv = 0.0;
             }
             Vec3 pel0 = pelvis, ch0 = chest;
-            double roll_piv = lerpf(0.3, SLOW_PIVOT, slow_up);
+            double roll_piv = lerpf(FAST_PIVOT, SLOW_PIVOT, slow_up);
             _roll_dp = Vec3.ZERO; _roll_dc = Vec3.ZERO;
             if (cr != 0.0 || cr_c != 0.0)
             {
@@ -1024,7 +1071,7 @@ namespace Runout.Rider
             double awhip = clampf(_num(p, "airWhip"), -1.4, 1.4) * air;
             double tw_k = 0.07;
             lead = clampf(lead, -0.18, 0.18);
-            double tw_cap = lerpf(0.3, 0.6, air);
+            double tw_cap = lerpf(TWIST_CAP, 0.6, air);
             double tw_base = _pk_tyaw + S("twist") + clampf(_num(p, "airSpin") * 0.07 + sm_turn * tw_k * S("turnTwist") + lead, -tw_cap, tw_cap) + _num(p, "flipTwist");
             double tw_air = -0.22 * tab - 0.85 * awhip;
             tw_base += _num(p, "lookTwist");
