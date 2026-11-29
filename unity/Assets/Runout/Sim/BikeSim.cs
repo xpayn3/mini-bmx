@@ -330,6 +330,7 @@ namespace Runout.Sim
 		// threw weight on the front, also in a slide the player made on purpose. _own_trouble (last step's: a slide he steers
 		// into, a whip, the bare rear lever locked, a sprint spin) keeps them out by reflexOwn. BMX_OLD_REFLEX=1 = before)
 		public static bool _OLD_REFLEX = Env.raw("BMX_OLD_REFLEX") != "";
+		public static bool _OLD_OVERCOOK = Env.raw("BMX_OLD_OVERCOOK") != "";
 		public double _own_trouble = 0.0;
 		double _rfx_k() => _OLD_REFLEX ? 1.0 : 1.0 - clampf(T.get("reflexOwn", 1.0), 0.0, 1.0) * _own_trouble;
 		public double weave_lean = 0.0;   // the weave's share of bike_lean this step (read by Game)
@@ -2413,7 +2414,14 @@ namespace Runout.Sim
 			double c_max = absf(cmd) * T.f("counter");
 			double ctr = (tipping_in ? clampf((lean_need - lean) * T.f("counter"), -c_max, c_max) * minf(1.0, va / 4) * lerpf(1 - spd_k, 1.0, bal_k) : 0.0);
 			double steer_lean = clampf(atan(G * tan(lean + _fr_dl) * L / maxf(va * va, 0.5)), -@lock, @lock);
-			double steer_target = lerpf(cmd, steer_lean, bal_k) - ctr;
+			double bal_s = bal_k;
+			if (!_OLD_OVERCOOK && !air && va > 4.0)   // (overcook: the stick asks for more turn than the grip gives: the bars go where it says, the front gets asked)
+			{
+				double a_cmd = va * va * tan(absf(cmd)) / L;
+				double g_lim = maxf(1.0, (cmd >= 0.0 ? _amax : -_amin));
+				bal_s *= 1.0 - clampf(T.get("overcook", 1.0), 0.0, 1.0) * smooth01((a_cmd / g_lim - 1.05) / 0.2);
+			}
+			double steer_target = lerpf(cmd, steer_lean, bal_s) - ctr;
 			steer += (steer_target - steer) * (1 - exp(-dt * T.f("barSpeed")));
 			double load_raw = clampf(pow(maxf(0.0, n_tot / G), 0.7), 0.25, 1.5);
 			_load_s = ((air || is_nan(_load_s)) ? load_raw : _load_s + (load_raw - _load_s) * minf(1.0, dt / _relax_t(T.get("tyreRelax", 0.04), va)));
@@ -2463,7 +2471,12 @@ namespace Runout.Sim
 				}
 				double a_lat_t = clampf(v * yaw_use, a_min, a_max);
 				double fg = T.get("frontGrip", 1.0);
-				double f_need = _fric(a_lat_t, cb, sb);
+				// (2026-11-29, user: overcook a corner: the turn was clamped to the grip before the front tyre was asked, so steering
+				// harder than it holds did nothing you could feel. Now the front tyre sees what the bars ask (overcook of it): past its
+				// grip it pushes wide (below) and scrubs speed (overcookScrub). BMX_OLD_OVERCOOK=1 = before)
+				double oc = (_OLD_OVERCOOK ? 0.0 : clampf(T.get("overcook", 1.0), 0.0, 1.0));
+				double a_ask = lerpf(a_lat_t, clampf(v * yaw_use, -2.5 * G, 2.5 * G), oc);
+				double f_need = _fric(a_ask, cb, sb);
 				double share_raw = clampf(nF / maxf(0.1, n_tot), 0.05, 1.0);
 				_share_f = (is_nan(_share_f) ? share_raw : _share_f + (share_raw - _share_f) * minf(1.0, dt / _relax_t(T.get("tyreRelax", 0.04), va)));
 				double share_f = maxf(0.05, _share_f);
@@ -2477,6 +2490,14 @@ namespace Runout.Sim
 					double a_cap = G * (f_cap * cb + sb) / maxf(0.2, cb - f_cap * sb);
 					double pk = smooth01((front_use - 1.0) / 0.15);
 					double a_pushed = (f_need > 0.0 ? minf(a_lat_t, a_cap) : maxf(a_lat_t, a_cap));
+					if (oc > 0.0)   // (past its peak the tyre plows: it gives less turn than right at the limit, overcookLoss of it)
+					{
+						a_pushed *= 1.0 - T.get("overcookLoss", 0.35) * oc * smooth01((front_use - 1.0) / 0.3);
+					}
+					if (oc > 0.0 && absf(v) > 1.0)   // (the front tyre scrubbing across the ground: speed lost)
+					{
+						v -= signf(v) * T.get("overcookScrub", 3.0) * oc * minf(1.0, front_use - 1.0) * dt;
+					}
 					a_lat_t = lerpf(a_lat_t, a_pushed, pk);
 					if (absf(v) > 0.3)
 					{

@@ -186,6 +186,12 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       **Whips land carved** (same day): once the right stick was used, a heading off the travel at touch-down up to `landCarveMax`
       0.7 rad becomes the new travel (`landCarveAny` 1 x landCarve), whatever made it (it carved only the left stick's air steer):
       a 26 deg whip landing took a 3.6 m/s sideways catch (SKETCHY + stun), now none. Past landCarveMax the sideways rule as before.
+      `airAssist` is the hands-off landing help again (a fixed LAND_AIM_PRO 0.92 overrode it; default now 0.92 = no change).
+      **Overcook** (same day, `overcook` 1, `BMX_OLD_OVERCOOK=1`): when the stick asks for more turn than the grip gives (> 1.05 x
+      `_amax`), the bars follow the stick instead of the lean and the front tyre is asked what the bars ask (it was asked the turn
+      already clamped to the grip): past its grip it plows (`overcookLoss` 0.35 less turn) and scrubs (`overcookScrub` 3 m/s2).
+      SimTests `CORNER_ONLY=1` at 43 km/h: full lock asks the front 1.9x (was 1.0x) at turn-in; held, the rider's balance still
+      settles on the grip (front 0.7x): the steady turn is the whole bike's grip. Trace `swaps` (full-lock flips) now differs.
       **Side camera**: C cycles Trail -> Chase -> Side (square to the travel, `sideDist` 7 m, `sideHeight`, `sideFov`).
       Not done: the research's full model (system angular momentum per axis, flips as momentum from the lip + tuck), the
       bike landing on a bump (user: "ignores it": not looked at yet). Slow jumps (below 7.5 .. 11.5 m/s): tall approach on
