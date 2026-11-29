@@ -69,8 +69,8 @@ namespace Runout.Game
                 // trail build, a 0.6 m foot (hop onto it)
                 // (on open flat ground south of the lanes) a wall berm: curved round the rider, its face easing in low at
                 // both ends and twisting up to 78 deg in the middle; and a big wall: 3.4 m, 84 deg, a long curved transition
-                Walls.Add(new WallRide(-10.0, -160.0, 0.0, 16.0, 2.6, 78.0, 2.0) { id = "wallberm", planRadius = 9.0, rampLen = 5.0, endDeg = 18.0, endHeight = 0.3 });
-                Walls.Add(new WallRide(30.0, -160.0, 0.0, 9.0, 3.4, 84.0, 2.4) { id = "wallride", rampLen = 1.0, endDeg = 70.0, endHeight = 3.0 });
+                Walls.Add(new WallRide(-10.0, -160.0, 0.0, 16.0, 2.6, 78.0, 2.0) { id = "wallberm", planRadius = 9.0, rampLen = 5.0, endDeg = 18.0, endHeight = 0.3, bermHeight = 1.0, plankOver = 0.55, plankOverMin = 0.1 });
+                Walls.Add(new WallRide(30.0, -160.0, 0.0, 9.0, 3.4, 84.0, 2.4) { id = "wallride", rampLen = 1.0, endDeg = 70.0, endHeight = 3.0, bermHeight = 1.0, plankOver = 0.45, plankOverMin = 0.15 });
             }
             _ground = new PlaygroundGround(Course, Walls);
             EnsureMaterials();
@@ -357,6 +357,20 @@ namespace Runout.Game
             go.transform.SetParent(parent, false);
             go.AddComponent<MeshFilter>().sharedMesh = m;
             go.AddComponent<MeshRenderer>().sharedMaterial = _wallMat;
+
+            // the dirt berm the planks stand on (drawing only: the ride reads the wall's one smooth section)
+            var dv = new List<V3>(); var dt = new List<int>();
+            w.DirtMesh(dv, dt);
+            if (dt.Count == 0) return;
+            var DV = new Vector3[dv.Count]; var DUV = new Vector2[dv.Count];
+            for (int i = 0; i < dv.Count; i++) { DV[i] = new Vector3((float)dv[i].x, (float)dv[i].y, (float)-dv[i].z); DUV[i] = new Vector2((float)dv[i].x, (float)-dv[i].z); }
+            for (int i = 0; i + 2 < dt.Count; i += 3) { int t = dt[i + 1]; dt[i + 1] = dt[i + 2]; dt[i + 2] = t; }
+            var dm = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32, hideFlags = HideFlags.DontSave };
+            dm.vertices = DV; dm.uv = DUV; dm.SetTriangles(dt, 0); dm.RecalculateNormals(); dm.RecalculateBounds();
+            var dg = new GameObject("Wallride berm " + w.id) { hideFlags = HideFlags.DontSave | HideFlags.NotEditable };
+            dg.transform.SetParent(parent, false);
+            dg.AddComponent<MeshFilter>().sharedMesh = dm;
+            dg.AddComponent<MeshRenderer>().sharedMaterial = _mats[1];
         }
 
         void BuildRocks(Transform parent, List<Rock> rocks)
