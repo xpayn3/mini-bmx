@@ -157,7 +157,11 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       `airRollMax`). Once the stick was used in a flight the float / landing aim stay out except `airLandAssist` 0.5 in the last
       `airAssistTime` 0.4 s (stick let go); untouched flights float as before. `airSpinFromAir` 0.35 = flat spins from the air alone.
       All in the P panel, group **Air control**. SimTests `AIR_ONLY=1` (`AirCheck`): stick held back a whole flight 36 -> 113 deg,
-      a 0.15 s tap 10 -> 31 deg and it keeps turning. Not ridden by the user yet.
+      a 0.15 s tap 10 -> 31 deg and it keeps turning. User: "a lot better".
+      **Yaw too** (same day): the right stick sideways turns rider + bike (`stick_yaw`) as momentum (`airYawRate` 3 rad/s, up to
+      `stickYawRate` x a lip wind-up, `airYawAccel`, `airYawBrake`, `airYawCarry`); the hips no longer pull the bike back onto
+      the travel line (`-sys_slip` out of `tw_t`) and the hands-off air style / next-bend aim stay out once the stick was used.
+      Stick sideways 0.4 s: old 0 deg of turn, now ~60 deg and carrying. `airYawRate` 0 = a pure tabletop (lay-over, no turn).
       **Side camera**: C cycles Trail -> Chase -> Side (square to the travel, `sideDist` 7 m, `sideHeight`, `sideFov`).
       Not done: the research's full model (system angular momentum per axis, flips as momentum from the lip + tuck), the
       bike landing on a bump (user: "ignores it": not looked at yet). Slow jumps (below 7.5 .. 11.5 m/s): tall approach on

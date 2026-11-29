@@ -25,7 +25,7 @@ namespace Runout.Sim.Tests
 
         public static int Run()
         {
-            string[] modes = { "back0.5", "backhold", "fwd0.4", "lean0.4", "tap0.15" };
+            string[] modes = { "back0.5", "backhold", "fwd0.4", "lean0.4", "tap0.15", "yaw0.4", "yawhold" };
             foreach (var m in modes)
                 foreach (bool old in new[] { true, false })
                 {
@@ -44,12 +44,14 @@ namespace Runout.Sim.Tests
                         if (m == "fwd0.4" && t < 0.4) inp.set("body_fwd", 1.0);
                         if (m == "lean0.4" && t < 0.4) inp.set("body_lean", 1.0);
                         if (m == "tap0.15" && t < 0.15) inp.set("body_fwd", -1.0);
+                        if (m == "yaw0.4" && t < 0.4) inp.set("body_lean", 1.0);
+                        if (m == "yawhold") inp.set("body_lean", 1.0);
                         p.step(1.0 / 120.0, inp);
                         if (p.air) { tAir = t; pmax = Math.Max(pmax, p.pitch); pmin = Math.Min(pmin, p.pitch); }
-                        if (i % 18 == 0) line.Append($" {t:0.00}:{p.pitch * 57.3:0}/{p.lean * 57.3:0}{(p.air ? "" : "g")}");
+                        if (i % 18 == 0) line.Append($" {t:0.00}:{p.pitch * 57.3:0}/{p.lean * 57.3:0}/{p.slip * 57.3:0}{(p.air ? "" : "g")}");
                         if (!p.air && t > 0.3) break;
                     }
-                    Console.WriteLine($"AIR {m,-9} {(old ? "old" : "new")} air={tAir:0.00}s pitch {pmin * 57.3:0}..{pmax * 57.3:0} | t:pitch/lean{line}");
+                    Console.WriteLine($"AIR {m,-9} {(old ? "old" : "new")} air={tAir:0.00}s pitch {pmin * 57.3:0}..{pmax * 57.3:0} | t:pitch/lean/yaw{line}");
                 }
             return 0;
         }

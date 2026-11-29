@@ -1550,7 +1550,37 @@ namespace Runout.Sim
 					}
 				}
 				double y_resp = (absf(y_t) > absf(stick_yaw) ? 11.0 : (((absf(_spin_in) > 0.2 && !_OLD_SPIN) ? SPIN_OPEN : 10.0)));
-				stick_yaw += (y_t - stick_yaw) * minf(1.0, y_resp * dt);
+				double y_old = stick_yaw + (y_t - stick_yaw) * minf(1.0, y_resp * dt);
+				double ar_y = (_OLD_AIRRATE || !_air_touch ? 0.0 : clampf(T.get("airRate", 1.0), 0.0, 1.0));
+				if (ar_y > 0.0)
+				{
+					// momentum yaw (like pitch / roll): the right stick sideways turns rider + bike, let go it carries on.
+					// A spin wound up at the lip lets it go up to stickYawRate; from the air alone airYawRate
+					double sx = clampf(flick_in / 0.9, -1.0, 1.0);
+					double y_new;
+					if (absf(sx) > 0.1)
+					{
+						double r_max = T.get("airYawRate", 3.0);
+						double wound_y = maxf(0.0, _spin_in * signf(sx));
+						if (wound_y > 0.0) r_max = maxf(r_max, T.get("stickYawRate", 5.0) * wound_y);
+						double want = sx * r_max / maxf(air_inertia, 0.5);
+						double acc = T.get("airYawAccel", 8.0) * (signf(want - stick_yaw) * signf(stick_yaw) < 0.0 ? T.get("airYawBrake", 1.8) : 1.0);
+						y_new = move_toward(stick_yaw, want, acc * dt);
+					}
+					else
+					{
+						y_new = stick_yaw * (1.0 - minf(1.0, T.get("airYawCarry", 1.0) * dt));
+						// landing help, stick let go, last airAssistTime s: twisted straight by airLandAssist if it's close
+						double win = (!is_nan(_land_pitch) && _land_t > 0.0 ? smooth01((T.get("airAssistTime", 0.4) - _land_t) / 0.2) : land_prep);
+						double off = wrapf(slip, -PI, PI);
+						if (win > 0.0 && absf(off) < 1.2)
+						{
+							y_new = lerpf(y_new, clampf(-off * 6.0, -4.0, 4.0), win * T.get("airLandAssist", 0.5) * minf(1.0, 8.0 * dt));
+						}
+					}
+					stick_yaw = lerpf(y_old, y_new, ar_y);
+				}
+				else stick_yaw = y_old;
 			}
 			else
 			{
@@ -2657,7 +2687,7 @@ namespace Runout.Sim
 				double aim_t = 0.0;
 				if (!_OLD_AIRSTEER)
 				{
-					double own_k = (1.0 - _air_own) * (1.0 - clampf(absf(roll_keys) * 3.0, 0.0, 1.0)) * (1.0 - clampf(absf(stick_yaw) / 1.2, 0.0, 1.0));
+					double own_k = (1.0 - _air_own) * (_air_touch && !_OLD_AIRRATE ? 1.0 - clampf(T.get("airRate", 1.0), 0.0, 1.0) : 1.0) * (1.0 - clampf(absf(roll_keys) * 3.0, 0.0, 1.0)) * (1.0 - clampf(absf(stick_yaw) / 1.2, 0.0, 1.0));
 					aim_t = clampf(aim_off, -AIM_MAX, AIM_MAX) * T.get("airAim", 0.6) * own_k * smooth01((air_time - 0.06) / 0.12);
 				}
 				_air_aim_s += (aim_t - _air_aim_s) * minf(1.0, dt * AIM_EASE);
@@ -2677,7 +2707,7 @@ namespace Runout.Sim
 					if (!is_nan(_land_pitch) && _land_t > 0.0)
 					{
 						double tot = air_time + _land_t, prog = air_time / maxf(tot, 0.1);
-						double free_k = (1.0 - _air_own) * (1.0 - clampf(absf(roll_keys) * 3.0, 0.0, 1.0)) * (1.0 - clampf(absf(stick_yaw) / 1.2, 0.0, 1.0))
+						double free_k = (1.0 - _air_own) * (_air_touch && !_OLD_AIRRATE ? 1.0 - clampf(T.get("airRate", 1.0), 0.0, 1.0) : 1.0) * (1.0 - clampf(absf(roll_keys) * 3.0, 0.0, 1.0)) * (1.0 - clampf(absf(stick_yaw) / 1.2, 0.0, 1.0))
 							* (1.0 - clampf(absf(flip_in) * 4.0, 0.0, 1.0));
 						_style_env = T.get("airStyle", 0.7) * free_k * smooth01((tot - STYLE_MIN_T) / 0.35)
 							* smooth01((prog - 0.06) / 0.3) * (1.0 - smooth01((prog - 0.5) / 0.32)) * _style_side;
@@ -2686,7 +2716,8 @@ namespace Runout.Sim
 				_style_s += (_style_env - _style_s) * minf(1.0, dt * 7.0);   // (eased: no step when the stick lets go)
 				whip_t += _style_s * T.get("airStyleWhip", 0.4);
 				double tw_lim = maxf(T.f("airTwist"), absf(whip_t) + absf(steered) + 0.05);
-				double tw_t = clampf(-sys_slip + whip_t + steered, -tw_lim, tw_lim);
+				double ar_tw = (_OLD_AIRRATE || !_air_touch ? 0.0 : clampf(T.get("airRate", 1.0), 0.0, 1.0));   // (momentum: the hips don't hold the bike on the travel line)
+				double tw_t = clampf(-sys_slip * (1.0 - ar_tw) + whip_t + steered, -tw_lim, tw_lim);
 				tw_t *= 1.0 - clampf(absf(stick_yaw) / 1.2, 0.0, 1.0);
 				bool back_tw = !_OLD_WHIP && absf(tw_t) < absf(air_tw) - 0.02;
 				double k_tw = (back_tw ? lerpf(22.0, 70.0, land_w) : 60.0);
