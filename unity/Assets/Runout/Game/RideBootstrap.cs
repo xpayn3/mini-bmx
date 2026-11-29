@@ -22,6 +22,8 @@ namespace Runout.Game
         public Texture2D riderAlbedo;
         [Tooltip("the rider's style as Godot rides this bike (Config/Rides/<bike>.pose.txt, from rider.cfg [pose_dh])")]
         public TextAsset riderStyle;
+        [Tooltip("the rider's helmet (Art/Models/Helmets: helmet_tld, helmet_6d_black, helmet_6d_silver), on the Head bone")]
+        public GameObject helmetModel;
         public Vector3 spawn = new Vector3(0f, 0f, 0f);
         [Tooltip("degrees: 0 = along +x (the sim's heading)")] public float heading = 0f;
 
@@ -131,6 +133,12 @@ namespace Runout.Game
                     if (anim == null) anim = go.AddComponent<Animator>();
                     anim.runtimeAnimatorController = null;   // (no clips: our pose drives the bones)
                     anim.applyRootMotion = false;
+                    if (helmetModel != null)   // (before RiderView: mounted on the rest pose)
+                    {
+                        var hm = go.AddComponent<RiderHelmet>();
+                        hm.model = helmetModel;
+                        hm.Mount(anim);
+                    }
                     var rv = bikeObj.gameObject.AddComponent<RiderView>();
                     rv.styleText = riderStyle != null ? riderStyle.text : null;
                     rv.Init(Sim, rig, anim);
@@ -241,6 +249,8 @@ namespace Runout.Game
                 riderModel = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Runout/Art/Characters/UnityDefaultMale/DefaultMale.fbx");
             if (riderAlbedo == null || riderAlbedo.name == "DefaultMale_Albedo")   // (the lighter kit replaces the near-black one)
                 riderAlbedo = UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Runout/Art/Characters/UnityDefaultMale/DefaultMale_Albedo_Light.png");
+            if (helmetModel == null)
+                helmetModel = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Runout/Art/Models/Helmets/helmet_tld.glb");
             if (riderStyle == null)
                 riderStyle = UnityEditor.AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Runout/Config/Rides/dh.pose.txt");
         }

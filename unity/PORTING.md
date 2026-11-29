@@ -406,6 +406,13 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       switchbacks, esses, rocks and the forest singletrack unchanged. Berms, tape, flags, signs, rocks, grass, racing line
       follow `W`. Every world's trail differs from Godot's now (world_ref check, if re-dumped). `BMX_OLD_ROADWIDTH=1` =
       before. Not looked at in Unity yet; built jumps keep their own 1.9 m half-width.
+- [x] **Helmet** (2026-11-29): the textured TLD SE5 (its own goggles, strap, logos; `Art/Models/Helmets/helmet_tld.glb`,
+      `RideBootstrap.helmetModel`, the 6D ATR-2 black / silver glbs are the other picks) on the Humanoid's Head bone
+      (`Game/Rider/RiderHelmet.cs`): fitted to the character's own head (the vertices the Head bone carries: DefaultMale.fbx
+      is now Read/Write; centre just under and ahead of the head box's middle, chin covered), real size checked: rider 1.77 m,
+      head 15 x 21 x 24 cm, shell 33 long x 24 wide x 24 cm (the TLD glb's shell is only 20 cm wide: widened x1.24 to a real
+      width / length of 0.73, `RiderHelmet.realWidth`; the 6D is already right). glTFast's HDRP materials as imported. Test `HelmetTests` (Logs/helmet_fit.png: 4 sides of the head,
+      helmet_rider.png). Not done: a helmet picker in-game, the goggle lens tint (the TLD's own lens texture reads pink).
 - Note: keep the project on a short path (D:\Runout): deep paths hit Windows' 260-character limit in HDRP's import.
 
 ## Commands
