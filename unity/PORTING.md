@@ -183,6 +183,9 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       `reflexOwn` 1, `BMX_OLD_REFLEX=1`): the stand-up, brake let-off and weight-forward reflexes stay out of trouble the player made (a
       slide steered into, a whip, the bare rear lever, a sprint spin). Measured: in those slides `risk` already stayed ~0 (the locked
       rear counts as asked), the reflexes fire near a front wash-out / lowside / over the bars, so this is mostly a safeguard.
+      **Whips land carved** (same day): once the right stick was used, a heading off the travel at touch-down up to `landCarveMax`
+      0.7 rad becomes the new travel (`landCarveAny` 1 x landCarve), whatever made it (it carved only the left stick's air steer):
+      a 26 deg whip landing took a 3.6 m/s sideways catch (SKETCHY + stun), now none. Past landCarveMax the sideways rule as before.
       **Side camera**: C cycles Trail -> Chase -> Side (square to the travel, `sideDist` 7 m, `sideHeight`, `sideFov`).
       Not done: the research's full model (system angular momentum per axis, flips as momentum from the lip + tuck), the
       bike landing on a bump (user: "ignores it": not looked at yet). Slow jumps (below 7.5 .. 11.5 m/s): tall approach on

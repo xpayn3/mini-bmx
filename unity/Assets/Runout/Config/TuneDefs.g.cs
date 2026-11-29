@@ -273,6 +273,8 @@ namespace Runout.Config
             new TuneRow("Body stick", "airBodyIn", "Air pose: how long it takes to come in off a lip (drawing)", 0.18, 0.02, 0.6, 0.01, "s"),
             new TuneRow("Body stick", "airBodyOut", "Air pose: how long it takes to go back to the ground pose after touch-down (drawing)", 0.25, 0.02, 0.6, 0.01, "s"),
             new TuneRow("Body stick", "landCarve", "Landing: a steered heading becomes a turn, not a slide", 0.8, 0.0, 1.0, 0.05, "×"),
+            new TuneRow("Air control", "landCarveAny", "Landing a whip / turn you flew with the right stick: it becomes a turn, not a sideways slide (0 = slide)", 1.0, 0.0, 1.0, 0.05, ""),
+            new TuneRow("Air control", "landCarveMax", "... up to this far off the travel (past it: the sideways landing rule)", 0.7, 0.2, 1.2, 0.05, "rad"),
             new TuneRow("Body stick", "airWhip", "Air: biggest whip (carved in at the lip: stick to the side into it)", 1.5, 0.0, 1.6, 0.05, "rad"),
             new TuneRow("Body stick", "whipReturn", "Air: whip straightened for the landing", 0.7, 0.0, 1.0, 0.05, ""),
             new TuneRow("Body stick", "stickAirEase", "Air: bike follows the stick (higher = snappier)", 8.0, 1.0, 12.0, 0.25, "/s"),
