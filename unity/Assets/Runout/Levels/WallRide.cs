@@ -32,6 +32,11 @@ namespace Runout.Levels
 		public double endHeight = 0.35;  // m: its height at the very ends
 		public double thick = 0.12;      // m: the planks + their rails (the top edge's width)
 		public int surface = 1;          // what the tyres feel (1 = packed / plywood: trail grip)
+		// the wall as the extension of a dirt berm (drawing only: the ride reads the one smooth section either way):
+		public double bermHeight = 0.0;  // m: the section is packed dirt up to here (a berm), planks above it (0 = all planks)
+		public double bermShare = 0.5;   // ... but never more than this share of the section's height (the low ends)
+		public double plankOver = 0.0;   // m: the most a plank sticks out past the ridden top (each plank its own, ragged tops)
+		public double plankOverMin = 0.0;// m: the least
 
 		/// the steepest part the height-field ride reads as ground (rad)
 		public const double SLOPE_HF = 70.0 * Math.PI / 180.0;
@@ -304,7 +309,10 @@ namespace Runout.Levels
 			{
 				double a0 = p * pitch + GAP * 0.5, a1 = (p + 1) * pitch - GAP * 0.5;
 				Section(a0, sa, arcSegs, 6); Section(a1, sb, arcSegs, 6);
+				double over = plankOverMin + (plankOver - plankOverMin) * Hash01(p);
+				PlankPart(sa, BermAt(a0) - PLANK_BURY, over); PlankPart(sb, BermAt(a1) - PLANK_BURY, over);
 				int m = Math.Min(sa.Count, sb.Count);
+				if (m < 2) continue;
 				// the plank's face (the riding surface) and its back (DEPTH behind), sides along both long edges
 				int c = verts.Count;
 				for (int j = 0; j < m; j++)
@@ -368,6 +376,87 @@ namespace Runout.Levels
 				Box(verts, norms, tris, a, ub, 0.0, ub, h - 0.02, 0.09, 0.09);               // the upright
 				Box(verts, norms, tris, a, ub, h * 0.85, ub - h * 0.55, 0.0, 0.07, 0.09);   // the brace
 			}
+		}
+
+		const double PLANK_BURY = 0.12;   // m: how far a plank runs down into the dirt berm
+		/// the dirt berm's top at a (0 = none)
+		public double BermAt(double a) => bermHeight <= 0 ? 0.0 : Math.Min(bermHeight, HeightAt(a) * bermShare);
+		static double Hash01(int i)
+		{
+			uint h = (uint)i * 2654435761u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
+			return (h & 0xffffff) / 16777216.0;
+		}
+		/// cut a section's points to those above y0 (the first one moved onto y0), then run the top on by `over` along the face
+		static void PlankPart(List<double[]> sec, double yCut, double over)
+		{
+			if (sec.Count < 2) return;
+			if (yCut > 0.0)
+			{
+				int i = 1;
+				while (i < sec.Count && sec[i][1] <= yCut) i++;
+				if (i >= sec.Count) { sec.Clear(); return; }
+				var p0 = sec[i - 1]; var p1 = sec[i];
+				double t = (yCut - p0[1]) / Math.Max(1e-9, p1[1] - p0[1]);
+				var c = new double[4];
+				for (int k = 0; k < 4; k++) c[k] = p0[k] + (p1[k] - p0[k]) * t;
+				sec.RemoveRange(0, i);
+				sec.Insert(0, c);
+			}
+			if (over > 1e-3)
+			{
+				var q = sec[sec.Count - 1];
+				double tu = -q[3], ty = q[2];        // (up the section: square to the normal)
+				sec.Add(new[] { q[0] + tu * over, q[1] + ty * over, q[2], q[3] });
+			}
+		}
+
+		/// the dirt berm the planks stand on: its ridden face (the same section as the physics, up to BermAt) and a back
+		/// slope behind the planks down to the ground; normals are left to the caller (sim coordinates)
+		public void DirtMesh(List<V3> verts, List<int> tris, int arcSegs = 16)
+		{
+			if (bermHeight <= 0) return;
+			const double STEP = 0.25;
+			int na = Math.Max(2, (int)Math.Ceiling(length / STEP) + 1);
+			var sec = new List<double[]>();
+			const int NF = 10, NB = 5;                  // points up the face, down the back
+			for (int i = 0; i < na; i++)
+			{
+				double a = length * i / (na - 1);
+				double yb = BermAt(a);
+				Section(a, sec, arcSegs, 6);
+				// the face's u at height y (the section is monotonic: u falls as y rises)
+				double UAt(double y)
+				{
+					for (int k = 1; k < sec.Count; k++)
+						if (sec[k][1] >= y) { var p0 = sec[k - 1]; var p1 = sec[k]; double t = (y - p0[1]) / Math.Max(1e-9, p1[1] - p0[1]); return p0[0] + (p1[0] - p0[0]) * t; }
+					return sec[sec.Count - 1][0];
+				}
+				double uTop = UAt(yb);
+				double back = 0.35 + 1.6 * yb;             // the back slope's run (~ 30 deg, rounded over the top)
+				for (int k = 0; k < NF; k++)
+				{
+					double y = yb * k / (NF - 1);
+					At(a, UAt(y), y, out double x, out double wy, out double z);
+					verts.Add(new V3(x, wy, z));
+				}
+				for (int k = 1; k <= NB; k++)
+				{
+					double t = (double)k / NB;
+					double u = uTop - 0.12 - back * t;    // (from just behind the planks)
+					double y = yb * (1.0 - t * t * (3 - 2 * t)) ;
+					At(a, u, y, out double x, out double wy, out double z);
+					verts.Add(new V3(x, wy, z));
+				}
+			}
+			int ns = NF + NB;
+			int c0 = verts.Count - na * ns;
+			for (int i = 0; i + 1 < na; i++)
+				for (int j = 0; j + 1 < ns; j++)
+				{
+					int k00 = c0 + i * ns + j, k10 = k00 + ns, k01 = k00 + 1, k11 = k10 + 1;
+					tris.Add(k00); tris.Add(k10); tris.Add(k01);
+					tris.Add(k01); tris.Add(k10); tris.Add(k11);
+				}
 		}
 
 		/// a beam of w x d (across x along the wall) between two section points (u, y) at a

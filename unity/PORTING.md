@@ -369,6 +369,10 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       steps: rebuilt from a steep world pitch it blew up). Under 45 deg nothing is turned: SimTests reference traces identical
       with `BMX_OLD_FRAME=1`. Air = the world's frame. Tests: `WallTests` (Temp/wall_test.txt "angle speed id": contact sheet
       Logs/wall_sheet.png), SimTests `BODY_ONLY=1 WALLOLD=1 [WALL_KIND=berm WALL_ANGS=.. WALL_STEER=.. WALL_DETAIL=1]`.
+      **Wall = the extension of a berm** (same day, user photos: planks standing on a dirt berm, ragged tops): the bottom of the
+      section up to `bermHeight` (<= `bermShare` of its height) is drawn as packed dirt with a back slope (`WallRide.DirtMesh`,
+      the playground's dirt material), the planks start `PLANK_BURY` 12 cm into it and each runs `plankOverMin`..`plankOver` past
+      the ridden top. Drawing only: the ride still reads the one smooth section (no step at the dirt / wood line).
       Not done: landing onto a steep face from the air (the flight is the world's: reads as a cliff), overhangs, posts /
       rocks on a face (none), not ridden by the user yet. The 3D rigid-body ride (`BikeSim.Body.cs`, `bodyPhysics` on the
       PlaygroundWorld) is kept, off.
