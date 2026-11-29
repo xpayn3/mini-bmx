@@ -22,7 +22,7 @@ namespace Runout.Game
         [System.NonSerialized] public bool HasFollow;
 
         // the physics state the drawing interpolates (Godot: _prev + _lerp_k)
-        double _px, _py, _pz, _pyd, _ppd, _ph, _pby, _pp, _psf, _psr;
+        double _px, _py, _pz, _pyd, _ppd, _ph, _pby, _pp, _psf, _psr, _pbl, _prk;
         float t;
 
         public void Init(BikeSim sim, IGround g, BikeRig r, FixedStepper stepper)
@@ -36,6 +36,7 @@ namespace Runout.Game
         void Snap()
         {
             _px = st.x; _py = st.y; _pz = st.z; _pyd = st.y_draw; _ppd = st.pitch_draw; _ph = st.heading; _pby = st.body_y; _pp = st.pitch; _psf = st.body_s_f; _psr = st.body_s_r;
+            _pbl = st.bike_lean; _prk = st.rock;   // (the bike's lean blended between steps too: the rider's body reads it blended, the bike stepped at 120 Hz)
             if (rider != null) rider.SnapPrev();   // (the rider's pose inputs are blended the same way)
         }
 
@@ -101,10 +102,13 @@ namespace Runout.Game
             float wobble = Mathf.Sin(t * 2.3f) * 0.025f * Mathf.Max(0f, 1f - Mathf.Abs((float)st.v) / 2f) * (1f - dab_k);
             if (st.crash_on) _mc.Clear();
             float mdt = Mathf.Min(Time.deltaTime, 0.05f);
-            _lean_c = _mcap("bike_lean", (float)st.bike_lean, mdt);
+            bool blend = !RiderView.NoInterp && !st.crash_on && a < 1.0;
+            float lean_i = (float)(blend ? L(_pbl, st.bike_lean, a) : st.bike_lean);
+            float rock_i = (float)(blend ? L(_prk, st.rock, a) : st.rock);
+            _lean_c = _mcap("bike_lean", lean_i, mdt);
             _steer_c = _mcap("steer", _bar_draw(st, mdt, dab_lean) + (float)st.bar_catch + idle_steer, mdt);
             rig.pose(drawn_pos.x, y_draw, drawn_pos.z, hd, p_draw, (float)st.hop_nose,
-                _lean_c + (float)st.rock + wobble + dab_lean, _steer_c - wobble * 1.5f + (rider != null ? (float)rider.clips.barSteer : 0f), (float)st.wheel_f, (float)st.wheel_r, (float)st.crank);
+                _lean_c + rock_i + wobble + dab_lean, _steer_c - wobble * 1.5f + (rider != null ? (float)rider.clips.barSteer : 0f), (float)st.wheel_f, (float)st.wheel_r, (float)st.crank);
             // the drawn bike moved so the axle carrying it is where the physics has it (back wheel / nose / both / in the air)
             if (!st.crash_on && !st.body_mode && st.frame_tilt < 0.05 && rig.wheel_f != null && rig.wheel_r != null)
             {

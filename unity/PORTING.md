@@ -212,6 +212,9 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       **Soft air limits** (done same day, `BMX_OLD_HARDSTOP=1`): the lay-over (airRollMax), hip twist (tw_lim) and bike-vs-body tilt
       ease off within `airLimitSoft` 0.35 rad of their limit (`airLimitEase` 14 /s) instead of zeroing the speed at the wall: held
       lay-over's stop 267 -> 132 rad/s2 (AirCheck leanhold), same 75 deg reached.
+      **Drawn bike lean blended** (same day): BikeDraw drew `bike_lean` + `rock` as stepped by the 120 Hz physics (stair-steps above
+      120 fps) while the rider's body read them blended between steps (RiderView `_ip`): now both blended (`RiderView.NoInterp` = off).
+      The body's own springs (the float under a moving bike, user: "the bike leans, not his whole body") are untouched on purpose.
       **Side camera**: C cycles Trail -> Chase -> Side (square to the travel, `sideDist` 7 m, `sideHeight`, `sideFov`).
       Not done: the research's full model (system angular momentum per axis, flips as momentum from the lip + tuck), the
       bike landing on a bump (user: "ignores it": not looked at yet). Slow jumps (below 7.5 .. 11.5 m/s): tall approach on
