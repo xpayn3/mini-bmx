@@ -41,6 +41,14 @@ namespace Runout.EditorTools
             string filter = File.ReadAllText(TRIGGER).Trim();
             File.Delete(TRIGGER);
             if (filter.Length == 0) filter = "WorldTests";
+            // "menu:Runout/Vegetation/Import Megascans" runs that menu item instead (editor tools, e.g. an import)
+            if (filter.StartsWith("menu:"))
+            {
+                string item = filter.Substring(5).Trim();
+                bool ok = EditorApplication.ExecuteMenuItem(item);
+                File.WriteAllText(RESULT, ok ? $"DONE Passed: menu {item}\n" : $"DONE Failed: no menu item {item}\n");
+                return;
+            }
             File.WriteAllText(RESULT, $"RUNNING {filter}\n");
             var api = ScriptableObject.CreateInstance<TestRunnerApi>();
             var f = new Filter { testMode = TestMode.PlayMode, groupNames = new[] { filter } };

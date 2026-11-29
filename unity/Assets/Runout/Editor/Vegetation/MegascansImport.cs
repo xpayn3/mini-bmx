@@ -201,7 +201,7 @@ namespace Runout.EditorTools
                 MakePrefab($"{PrefabDir}/{asset}_{g.Key}.prefab", asset, kind, g.ToList(), main, bill);
                 _made.Add($"{PrefabDir}/{asset}_{g.Key}.prefab");
                 if (kind == Kind.Grass) _grass.Add(MakePlant(dir, $"{asset}_{g.Key}", g.ToList(), main, bill));
-                else if (kind == Kind.Shrub) _bushes.Add(MakePlant(dir, $"{asset}_{g.Key}", g.ToList(), main, bill));
+                else if (kind == Kind.Shrub || kind == Kind.Cactus) _bushes.Add(MakePlant(dir, $"{asset}_{g.Key}", g.ToList(), main, bill));   // (cacti grow as desert bushes: GrassView's families)
                 made++;
             }
             Debug.Log($"MEGASCANS {asset} ({kind}): {made} variants, LODs {string.Join(",", parts.Select(p => p.lod).Distinct().OrderBy(x => x))}" +

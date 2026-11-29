@@ -402,6 +402,30 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       more of the user's Megascans zips are in Downloads). Tests `GrassTests` (shots scene world + Green Hills) and
       `GrassPerf` (drawn / placed only / none: run in the editor, Tools/run_in_editor.ps1 -Filter GrassPerf, with no other
       Unity playing). Not done: wind (needs our grass shader), bush colliders.
+      **Plants per biome** (2026-11-29, user: "use same logic just different biomes and different scatter if needed to
+      communicate biome"): the same scatter + view, now 21 Megascans species. Each tuft carries its biome
+      (`GrassScatter.BiomeOf`: Godot ScanPlants.families' thresholds on TerrainField.biome, edges dithered per cell):
+      meadow / dry / desert / cold / wet / forest. `GrassScatter.Spread` changes how they grow so the country reads:
+      dry = tussocks with bare ground between, scrub dotted evenly; desert = sparse tussocks, shrubs + cacti spaced over
+      the land; cold = low tussock patches, dwarf-shrub mats (crowberry, lingonberry, bearberry) x3, the odd willow; wet =
+      willow / elder thickets; forest = grass only along the trail's edge, bracken + bilberry undergrowth (was: no plants
+      at all in forest, x0.1 in tundra). `GrassView` families (`GRASS_FAM` / `BUSH_FAM`: asset-name prefix + share,
+      Godot's lists; a biome with nothing imported takes the meadow's), 32 weighted slots per biome; a 16 m cell grows only
+      6 of them, turned by the cell (stands of a species, not an even mix). The new plants keep about their scanned size
+      (x0.75-1.3; wild grass / blackberry / meadow grass keep their tuned sizes). Cacti are imported as bushes. Downloads:
+      the user's Fab zips in Downloads (mid packs where there is one), unzipped into `E:\Megascans\Unity\<asset>`, packed
+      with `Tools/pack_megascans.py`, imported by Runout > Vegetation > Import Megascans. Not imported: Godot's TONDACH
+      grass clumps + ribbon grass (forest / wet grass is wild + tufted). `Tools/run_in_editor.ps1 -Filter "menu:<item>"`
+      now runs an editor menu item. Test `GrassTests.GrassBiomes` (shots Logs/grass_bio_<biome>_*.png).
+      **Ground per biome** (same day, user: "change ground textures for each biome, now all looks off"): 8 land layers
+      (the terrain graph's maximum), + `Desert` (Poly Haven dry_ground_rocks, CC0: the packed trail scan rebuilt at the
+      desert dirt colour sRGB 186 147 104 into `E:\Megascans\Downloaded\surface\Dry_Hardpack_polyhaven`) and `Tundra`
+      (Megascans Icelandic Moss). `WorldStreamer.Splat` paints by the same biome weights as the plants: desert = hardpack
+      with ~9 m gravel patches, tundra = moss with stony gravel patches, dry country = gravel x0.6, wetlands = mud in ~14 m
+      boggy patches (up to 0.7 x b_wet), forest floor, grass elsewhere. A scene with the old 6 layers still paints (desert
+      as gravel, tundra as grass). Runout > Build Terrain Layers now also writes the layers into World.unity (saved unless
+      it had unsaved changes) and takes Megascans' newer `_BaseColor` name. Not done: the Godot-style tint of the land
+      by biome colour (savanna, ash), trees (forest reads as bare ground + undergrowth until Unity has them).
 - [x] **Dust, grit + clods off the tyres** (2026-11-29, Godot's smoke sim ported, same numbers / look): `Game/Fx/SmokeSim.cs` +
       `Resources/Smoke/SmokeSim.compute` = the 128 x 32 x 128 (0.2 m) ground-following air grid (advect, curl noise, vorticity
       confinement, red-black pressure, light volume, occupancy), box corner kept in absolute metres (floating-origin safe), heights

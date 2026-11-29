@@ -26,7 +26,13 @@ namespace Runout.EditorTools
             ("Gravel", "Ground_Gravel_ubnmdjecw", "ubnmdjecw_2K", 2f),
             ("Rock", "Rock_Cliffs_ubulehofw", "ubulehofw_2K", 2f),
             ("Mud", "Soil_Mud_pjDtB20", "pjDtB2_4K", 2f),
+            // biome grounds (2026-11-29): dry / desert country = Poly Haven dry_ground_rocks (CC0, cracked hardpack with
+            // pale pebbles) rebuilt at the desert dirt colour into a Megascans-style folder (see PORTING.md, plants per biome);
+            // tundra = Megascans Icelandic Moss
+            ("Desert", "Dry_Hardpack_polyhaven", "dryhardpack_2K", 2.5f),
+            ("Tundra", "Icelandic_Moss_smkmagnb", "Icelandic_Moss_smkmagnb_2K", 2f),
         };
+        const string SCENE = "Assets/Runout/Scenes/World.unity";
 
         [MenuItem("Runout/Build Terrain Layers")]
         static void Build()
@@ -41,7 +47,8 @@ namespace Runout.EditorTools
                 string dir = DST + "/" + L.name;
                 Directory.CreateDirectory(dir);
                 string src = Path.Combine(SRC, L.folder, L.prefix);
-                var albedo = Copy(src + "_Albedo.jpg", dir + "/albedo.jpg", false);
+                // (older Megascans surfaces call the colour map Albedo, newer ones BaseColor)
+                var albedo = Copy(File.Exists(src + "_Albedo.jpg") ? src + "_Albedo.jpg" : src + "_BaseColor.jpg", dir + "/albedo.jpg", false);
                 var normal = Copy(src + "_Normal.jpg", dir + "/normal.jpg", true);
                 var mask = PackMask(src, dir + "/mask.png");
                 string lp = dir + "/" + L.name + ".terrainlayer";
@@ -73,16 +80,28 @@ namespace Runout.EditorTools
             HDMaterial.ValidateMaterial(m);
             EditorUtility.SetDirty(m);
 
-            // hand both to every WorldStreamer in the open scenes
+            // hand both to every WorldStreamer in the open scenes, and to the World scene's (opened, saved, closed when it
+            // isn't open; when it's open with unsaved changes it's only marked dirty: save it yourself)
+            var world = UnityEditor.SceneManagement.EditorSceneManager.GetSceneByPath(SCENE);
+            bool opened = false;
+            if (!world.isLoaded && File.Exists(SCENE))
+            {
+                world = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(SCENE, UnityEditor.SceneManagement.OpenSceneMode.Additive);
+                opened = true;
+            }
+            bool wasDirty = world.isLoaded && world.isDirty;
             foreach (var ws in Object.FindObjectsByType<Runout.Game.WorldStreamer>(FindObjectsSortMode.None))
             {
                 Undo.RecordObject(ws, "Terrain layers");
                 ws.layers = made;
                 ws.terrainMaterial = m;
                 EditorUtility.SetDirty(ws);
+                UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(ws.gameObject.scene);
             }
+            if (world.isLoaded && !wasDirty) UnityEditor.SceneManagement.EditorSceneManager.SaveScene(world);
+            if (opened) UnityEditor.SceneManagement.EditorSceneManager.CloseScene(world, true);
             AssetDatabase.SaveAssets();
-            Debug.Log($"Runout: {made.Length} terrain layers + {MAT} built from Megascans (save the scene to keep them on the WorldStreamer).");
+            Debug.Log($"Runout: {made.Length} terrain layers + {MAT} built from Megascans" + (wasDirty ? " (the World scene had unsaved changes: save it to keep the layers)" : ", World scene saved"));
         }
 
         static Texture2D Copy(string from, string to, bool normal)
