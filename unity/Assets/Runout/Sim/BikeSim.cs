@@ -334,6 +334,8 @@ namespace Runout.Sim
 		// into, a whip, the bare rear lever locked, a sprint spin) keeps them out by reflexOwn. BMX_OLD_REFLEX=1 = before)
 		public static bool _OLD_REFLEX = Env.raw("BMX_OLD_REFLEX") != "";
 		public static bool _OLD_OVERCOOK = Env.raw("BMX_OLD_OVERCOOK") != "";
+		public static bool _OLD_SKIPSTEER = Env.raw("BMX_OLD_SKIPSTEER") != "";
+		public double _front_off_t = 0.0;   // how long the front wheel has been off the ground (on the ground riding)
 		public double _own_trouble = 0.0;
 		double _rfx_k() => _OLD_REFLEX ? 1.0 : 1.0 - clampf(T.get("reflexOwn", 1.0), 0.0, 1.0) * _own_trouble;
 		public double weave_lean = 0.0;   // the weave's share of bike_lean this step (read by Game)
@@ -2457,9 +2459,13 @@ namespace Runout.Sim
 				}
 				dive += (dive_k - dive) * minf(1.0, dt * 20.0);
 				double yaw_cmd = v * tan(steer) / (L * (1.0 - DIVE_L * dive * T.get("diveSteer", 1.0)));
+				_front_off_t = (front_air ? _front_off_t + dt : 0.0);
 				if (front_air)
 				{
-					yaw_cmd *= (_balancing() ? T.get("manTurn", 0.65) : 0.0);
+					// (2026-11-29: every skip of the front on rough ground dropped the steering to 0 for that moment; a short skip
+					// (< frontSkipTime) keeps frontSkipSteer of it, a front held up stays unsteered. BMX_OLD_SKIPSTEER=1 = before)
+					double skip_k = _OLD_SKIPSTEER ? 0.0 : T.get("frontSkipSteer", 0.4) * (1.0 - smooth01((_front_off_t - T.get("frontSkipTime", 0.15)) / 0.1));
+					yaw_cmd *= (_balancing() ? T.get("manTurn", 0.65) : skip_k);
 				}
 				if (front_air && _balancing())
 				{
@@ -2889,7 +2895,7 @@ namespace Runout.Sim
 			{
 				// only the ground pushing on the tyres can change the lean: over a crest or an edge (tyres light) the
 				// bike carries its lean on instead of snapping upright with the momentary lack of grip
-				kL *= clampf(n_tot / G, 0.12, 1.0);
+				kL *= clampf(n_tot / G, (_OLD_SKIPSTEER ? 0.12 : T.get("leanLightFloor", 0.3)), 1.0);   // (light tyres: the lean answers this much at least; 0.12 froze it over every crest / bump)
 			}
 			double acc_l = (lean_t - lean) * kL - lean_v * 2 * sqrt(kL) * lerpf(((air && !_OLD_AIRLEAN) ? maxf(1.0, T.f("leanDamp")) : T.f("leanDamp")), 1.0, land_st);   // (critically damped when brought upright for the landing: overdamped it crawled back)
 			if (air && !_OLD_AIRMOMENTUM)

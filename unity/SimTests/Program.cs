@@ -23,6 +23,7 @@ namespace Runout.Sim.Tests
             if (Environment.GetEnvironmentVariable("SLIDE_ONLY") == "1") return SlideCheck.Run();
             if (Environment.GetEnvironmentVariable("CORNER_ONLY") == "1") return CornerCheck.Run();
             if (Environment.GetEnvironmentVariable("BRAKE_ONLY") == "1") return BrakeCheck.Run();
+            if (Environment.GetEnvironmentVariable("ROUGH_ONLY") == "1") return RoughCheck.Run();
             // the world port vs Godot (WORLD_ONLY=1: just this)
             _fail += WorldCheck.Run(System.IO.Path.GetFullPath(System.IO.Path.Combine(RefDir(), "..")));
             if (Environment.GetEnvironmentVariable("WORLD_ONLY") == "1") { Console.WriteLine(_fail == 0 ? "SIMTESTS PASS" : $"SIMTESTS FAIL {_fail}"); return _fail; }

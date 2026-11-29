@@ -201,10 +201,12 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       the trigger stopped as hard as a full key). 40 km/h: 0.25 -> 40 m, 0.5 -> 22 m, 0.75 -> 15 m, full -> 10.6 m (grab); keys 13.9 m.
       **Ride-feel to-do (from the 2026-11-29 lock / double-code review, not done yet)**: steering lag ~0.2 s, four stages in series
       (steerEase -> barSpeed -> turnWeight -> lean spring + leanRate; user: "a little floaty", tunes it on the sliders for now, later);
-      right stick sideways barely visible on the ground (flickLean / flickSteer 0); lean freezes over crests (kL x n_tot/G floor 0.12);
-      steering drops to 0 on every front-wheel skip; the right stick's x axis does roll + whip tap + flat spin at once; hard stops at
+      right stick sideways barely visible on the ground (flickLean / flickSteer 0: the user's own MX vs ATV choice, kept); the right stick's x axis does roll + whip tap + flat spin at once; hard stops at
       airRollMax / tw_lim (velocity zeroed); three time-to-landing predictors (_land_t, _time_to_ground, the flat formula); 3-4 smoothing
       stages between sim and drawn rider (lean, air pitch); ~120 lines only behind _OLD_ switches + BikeSim.Body.cs (857, unused).
+      **Rough ground** (done same day, `BMX_OLD_SKIPSTEER=1`): a front skip shorter than `frontSkipTime` 0.15 s keeps `frontSkipSteer`
+      0.4 of the steering (it was cut to 0), light tyres let the lean answer at least `leanLightFloor` 0.3 (was 0.12). SimTests
+      `ROUGH_ONLY=1`, 6 cm washboard at 12 m/s, half steer 1 s: turned 4 -> 23 deg, lean 23 -> 39 deg.
       **Side camera**: C cycles Trail -> Chase -> Side (square to the travel, `sideDist` 7 m, `sideHeight`, `sideFov`).
       Not done: the research's full model (system angular momentum per axis, flips as momentum from the lip + tuck), the
       bike landing on a bump (user: "ignores it": not looked at yet). Slow jumps (below 7.5 .. 11.5 m/s): tall approach on
