@@ -38,3 +38,8 @@ crashlytics-buildid.txt
 
 # Godot reference dumps for SimTests/WorldCheck (17 MB, made by godot/tools/world_dump.gd)
 /SimTests/world_ref/
+
+# Megascans (Fab licence: may ship in the game, files may not be redistributed): kept locally only
+/Assets/Runout/Art/Megascans/
+/MegascansSrc/
+/Assets/Runout/Art/Megascans.meta
