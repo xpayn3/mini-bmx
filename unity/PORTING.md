@@ -277,6 +277,18 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
 - [x] **F8 ride log** (2026-11-29, Godot's F8): `Game/RideLog.cs` keeps the last 60 s of every physics step (state + every
       input) in memory; F8 / pad right stick click (`SimHost`) writes `Logs/ridelogs/ride_<date>.csv` + `_notes.txt` (the
       ride's log lines, crash reasons). Editor + development builds only.
+- [x] **Verge grass** (2026-11-29): Megascans Wild Grass (Fab `wild_grass_vlkhcbxia`, the "High" FBX download: 8 variants,
+      LOD0-3 + billboard; Raw = 10-100k tris a tuft, Low starts at LOD2) on **Unity's terrain details** (Instanced Mesh, the only
+      kind HDRP draws). `World/Ground/GrassScatter.cs` (engine-free, the streamer's workers) bakes one byte per 0.67 m cell per
+      near tile: mostly a verge along the trail like the stones (edge out to `VERGE_OUT` 4.5 m, clumps + stretches, each side
+      its own), the open land only the odd tuft (`OPEN` 0.07); only where the ground is painted grass (Splat's weight), never on
+      the dirt, jumps, water, rock faces. `WorldStreamer.ApplyGrass` = one detail layer per variant; Inspector `grass`,
+      `grassCells`, `grassDensity`, `grassDistance` (70 m). The importer also makes each grass variant's LOD1 as one mesh in
+      metres (`_Detail` prefab: the detail system has no LODs) and `_Prefabs/Resources/ScanPlantSet.asset` (gitignored with the
+      scans: no import = no grass); it now only touches folders the packer made (the land layers live in Art/Megascans too).
+      Downloads in `E:\Megascans\Unity\<asset>` (pack with Tools/pack_megascans.py from there). Test `GrassTests` (Green
+      Hills, shots grass_*.png on / off). Not done: wind (HDRP details have none: needs our grass shader), more species, the
+      verge-only rule not seen in a test yet (user is trying it), frame cost not measured with a real GPU.
 - Note: keep the project on a short path (D:\Runout): deep paths hit Windows' 260-character limit in HDRP's import.
 
 ## Commands
