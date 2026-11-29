@@ -413,6 +413,19 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       head 15 x 21 x 24 cm, shell 33 long x 24 wide x 24 cm (the TLD glb's shell is only 20 cm wide: widened x1.24 to a real
       width / length of 0.73, `RiderHelmet.realWidth`; the 6D is already right). glTFast's HDRP materials as imported. Test `HelmetTests` (Logs/helmet_fit.png: 4 sides of the head,
       helmet_rider.png). Not done: a helmet picker in-game, the goggle lens tint (the TLD's own lens texture reads pink).
+- [x] **Landing smack** (2026-11-29, user: "when he lands he doesn't smack, it's always the same"). Measured (SimTests
+      `LANDBODY_ONLY=1`: flat drops 0.2-4 m, hands off, the sim + the drawn pose fed like RiderView): the legs bottom at
+      `legComp` 20 cm from a ~1.5 m drop and `land_fold` tops out by ~3 m, and the drawn hips went LESS deep on bigger
+      drops (18 cm at 1.5 m, 11 cm at 4 m: the squat slid the hips back over the rear tyre and its clearance + the saddle
+      floor held them up). Now RiderView hands the pose `landHit` = what got past the legs (the sim's land_jolt + 1.3 x
+      _rim_hit, its own landing verdict numbers) and `RiderPose` SMACK_*: past the legs' travel (+15 cm), hips driven
+      forward between the wheels instead of back, saddle / tyre floors give a little (he hits the saddle, buzzes the tyre),
+      chest folds + closer to the bars, head nods, held ~0.12-0.22 s at the bottom, up over 0.45-1 s by how hard. Drawing
+      only (style key `landSmack`, 0 = off; `BMX_OLD_SMACK=1` = before). Drawn hips at 2 / 3 / 4 m: 14 / 11 / 11 -> 16 /
+      17 / 23 cm. **Bounce**: the way back up is an underdamped spring (SMACK_W0 / W1 9 -> 5 rad/s by how hard, SMACK_ZETA
+      0.38): he comes up past standing (hips + `SMACK_LIFT` x the overshoot, ~6 cm after a 4 m drop, ~2 cm after 2 m, chest
+      straighter), dips a little once more, settles in ~1 s. One landing fires the smack once (the sim's hit stays up until its
+      verdict at ~0.4 s and re-fired it). Not seen in the editor yet (synthetic bike geometry in the check).
 - Note: keep the project on a short path (D:\Runout): deep paths hit Windows' 260-character limit in HDRP's import.
 
 ## Commands

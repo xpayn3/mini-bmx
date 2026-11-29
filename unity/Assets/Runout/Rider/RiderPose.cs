@@ -202,6 +202,22 @@ namespace Runout.Rider
         // rest is the wrist), its angle along the bar (share of the forearm's angle out of square to the bar, capped rad)
         double GRIP_ROLL = 0.65, GRIP_DEV = 0.35, GRIP_DEV_MAX = 0.3;
         static readonly bool HANDROLL_OFF = System.Environment.GetEnvironmentVariable("BMX_OLD_HANDROLL") != null;
+        // LANDING SMACK (2026-11-29, user: "when he lands he doesn't smack, it's always the same"). The legs bottom at legComp
+        // (20 cm) from a ~1.5 m drop and land_fold tops out by ~3 m, so every big landing drew the same dip. pi "landHit" =
+        // what got past the legs (the sim's land_jolt + 1.3 x _rim_hit, m/s): it squashes the body past the legs' travel,
+        // folds the chest, nods the head, and he takes longer to come up. Drawing only. BMX_OLD_SMACK=1 = off
+        static readonly bool SMACK_OFF = System.Environment.GetEnvironmentVariable("BMX_OLD_SMACK") != null;
+        const double SMACK_FROM = 0.5, SMACK_SPAN = 5.5;   // landHit m/s where it starts / is full
+        const double SMACK_DEPTH = 0.15, SMACK_FWD = 0.10, SMACK_SLIDE = 1.0, SMACK_TYRE = 0.12, SMACK_CHEST = 0.35, SMACK_NOD = 0.22, SMACK_FLOOR = 0.18, SMACK_BAR = 0.06;
+        const double SMACK_HOLD = 0.12, SMACK_UP0 = 0.45, SMACK_UP1 = 1.0;   // s held at the bottom, s back up (small .. full)
+        // the way back up is an underdamped spring (user: "the body springs back up slightly past where it started before
+        // settling"): quicker after a small hit, slower after a big one; what it goes past zero is the bounce (hips up)
+        const double SMACK_W0 = 9.0, SMACK_W1 = 5.0, SMACK_ZETA = 0.38, SMACK_LIFT = 0.22, SMACK_STRAIGHT = 0.25;
+        bool _smk_armed = true; double _smk_t, _smk_peak, _smk_hold, _smk_x, _smk_v, sm_smack, sm_bounce;
+        /// the smack now 0..1 (for probes)
+        public double smack => sm_smack;
+        /// the bounce past standing after a smack 0..~0.3 (for probes)
+        public double smack_bounce => sm_bounce;
         const double WRIST_BEND = 0.0, WRIST_MAX = 0.9, GRIP_TILT = 0.12, KNEE_CLEAR = 0.12;
         const double ELBOW_MIN = 12.0, ELBOW_MAX = 150.0, KNEE_MIN = 4.0, KNEE_MAX = 160.0, BEND_RATE = 6.0;
         const double SHIN_INTO = 0.04;
@@ -250,7 +266,7 @@ namespace Runout.Rider
             for (int i = 0; i < 4; i++) _bd_prev[i] = Vec3.ZERO;
             pel_v = Vec3.ZERO; ch_v = Vec3.ZERO;
             sm_wheelie = 0.0; sm_aero = 0.0; sm_effort = 0.0; sm_turn = 0.0;
-            sm_pre = 0.0; sm_ext = 0.0; sm_popfx = 0.0; sm_tuck = 0.0; sm_squash = 0.0; sm_lip = 0.0; sm_fold = 0.0; sm_reach = 0.0;
+            sm_pre = 0.0; sm_ext = 0.0; sm_popfx = 0.0; sm_tuck = 0.0; sm_squash = 0.0; sm_lip = 0.0; sm_fold = 0.0; sm_reach = 0.0; _smk_t = 0.0; _smk_peak = 0.0; _smk_hold = 0.0; _smk_armed = true; _smk_x = 0.0; _smk_v = 0.0; sm_smack = 0.0; sm_bounce = 0.0;
             roll_init = false; roll_pv = 0.0; roll_cv = 0.0; lat_g_s = 0.0; flow_e = 0.0;
             _fy_prev = double.NaN; _fv_prev = double.NaN; _facc = 0.0;
             _hp_init = false; _hy = 0.0; _neck_d = Vec3.ZERO; _neck_v = Vec3.ZERO;
@@ -492,6 +508,38 @@ namespace Runout.Rider
             sm_fold += (fold_in - sm_fold) * (1.0 - exp_(-(fold_in > sm_fold ? 26.0 : 7.0) * jh));
             sm_reach += (clampf(_num(p, "landReach"), 0.0, 1.0) - sm_reach) * (1.0 - exp_(-14.0 * jh));
             double j_fold = sm_fold * S("landFold", 1.0);
+            {
+                double hit_k = SMACK_OFF ? 0.0 : clampf((_num(p, "landHit") - SMACK_FROM) / SMACK_SPAN, 0.0, 1.0);
+                // (the sim's hit stays up until its verdict, ~0.4 s: one landing fires once, unless it grows)
+                if (hit_k <= 0.0) _smk_armed = true;
+                if (hit_k > _smk_t && (_smk_armed || hit_k > _smk_peak))
+                {
+                    _smk_t = hit_k; _smk_peak = maxf(_smk_peak, hit_k); _smk_hold = SMACK_HOLD + 0.1 * hit_k; _smk_armed = false;
+                }
+                else if (_smk_hold > 0.0) _smk_hold -= jh;
+                else _smk_t = 0.0;
+                if (_smk_t > maxf(_smk_x, 0.0))
+                {
+                    // in fast: it is the hit
+                    _smk_x += (_smk_t - _smk_x) * (1.0 - exp_(-40.0 * jh));
+                    _smk_v = 0.0;
+                }
+                else if (_smk_peak > 0.0)
+                {
+                    double w = lerpf(SMACK_W0, SMACK_W1, _smk_peak);
+                    int nsub = Math.Max(1, (int)Math.Ceiling(jh * 240.0));
+                    double hs_ = jh / nsub;
+                    for (int i = 0; i < nsub; i++)
+                    {
+                        _smk_v += (w * w * (_smk_t - _smk_x) - 2.0 * SMACK_ZETA * w * _smk_v) * hs_;
+                        _smk_x += _smk_v * hs_;
+                    }
+                    if (_smk_t <= 0.0 && absf(_smk_x) < 0.003 && absf(_smk_v) < 0.03) { _smk_x = 0.0; _smk_v = 0.0; _smk_peak = 0.0; }
+                }
+                sm_smack = maxf(0.0, _smk_x);
+                sm_bounce = maxf(0.0, -_smk_x);
+            }
+            double j_smk = sm_smack * S("landSmack", 1.0);
             // slow approach to a jump (Shuttle Bums / real dirt jumping at low speed): cranks level, legs nearly straight, only a
             // small dip to pump the lip, then the pop on straight legs. The deep load is for fast, long jumps (from SLOWJ_TO up)
             double slow_j = SLOWJ_OFF ? 0.0 : (1.0 - sm(SLOWJ_FROM, SLOWJ_TO, absf(v))) * (1.0 - clampf(air, 0.0, 1.0)) * clampf(maxf(sm_lip * 1.5, sm_pre * 2.0), 0.0, 1.0) * S("slowJump", 1.0);
@@ -573,7 +621,7 @@ namespace Runout.Rider
             ang += 0.2 * clampf(-bstick, 0.0, 1.0) * stk_stick;
             ang = lerpf(ang, TUCK_ANG, stk);
             ang -= FLIP_LEAN * clampf(_num(p, "flipArch"), 0.0, 1.0);
-            ang += 0.22 * (1.0 - clampf(j_ext * 1.5, 0.0, 1.0)) * j_pre - 0.3 * j_ext + 0.38 * j_sq - 0.35 * sm_popfx * air + (-0.22) * sm_popfx * air + lerpf(0.28, FLOAT_CHEST, clampf(fa, 0.0, 1.0)) * j_tuck + 0.42 * j_fold - 0.18 * sm_reach;
+            ang += 0.22 * (1.0 - clampf(j_ext * 1.5, 0.0, 1.0)) * j_pre - 0.3 * j_ext + 0.38 * j_sq - 0.35 * sm_popfx * air + (-0.22) * sm_popfx * air + lerpf(0.28, FLOAT_CHEST, clampf(fa, 0.0, 1.0)) * j_tuck + 0.42 * j_fold - 0.18 * sm_reach + SMACK_CHEST * j_smk - SMACK_STRAIGHT * sm_bounce * S("landSmack", 1.0);
             double spin_style = sm(0.8, 3.5, absf(_num(p, "airSpin"))) * air * (1.0 - clampf(_num(p, "flipExt"), 0.0, 1.0));
             ang = lerpf(ang, 0.42, 0.7 * spin_style);
             double relax = clampf(_num(p, "relax"), 0.0, 1.0);
@@ -610,16 +658,21 @@ namespace Runout.Rider
             if (absorb < 0.0) absorb *= 1.0 - SLOWJ_SINK * slow_j;   // (slow: the legs' sink into the transition drawn small)
             pelvis.y += SLOWJ_TALL * slow_j; chest.y += SLOWJ_TALL * slow_j;
             absorb = lerpf(absorb, maxf(absorb, 0.08), j_ext);
-            double deep_c = comp + maxf(0.0, -absorb) + 0.09 * j_fold - (0.22 + 0.10 * clampf(j_fold * 1.5, 0.0, 1.0));
+            absorb -= SMACK_DEPTH * j_smk;   // (past the legs' travel: the body keeps going into the bike)
+            absorb += SMACK_LIFT * sm_bounce * S("landSmack", 1.0);   // (the bounce: up past standing, then settles)
+            double deep_c = comp + maxf(0.0, -absorb) + 0.09 * j_fold - (0.22 + 0.10 * clampf(j_fold * 1.5, 0.0, 1.0)) - SMACK_DEPTH * j_smk;
             if (deep_c > 0.0) absorb += deep_c;
             pelvis.y += absorb;
             chest.y += absorb * 0.9;
             chest.y -= 0.05 * j_fold;
+            pelvis.x += SMACK_FWD * j_smk;
             double by_k = sm(0.03, 0.10, -absorb);
             _abs_p = absorb * by_k;
             _abs_c = absorb * 0.9 * by_k;
             _sink = clampf(-absorb - 0.04, 0.0, 0.3);
-            pelvis.x -= 0.45 * _sink; chest.x -= 0.2 * _sink;
+            // (a hard hit drives him down between the wheels, not back over the rear tyre: slid back with the sink, the rear-wheel
+            // clearance held the hips up, so bigger drops drew a SHALLOWER dip)
+            pelvis.x -= 0.45 * _sink * (1.0 - SMACK_SLIDE * j_smk); chest.x -= 0.2 * _sink;
             double hs = _num(p, "hipShift");
             if (hs < 0.0) hs *= 1.0 - 0.75 * sm_pre;
             pelvis.x += hs * (hs > 0.0 ? 1.0 - 0.7 * aero_g : 1.0);
@@ -835,7 +888,7 @@ namespace Runout.Rider
             if (S("seatFloor") != 0.0 && seat != null)
             {
                 double over = clampf((pelvis.x - (seat[1] - 0.18)) / 0.08, 0, 1) * (1.0 - st_w);
-                double floor_y = seat[0] + 0.085 - 0.3 * _sink;
+                double floor_y = seat[0] + 0.085 - 0.3 * _sink - SMACK_FLOOR * sm_smack;
                 floor_y -= 0.14 * j_pre * (1.0 - clampf(j_ext * 1.5, 0.0, 1.0)) * (1.0 - air);
                 if (pelvis.y < floor_y) pelvis.y += (floor_y - pelvis.y) * over;
                 if (chest.y < pelvis.y + 0.15) chest.y = pelvis.y + 0.15;
@@ -1150,7 +1203,7 @@ namespace Runout.Rider
             J[0] = head_p; J[1] = chest; J[2] = pelvis;
             double yaw = clampf((_num(p, "steer") * 1.2 + _num(p, "yawRate") * 0.15) * S("headTurn") + lead * 0.8, -0.8, 0.8) + S("headYaw") + _num(p, "lookYaw") - 0.95 * awhip + head_yaw_hold + _pk_hy;
             double rx = (p.get("headRoll") != null ? _num(p, "headRoll") : _num(p, "lean") * 0.6) + S("headRoll") + _num(p, "rockRoll") * minf(steady, 1.0);
-            double rz = -0.12 * (ang - 0.72) + 0.04 * Math.Sin(t * 3.3) * wig - S("headTilt") * (1.0 - 0.6 * relax) + 0.12 * tall + _num(p, "lookPitch") - head_kick - _pk_hp - maxf(SPR_HEAD_DOWN * _hd_s, SPIN_LOOK_DOWN * _so_s);
+            double rz = -0.12 * (ang - 0.72) + 0.04 * Math.Sin(t * 3.3) * wig - S("headTilt") * (1.0 - 0.6 * relax) + 0.12 * tall + _num(p, "lookPitch") - head_kick - _pk_hp - maxf(SPR_HEAD_DOWN * _hd_s, SPIN_LOOK_DOWN * _so_s) - SMACK_NOD * sm_smack * S("landSmack", 1.0);
             if (!standing)
             {
                 Vec3 sp_v = chest - hip;
@@ -1395,7 +1448,7 @@ namespace Runout.Rider
                 {
                     for (int which = 0; which < 2; which++)
                     {
-                        double bar_r = which == 1 ? BAR_HEAD : BAR_CHEST;
+                        double bar_r = (which == 1 ? BAR_HEAD : BAR_CHEST) - SMACK_BAR * sm_smack;   // (a hard hit folds him down closer over the bars)
                         bar_r = Math.Sqrt(maxf(0.0, bar_r * bar_r - ez * ez));
                         if (bar_r < 1e-3) continue;
                         Vec2 d2b = new Vec2(chest.x - bar_c.x, chest.y - bar_c.y) + push + (which == 1 ? head_off : Vec2.ZERO);
@@ -1419,7 +1472,7 @@ namespace Runout.Rider
             object wr = p.get("wheelR");
             if (wr is Vec3 wrv)
             {
-                double clear_r = _num(p, "wheelRR", 0.36) + 0.16;
+                double clear_r = _num(p, "wheelRR", 0.36) + 0.16 - SMACK_TYRE * sm_smack;   // (a hard hit: he buzzes the tyre)
                 var d2 = new Vec2(pelvis.x - wrv.x, pelvis.y - wrv.y);
                 if (d2.length() < clear_r)
                 {
@@ -1444,12 +1497,12 @@ namespace Runout.Rider
             if (S("seatFloor") != 0.0 && seat != null && !standing)
             {
                 double s_in = clampf((pelvis.x - (seat[1] - 0.1)) / 0.08, 0.0, 1.0) * clampf((seat[2] + 0.1 - pelvis.x) / 0.08, 0.0, 1.0);
-                hip_lift = maxf(0.0, (seat[0] + 0.078 - 0.3 * _sink - pelvis.y) * s_in);
+                hip_lift = maxf(0.0, (seat[0] + 0.078 - 0.3 * _sink - SMACK_FLOOR * sm_smack - pelvis.y) * s_in);
             }
             if (wr is Vec3 wrv2 && !standing)
             {
                 var dw = new Vec2(pelvis.x - wrv2.x, pelvis.y + hip_lift - wrv2.y);
-                double cr2 = _num(p, "wheelRR", 0.36) + 0.12;
+                double cr2 = _num(p, "wheelRR", 0.36) + 0.12 - SMACK_TYRE * 0.6 * sm_smack;
                 if (dw.length() < cr2 && dw.y > -0.1) hip_lift += Math.Sqrt(maxf(0.0, cr2 * cr2 - dw.x * dw.x)) - dw.y;
             }
             if (hip_lift > 0.0) { pelvis.y += hip_lift; chest.y += hip_lift; }

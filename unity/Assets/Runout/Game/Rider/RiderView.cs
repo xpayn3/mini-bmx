@@ -584,6 +584,8 @@ namespace Runout.Game
             pi["lipK"] = Math.Max(I_prep, (st.pop_wait > 0.0 || st.hop_t > 0.0) ? 1.0 : 0.0);
             pi["landFold"] = I_land_fold * (1.0 - ak);
             pi["landReach"] = I_land_prep * I_land_reach;
+            // what got past the legs on this landing (the sim's own verdict numbers, until it judged it): the pose's smack
+            pi["landHit"] = (!st.air && st.land_jolt >= 0.0 && st.since_land < 0.6) ? Math.Sqrt(st.land_jolt * st.land_jolt + 1.69 * st._rim_hit * st._rim_hit) : 0.0;
             pi["inAir"] = ak > 0.5f ? 1.0 : 0.0;
             pi["brakeF"] = st.brake_f; pi["brakeR"] = st.brake_r;
             pi["hipShift"] = (double)mcap("hip_shift", (float)I_hip_shift, pdt);
