@@ -43,6 +43,7 @@ namespace Runout.Config
             new TuneRow("Crashing", "crashTime", "Losing it takes (at 1x past the limit)", 0.4, 0.05, 1.5, 0.05, "s"),
             new TuneRow("Crashing", "riderSave", "Rider fights back (meter drains)", 1.2, 0.2, 4.0, 0.05, "/s"),
             new TuneRow("Crashing", "riderSkill", "Rider reflexes in trouble", 1.0, 0.0, 2.0, 0.05, "×"),
+            new TuneRow("Crashing", "reflexOwn", "Reflexes stay out of trouble you made on purpose (a slide you steer into, a whip, a locked rear lever; 0 = they always fight it)", 1.0, 0.0, 1.0, 0.05, ""),
             new TuneRow("Crashing", "crashHard", "Down at once when this far past the limit", 3.0, 1.0, 8.0, 0.1, "×"),
             new TuneRow("Crashing", "frontWeight", "Weights the front in turns", 0.12, 0.0, 0.35, 0.01, "g"),
             new TuneRow("Crashing", "bonkBoulder", "Over the bars: a boulder throws you from", 6.0, 3.0, 15.0, 0.5, "m/s"),

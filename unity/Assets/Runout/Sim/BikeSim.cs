@@ -326,6 +326,12 @@ namespace Runout.Sim
 		// out of the berm lets go at once. BMX_OLD_BERMFREE=1 = before)
 		public static bool _OLD_BERMFREE = Env.raw("BMX_OLD_BERMFREE") != "";
 		public static bool _OLD_SLIDEFREE = Env.raw("BMX_OLD_SLIDEFREE") != "";
+		// (2026-11-29, user: the rider's reflexes "take control": in trouble the rider stood the bike up, eased off the brakes and
+		// threw weight on the front, also in a slide the player made on purpose. _own_trouble (last step's: a slide he steers
+		// into, a whip, the bare rear lever locked, a sprint spin) keeps them out by reflexOwn. BMX_OLD_REFLEX=1 = before)
+		public static bool _OLD_REFLEX = Env.raw("BMX_OLD_REFLEX") != "";
+		public double _own_trouble = 0.0;
+		double _rfx_k() => _OLD_REFLEX ? 1.0 : 1.0 - clampf(T.get("reflexOwn", 1.0), 0.0, 1.0) * _own_trouble;
 		public double weave_lean = 0.0;   // the weave's share of bike_lean this step (read by Game)
 		public double _weave = 0.0;   // the bike's own small roll under the rider (step 2)
 		public double _wv_t = 0.0;   // the bike's own small roll under the rider (step 2)
@@ -1477,7 +1483,7 @@ namespace Runout.Sim
 				brake_f = _brk_f;
 			}
 			_brake_feel = inp.f("brake") >= maxf(inp.get("brake_front", 0.0), inp.get("brake_rear", 0.0));
-			double rfx = T.get("riderSkill", 1.0) * smooth01((risk - 0.15) / 0.5);
+			double rfx = T.get("riderSkill", 1.0) * smooth01((risk - 0.15) / 0.5) * _rfx_k();
 			double rb = T.get("reflexBrake", 0.6);
 			brake_f *= 1.0 - rb * rfx;
 			brake_r *= 1.0 - rb * 0.67 * rfx;
@@ -1819,7 +1825,7 @@ namespace Runout.Sim
 				double dN = -lean_fb * T.get("leanTraction", 0.45) * G;
 				dN += G * sin(clampf(_g_pitch + _fr_df, -1.2, 1.2)) * SLOPE_TRANSFER;
 				double fw_k = T.get("riderSkill", 1.0) * smooth01((absf(lean) - 0.12) / 0.35);
-				dN -= G * T.get("frontWeight", 0.12) * fw_k * (1.0 + 3.5 * _risk.get_f("FRONT WASHED OUT!", 0.0));
+				dN -= G * T.get("frontWeight", 0.12) * fw_k * (1.0 + 3.5 * _risk.get_f("FRONT WASHED OUT!", 0.0) * _rfx_k());
 				double d_brake = -_b_prev * SLOPE_TRANSFER * ((v >= 0.0 ? 1.0 : -1.0));
 				double lift = (-nR + 0.03 * G) - (dN + d_brake);
 				_danger("OVER THE BARS!", ((brake_f > 0.4 && v > 3.0 && !_nosing() && nose_push <= 0.0) ? lift / (0.25 * G) : -1.0), dt);   // (a stoppie on purpose is the nose balance's)
@@ -2401,7 +2407,7 @@ namespace Runout.Sim
 				double l_hold = atan(maxf(0.0, (lean_need >= 0.0 ? _amax : -_amin)) / G) * 0.97;
 				lean_need = lerpf(lean_need, signf(lean_need) * minf(absf(lean_need), l_hold), bal_k);
 			}
-			lean_need *= 1.0 - T.get("reflexStandUp", 0.3) * T.get("riderSkill", 1.0) * smooth01((risk - 0.15) / 0.5);
+			lean_need *= 1.0 - T.get("reflexStandUp", 0.3) * T.get("riderSkill", 1.0) * smooth01((risk - 0.15) / 0.5) * _rfx_k();
 			lean_need -= _fr_dl;   // (against gravity above, the bike's lean is in the frame)
 			bool tipping_in = absf(steer_eff) > 0.01 && absf(lean_need) > absf(lean) && signf(lean_need) == signf(steer_eff);
 			double c_max = absf(cmd) * T.f("counter");
@@ -2515,13 +2521,14 @@ namespace Runout.Sim
 				double drift_ask = 0.0;
 				if (!_OLD_SLIDEFREE && absf(slip - _squirm) > 0.1)
 				{
-					drift_ask = clampf(T.get("slideFree", 0.8), 0.0, 1.0) * smooth01(signf(slip) * steer / maxf(0.05, T.get("slideFreeFrom", 0.4)));
+					drift_ask = clampf(T.get("slideFree", 0.8), 0.0, 1.0) * smooth01(signf(slip) * steer_input / maxf(0.05, T.get("slideFreeFrom", 0.4)));
 				}
 				catch_k *= 1.0 - T.get("slideFreeCatch", 0.7) * drift_ask;   // (and the tyre's own pull back eases while he drives it)
 				catch_k *= 1.0 + T.get("reflexCatch", 1.5) * T.get("riderSkill", 1.0) * risk * (1.0 - drift_ask);   // reflex: fights a slide harder the worse it gets
 				if (!_OLD_GRIP)
 				{
 					double asked = maxf(maxf(maxf(rear_lock, whip_hold), spin * sprint), drift_ask);
+					_own_trouble = maxf(maxf(drift_ask, whip_hold), maxf(spin * sprint, (_brake_feel ? 0.0 : rear_lock)));
 					double out_k = smooth01((absf(slip - _squirm) - 0.07) / 0.12);
 					catch_k += T.get("slideHold", 6.0) * out_k * (1.0 - asked) * smooth01((va - 2.0) / 3.0);
 				}
