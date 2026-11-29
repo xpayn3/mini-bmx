@@ -33,3 +33,8 @@ crashlytics-buildid.txt
 # Mixamo characters (Adobe licence: use in the game, don't redistribute the files): copied locally
 /Assets/Runout/Art/Characters/Mixamo_*/
 /Assets/Runout/Art/Characters/Mixamo_*.meta
+
+# Megascans (Fab licence: may ship in the game, files may not be redistributed): kept locally only
+/Assets/Runout/Art/Megascans/
+/MegascansSrc/
+/Assets/Runout/Art/Megascans.meta
