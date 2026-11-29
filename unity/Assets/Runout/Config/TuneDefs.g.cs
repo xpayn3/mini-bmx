@@ -177,7 +177,7 @@ namespace Runout.Config
             new TuneRow("Air float", "airFloatZeta", "Swing past and settle (low = more swing, 0.85 = none)", 0.6, 0.2, 1.0, 0.05, ""),
             new TuneRow("Air float", "airStyle", "Style, hands off: the bike laid over + whipped a little on every jump (0 = locked straight)", 0.7, 0.0, 1.5, 0.05, ""),
             new TuneRow("Air float", "airStyleLay", "Style: how far it's laid over (at style 1)", 0.55, 0.0, 1.2, 0.05, "rad"),
-            new TuneRow("Air float", "airStyleWhip", "Style: how far it's whipped round (at style 1)", 0.4, 0.0, 1.0, 0.05, "rad"),
+            new TuneRow("Air float", "airStyleWhip", "Style: how far it's whipped round by itself (at style 1; 0 = no automatic whip)", 0.0, 0.0, 1.0, 0.05, "rad"),
             new TuneRow("Air float", "airTiltRate", "Air: fastest the bike pitches against the body", 2.2, 0.5, 6.0, 0.1, "rad/s"),
             new TuneRow("Air float", "airTiltAccel", "Air: how quickly that pitch speed builds (lower = heavier, smoother)", 25.0, 5.0, 120.0, 1.0, "rad/s2"),
             new TuneRow("Air float", "airRollRate", "Air: fastest the bike lays over", 3.5, 0.5, 8.0, 0.1, "rad/s"),
