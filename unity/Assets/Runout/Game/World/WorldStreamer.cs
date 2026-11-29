@@ -183,6 +183,8 @@ namespace Runout.Game
 
         /// (sim x, sim z, heading) of the trail start, a little way down it
         public (double x, double z, double heading) Spawn() => WorldGround.TrailStart(Tables);
+        /// the trail point nearest (x, z), facing down the trail (sim coordinates): the reset spot after a fall
+        public (double x, double z, double heading) TrailNear(double x, double z) => WorldGround.TrailNear(Tables, x, z);
 
         void Start()
         {
