@@ -1,0 +1,3 @@
+Poly Haven (https://polyhaven.com), CC0 1.0. Copied from godot/assets/textures/mud (packed by tools/make_mud_scans.py):
+mud_wet = brown_mud_03, mud_dry = mud_cracked_dry_03. RG = normal x, y (OpenGL), B = height, A = brightness / mean x 0.5.
+Linear (not sRGB). Read by Shaders/Bike/RunoutBikeGrime.hlsl.

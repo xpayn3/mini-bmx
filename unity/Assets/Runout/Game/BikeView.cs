@@ -23,6 +23,8 @@ namespace Runout.Game
             if (model == null && transform.childCount > 0) model = transform.GetChild(0);
             if (model != null) model.localRotation = GODOT_MODEL;
             BikeMaterialSet.Dress(transform);   // our HDRP materials (paint, chrome...) on the glb's parts
+            // dust / mud / water on the frame paint (bakes its masks once, then the ride builds the dirt up)
+            if (Application.isPlaying && GetComponent<BikeGrime>() == null) gameObject.AddComponent<BikeGrime>();
         }
 
         /// a sim point -> Unity world (through the floating origin, GodotSpace.P)
