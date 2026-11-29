@@ -52,7 +52,7 @@ namespace Runout.EditorTools
             SetImporters(assets);
             if (!AssetDatabase.IsValidFolder(PrefabDir)) AssetDatabase.CreateFolder(Root, "_Prefabs");
             int prefabs = 0;
-            _made.Clear(); _details.Clear();
+            _made.Clear(); _details.Clear(); _bushes.Clear();
             foreach (var dir in assets)
             {
                 try { prefabs += ImportAsset(dir); }
@@ -60,10 +60,10 @@ namespace Runout.EditorTools
             }
             WriteSet();
             AssetDatabase.SaveAssets();
-            Debug.Log($"MEGASCANS done: {assets.Count} assets, {prefabs} prefabs, {_details.Count} grass details");
+            Debug.Log($"MEGASCANS done: {assets.Count} assets, {prefabs} prefabs, {_details.Count} grass + {_bushes.Count} bush details");
         }
 
-        static readonly List<string> _made = new List<string>(), _details = new List<string>();
+        static readonly List<string> _made = new List<string>(), _details = new List<string>(), _bushes = new List<string>();
 
         /// the runtime list (Resources: the world loads it; gitignored with the scans)
         static void WriteSet()
@@ -75,6 +75,7 @@ namespace Runout.EditorTools
             if (set == null) { set = ScriptableObject.CreateInstance<Runout.Game.Vegetation.ScanPlantSet>(); AssetDatabase.CreateAsset(set, path); }
             set.prefabs = _made.Select(AssetDatabase.LoadAssetAtPath<GameObject>).Where(g => g != null).ToArray();
             set.grassDetails = _details.Select(AssetDatabase.LoadAssetAtPath<GameObject>).Where(g => g != null).ToArray();
+            set.bushDetails = _bushes.Select(AssetDatabase.LoadAssetAtPath<GameObject>).Where(g => g != null).ToArray();
             EditorUtility.SetDirty(set);
         }
 
@@ -197,7 +198,8 @@ namespace Runout.EditorTools
             {
                 MakePrefab($"{PrefabDir}/{asset}_{g.Key}.prefab", asset, kind, g.ToList(), main, bill);
                 _made.Add($"{PrefabDir}/{asset}_{g.Key}.prefab");
-                if (kind == Kind.Grass) MakeGrassDetail(dir, $"{asset}_{g.Key}", asset, g.ToList(), main);
+                if (kind == Kind.Grass) MakeDetail(dir, $"{asset}_{g.Key}", g.ToList(), main, _details);
+                else if (kind == Kind.Shrub) MakeDetail(dir, $"{asset}_{g.Key}", g.ToList(), main, _bushes);
                 made++;
             }
             Debug.Log($"MEGASCANS {asset} ({kind}): {made} variants, LODs {string.Join(",", parts.Select(p => p.lod).Distinct().OrderBy(x => x))}" +
@@ -372,10 +374,10 @@ namespace Runout.EditorTools
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
-        /// a grass variant for Unity's terrain details (WorldStreamer): its LOD1 (LOD0 when there's none) as ONE mesh in
+        /// a grass / bush variant for Unity's terrain details (WorldStreamer): its LOD1 (LOD0 when there's none) as ONE mesh in
         /// metres, pivot on its base centre, on a prefab root with just a MeshFilter + MeshRenderer (what the instanced detail
         /// renderer takes). The detail system has no LOD steps: it thins the tufts out with distance instead.
-        static void MakeGrassDetail(string dir, string name, string asset, List<Part> parts, Material main)
+        static void MakeDetail(string dir, string name, List<Part> parts, Material main, List<string> into)
         {
             var real = parts.Where(p => !p.billboard).ToList();
             if (real.Count == 0) return;
@@ -404,10 +406,10 @@ namespace Runout.EditorTools
                 r.shadowCastingMode = ShadowCastingMode.Off;
                 string ppath = $"{PrefabDir}/{name}_Detail.prefab";
                 PrefabUtility.SaveAsPrefabAsset(root, ppath);
-                _details.Add(ppath);
+                into.Add(ppath);
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
-            Debug.Log($"MEGASCANS {name} grass detail: LOD{lod}, {mesh.triangles.Length / 3} tris, {mesh.bounds.size.x:0.00} x {mesh.bounds.size.y:0.00} m");
+            Debug.Log($"MEGASCANS {name} detail: LOD{lod}, {mesh.triangles.Length / 3} tris, {mesh.bounds.size.x:0.00} x {mesh.bounds.size.y:0.00} m");
         }
 
         static Bounds Bounds(IEnumerable<Part> parts)

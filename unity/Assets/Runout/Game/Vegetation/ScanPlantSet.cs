@@ -11,6 +11,8 @@ namespace Runout.Game.Vegetation
 
         [Tooltip("grass tufts for Unity's terrain details: one mesh + one material on the root each (a variant's LOD1, in metres)")]
         public GameObject[] grassDetails = new GameObject[0];
+        [Tooltip("bushes for Unity's terrain details, the same way (a variant's LOD1, in metres)")]
+        public GameObject[] bushDetails = new GameObject[0];
         [Tooltip("every LOD-grouped prefab (grass, shrubs, rocks, stumps...)")]
         public GameObject[] prefabs = new GameObject[0];
     }

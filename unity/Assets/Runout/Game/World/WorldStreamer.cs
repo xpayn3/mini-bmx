@@ -55,8 +55,8 @@ namespace Runout.Game
         public float farPixelError = 6f;
         [Header("Grass (Megascans tufts on Unity's terrain details)")]
         [Tooltip("grow the scanned grass tufts (Runout > Vegetation > Import Megascans; none imported = no grass)")] public bool grass = true;
-        [Tooltip("grass cells per near tile side (192 over 128 m = 0.67 m: the scanned tufts are 20-55 cm, 1.1-1.6x as drawn)")] public int grassCells = 192;
-        [Tooltip("tufts per cell where the meadow is thickest")] [Range(0f, 1f)] public float grassDensity = 0.95f;
+        [Tooltip("grass cells per near tile side (256 over 128 m = 0.5 m, up to GrassScatter.MAX_PER_CELL tufts each)")] public int grassCells = 256;
+        [Tooltip("x the tufts per cell (1 = up to GrassScatter.MAX_PER_CELL on the verge)")] [Range(0f, 2f)] public float grassDensity = 1f;
         [Tooltip("m: Unity's detail draw distance (it thins the tufts out towards it)")] [Range(20f, 250f)] public float grassDistance = 70f;
         [Header("Look")]
         [Tooltip("drawn terrain material (none = HDRP's default Terrain Lit)")] public Material terrainMaterial;
@@ -107,7 +107,7 @@ namespace Runout.Game
             public RoadBake road;           // worker -> stage 2: the trail surface's data (near tiles)
             public Texture2D[] roadTex;     // its textures while the tile lives
             public List<RoadRocks.Rock> rocks;   // worker -> stage 2: the stones along the trail (near tiles)
-            public byte[] grass;            // worker -> stage 2: the grass tufts (GrassScatter), near tiles
+            public byte[] grass, bushes;    // worker -> stage 2: the grass tufts + bushes (GrassScatter), near tiles
             public MarkBake mark;           // worker -> stage 2: the tape, stakes, fences and flags on it (near tiles)
             public GameObject markGo;       // their mesh while the tile lives
         }
@@ -251,7 +251,7 @@ namespace Runout.Game
                 }
             }
             t.heights = h;
-            if (!r.far && _grassProtos != null) t.grass = GrassScatter.Bake(f, ox, oz, r.size, grassCells, seed, grassDensity);
+            if (!r.far && _grassProtos != null) t.grass = GrassScatter.Bake(f, ox, oz, r.size, grassCells, seed, out t.bushes, grassDensity);
             bool road = roadSurface && !r.far;
             if (layers != null && layers.Length == LAYERS.Length) t.alphas = Splat(f, r, ox, oz, h, step, road);
             if (road)
@@ -489,7 +489,11 @@ namespace Runout.Game
         }
 
         // ------------------------------------------------------------------ grass
-        DetailPrototype[] _grassProtos;
+        DetailPrototype[] _grassProtos;   // the grass variants, then the bushes (_grassK = how many are grass)
+        int _grassK;
+        int[] _grassPick;                 // a tuft's variant number (0..31) -> which grass prototype, by weight
+        [Tooltip("how common the tall grass (scanned over 0.6 m) is next to a short tuft (1 = as common)")]
+        [Range(0f, 1f)] public float tallGrass = 0.12f;
         int[,] _grassLayer;
 
         /// the scanned grass tufts the import made (Art/Megascans/_Prefabs/Resources/ScanPlantSet: gitignored with the scans)
@@ -499,24 +503,49 @@ namespace Runout.Game
             var set = Resources.Load<Runout.Game.Vegetation.ScanPlantSet>(Runout.Game.Vegetation.ScanPlantSet.PATH);
             if (set == null || set.grassDetails == null || set.grassDetails.Length == 0) { if (log) Debug.Log("GRASS none imported (Runout > Vegetation > Import Megascans)"); return; }
             var l = new List<DetailPrototype>();
-            foreach (var go in set.grassDetails)
+            // each plant scaled by its own size: small scanned tufts up to `up`x, never taller than `top` m (the tall
+            // meadow grass is scanned at 1.7 m), +-20 % from tuft to tuft
+            DetailPrototype P(GameObject go, float up, float top, float align)
             {
-                if (go == null) continue;
-                l.Add(new DetailPrototype
+                var mf = go.GetComponent<MeshFilter>();
+                float h = mf != null && mf.sharedMesh != null ? Mathf.Max(0.05f, mf.sharedMesh.bounds.size.y) : 0.5f;
+                float k = Mathf.Min(up, top / h);
+                return new DetailPrototype
                 {
                     prototype = go,
                     usePrototypeMesh = true,
                     useInstancing = true,                     // (HDRP draws only instanced detail meshes)
                     renderMode = DetailRenderMode.VertexLit,
-                    minWidth = 1.1f, maxWidth = 1.5f,
-                    minHeight = 1.1f, maxHeight = 1.6f,
+                    minWidth = k * 0.8f, maxWidth = k * 1.2f,
+                    minHeight = k * 0.75f, maxHeight = k * 1.2f,
                     noiseSpread = 0.3f,
-                    alignToGround = 0.5f,                     // (half way from upright to the slope, as a tuft grows)
+                    alignToGround = align,
                     healthyColor = Color.white, dryColor = Color.white,
-                });
+                };
             }
-            if (l.Count > 0) _grassProtos = l.ToArray();
-            if (log) Debug.Log($"GRASS {l.Count} tuft variants");
+            // grass: half way from upright to the slope, as a tuft grows; bushes stand more upright
+            var weights = new List<float>();
+            foreach (var go in set.grassDetails)
+            {
+                if (go == null) continue;
+                l.Add(P(go, 1.7f, 0.8f, 0.5f));
+                var mf = go.GetComponent<MeshFilter>();
+                bool tall = mf != null && mf.sharedMesh != null && mf.sharedMesh.bounds.size.y > 0.6f;
+                weights.Add(tall ? tallGrass : 1f);
+            }
+            _grassK = l.Count;
+            // 32 slots (GrassScatter.Variant) shared out by weight (a rare variant may get none: the others of its kind stand in)
+            _grassPick = new int[32];
+            float wsum = 0f; foreach (var w in weights) wsum += w;
+            for (int slot = 0, g = 0; slot < 32; slot++)
+            {
+                float at = (slot + 0.5f) / 32f * wsum, acc = 0f;
+                for (g = 0; g < weights.Count - 1; g++) { acc += weights[g]; if (at < acc) break; }
+                _grassPick[slot] = g;
+            }
+            if (set.bushDetails != null) foreach (var go in set.bushDetails) if (go != null) l.Add(P(go, 1.3f, 1.4f, 0.25f));
+            if (_grassK > 0) _grassProtos = l.ToArray();
+            if (log) Debug.Log($"GRASS {_grassK} tuft variants, {l.Count - _grassK} bushes");
         }
 
         /// a near tile's tufts into its Terrain's detail layers (one layer per variant, 0 / 1 per cell; Unity jitters
@@ -524,10 +553,11 @@ namespace Runout.Game
         void ApplyGrass(Tile t)
         {
             var cells = t.grass;
-            t.grass = null;
-            if (cells == null || _grassProtos == null || t.terrain == null) return;
+            var bushes = t.bushes;
+            t.grass = null; t.bushes = null;
+            if ((cells == null && bushes == null) || _grassProtos == null || t.terrain == null) return;
             _psw.Restart();
-            int n = grassCells, K = _grassProtos.Length;
+            int n = grassCells, K = _grassK, KB = _grassProtos.Length - _grassK;
             var td = t.terrain.terrainData;
             td.SetDetailScatterMode(DetailScatterMode.InstanceCountMode);
             td.SetDetailResolution(n, 32);
@@ -539,10 +569,20 @@ namespace Runout.Game
                 for (int j = 0; j < n; j++)
                     for (int i = 0; i < n; i++)
                     {
-                        byte v = cells[j * n + i];
-                        layer[j, i] = v != 0 && (v - 1) % K == k ? 1 : 0;
+                        byte v = cells != null ? cells[j * n + i] : (byte)0;
+                        layer[j, i] = v != 0 && _grassPick[GrassScatter.Variant(v)] == k ? GrassScatter.Count(v) : 0;
                     }
                 td.SetDetailLayer(0, 0, k, layer);
+            }
+            for (int k = 0; k < KB; k++)
+            {
+                for (int j = 0; j < n; j++)
+                    for (int i = 0; i < n; i++)
+                    {
+                        byte v = bushes != null ? bushes[j * n + i] : (byte)0;
+                        layer[j, i] = v != 0 && (v - 1) % KB == k ? 1 : 0;
+                    }
+                td.SetDetailLayer(0, 0, K + k, layer);
             }
             var ter = t.terrain;
             ter.drawTreesAndFoliage = true;
@@ -732,7 +772,7 @@ namespace Runout.Game
             if (t.alphas != null) { GiveA(t.alphas); t.alphas = null; }
             if (t.road != null) { GiveRoad(t.road); t.road = null; }
             t.rocks = null;
-            t.grass = null;
+            t.grass = null; t.bushes = null;
             t.mark = null;
         }
 
