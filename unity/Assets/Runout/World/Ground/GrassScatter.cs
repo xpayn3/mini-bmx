@@ -9,22 +9,42 @@ namespace Runout.World
     ///   - the grass ground layer's own weight (WorldStreamer.Splat: not rock faces, mud at the water, dry gravel country,
     ///     forest floor), so the tufts grow exactly where the ground is painted grass (Green Hills: nearly everywhere)
     ///   - none on the trail's dirt (+ a little margin, the drawn ragged edge) or on built jumps
-    ///   - mostly a verge along the trail, like the stones there: from the dirt's edge out to VERGE_OUT m, in clumps
-    ///     (~2 m noise) and stretches (~30 m, each side on its own)
-    ///   - the open land only has the odd tuft: OPEN x the verge's thickness, in ~25 m meadow patches
+    ///   - thickest as a verge along the trail, like the stones there: from the dirt's edge out to VERGE_OUT m, up to
+    ///     MAX_PER_CELL tufts a 0.5 m cell, in clumps (~2 m noise) and stretches (~30 m, each side on its own)
+    ///   - then thinning out gradually: NEAR x the verge's thickness just past it, eased down to OPEN by FADE_TO m out, in
+    ///     ~25 m meadow patches (thick / thin / bare); the open land beyond only has the odd tuft
+    ///   - bramble bushes (BUSH_*): patches (~12 m noise) BUSH_IN..BUSH_OUT m past the dirt, thinning out the same way;
+    ///     no grass tuft inside a bush's cell
+    /// (user 2026-11-29: "full on the road side and then slowly less and less", less in the open land; "some bush")
     public static class GrassScatter
     {
         public const double VERGE_OUT = 4.5;   // m past the trail's edge the verge grass reaches
-        public const double OPEN = 0.07;       // the open land: this share of the verge's thickness, in meadow patches
+        public const double FADE_TO = 17.0;    // m past the trail's edge: the grass thins out gradually to here
+        public const double NEAR = 0.6;        // just past the verge: this share of its thickness (meadow patches), fading to
+        public const double OPEN = 0.06;       // the open land: this share, in meadow patches (the odd tuft)
+        public const int MAX_PER_CELL = 4;     // tufts a cell holds where the verge is thickest (cells ~0.5 m)
+
+        /// a cell's byte -> how many tufts (1..4) and which variant (0..31: the view takes it modulo what it has)
+        public static int Count(byte v) => v == 0 ? 0 : (v - 1) / 32 + 1;
+        public static int Variant(byte v) => (v - 1) % 32;
+
+        // bushes (bramble patches): set back from the dirt, in patches along the trail, thinning out like the grass
+        public const double BUSH_IN = 1.2, BUSH_OUT = 6.0;   // m past the trail's edge (clear of the rider's line)
+        public const double BUSH_CELL = 0.07;                // a bush's chance per 0.5 m cell in the middle of a patch
+        public const double BUSH_OPEN = 0.12;                // in the open land: this share of it
 
         static double Sm(double a, double b, double x) { double t = Math.Clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3 - 2 * t); }
 
         /// cells: n x n over the square [ux0, ux0 + size] x [uz0, uz0 + size] (Unity absolute; Godot z = -Unity z), row = z.
-        /// density: the chance of a tuft in a cell where the meadow is thickest (cells ~0.67 m). Returns null when no
-        /// cell has grass.
-        public static byte[] Bake(TerrainField f, double ux0, double uz0, double size, int n, long seed, double density = 0.95)
+        /// density: x the tufts per cell (MAX_PER_CELL where the verge is thickest). Returns null when no cell has grass.
+        public static byte[] Bake(TerrainField f, double ux0, double uz0, double size, int n, long seed, double density = 1.0)
+            => Bake(f, ux0, uz0, size, n, seed, out _, density);
+
+        /// bushes: one byte per cell too (0 none, else 1 + variant)
+        public static byte[] Bake(TerrainField f, double ux0, double uz0, double size, int n, long seed, out byte[] bushes, double density = 1.0)
         {
             byte[] cells = null;
+            bushes = null;
             double step = size / n;
             long kx = (long)Math.Floor(ux0 / size), kz = (long)Math.Floor(uz0 / size);
             var rn = new WorldRng(unchecked((long)(uint)((uint)(kx * 73856093L) ^ (uint)(kz * 19349663L) ^ (uint)(seed * 83492791L) ^ 0x2545F491u)));
@@ -33,25 +53,42 @@ namespace Runout.World
                 double uz = uz0 + (j + 0.5) * step;
                 for (int i = 0; i < n; i++)
                 {
-                    double r = rn.next(), rv = rn.next();   // (two draws every cell: the stream never depends on the rules)
+                    double r = rn.next(), rv = rn.next(), rb = rn.next();   // (three draws every cell: the stream never depends on the rules)
                     double x = ux0 + (i + 0.5) * step, z = -uz;
                     // cheap patches first
                     double patch = Sm(-0.35, 0.25, f.n(x + 811, z - 377, 1.0 / 25.0)) * (0.55 + 0.45 * Sm(-0.4, 0.4, f.n(x - 93, z + 1201, 1.0 / 6.0)));
                     f.query(x, z);
                     double o = f.q_d - f.q_w;                  // m past the trail's edge (big = far from any trail)
-                    // the verge: like the stones along the trail (RoadRocks), a band from the dirt's edge out to ~4.5 m,
-                    // thickest 0.5-2 m out, in clumps and stretches, each side on its own (user 2026-11-29: grass is a
-                    // detail along the trail, the open land only has the odd tuft)
-                    double verge = 0.0;
+                    // the verge: a full band from the dirt's edge out to ~4.5 m (thickest to 2.5 m), a little thinner in
+                    // some clumps and stretches, each side on its own
+                    double verge = 0.0, land0 = OPEN;
+                    if (f.q_d < TerrainField.QR)
+                    {
+                        double k = 1.0 - Sm(1.5, FADE_TO, o);
+                        land0 = OPEN + (NEAR - OPEN) * k * k;   // (eased: falls quickly at first, then a long thin tail)
+                    }
                     if (f.q_d < TerrainField.QR && o < VERGE_OUT)
                     {
                         double sideN = f.q_a < 0.0 ? 113.0 : -71.0;
                         double stretch = Sm(-0.25, 0.3, f.n(x + 271 + sideN, z - 659, 1.0 / 30.0) + 0.3 * f.n(x - 37, z + 91, 1.0 / 7.0));
                         double clump = Sm(-0.2, 0.35, f.n(x + 1301, z - 211, 1.0 / 2.2));
-                        verge = (1.0 - Sm(1.8, VERGE_OUT, o)) * (0.25 + 0.75 * stretch) * (0.35 + 0.65 * clump);
+                        verge = (1.0 - Sm(2.5, VERGE_OUT, o)) * (0.75 + 0.25 * stretch) * (0.7 + 0.3 * clump);   // (full: only a little variation)
                     }
-                    double want = density * Math.Max(OPEN * patch, verge);
-                    if (r >= want) continue;
+                    double want = density * MAX_PER_CELL * Math.Max(land0 * patch, verge);   // tufts expected here
+                    // a bush here? bramble patches (~12 m noise) set back from the dirt
+                    double bush = 0.0;
+                    {
+                        double bp = Sm(0.15, 0.45, f.n(x - 4411, z + 733, 1.0 / 12.0));
+                        double w = BUSH_OPEN;
+                        if (f.q_d < TerrainField.QR)
+                        {
+                            double band = Sm(BUSH_IN, BUSH_IN + 0.8, o) * (1.0 - Sm(BUSH_OUT - 2.0, BUSH_OUT + 4.0, o));
+                            double away = 1.0 - Sm(BUSH_OUT, FADE_TO, o);
+                            w = o < BUSH_IN ? 0.0 : Math.Max(band, BUSH_OPEN + (0.5 - BUSH_OPEN) * away * away);
+                        }
+                        bush = BUSH_CELL * density * bp * w;
+                    }
+                    if (rb >= bush && want < 1.0 && r >= want) continue;
                     if (f.q_d < TerrainField.QR && o < 0.3) continue;
                     if (f.trail(x, z) > 0.02 || f.jump_mask(x, z) > 0.0) continue;
                     double h = f.height(x, z);
@@ -62,12 +99,20 @@ namespace Runout.World
                     f.biome(x, z);
                     double land = 1.0 - Sm(0.62, 0.9, slope);
                     land *= 1.0 - Math.Min(1.0, Sm(TerrainField.WATER + 0.9, TerrainField.WATER + 0.15, h) + 0.25 * f.b_wet);
-                    land *= 1.0 - Sm(0.35, 0.85, f.b_dry) * 0.8;
+                    land *= 1.0 - Sm(0.35, 0.85, f.b_dry) * 0.2;   // (dry country: a little thinner, still full: user)
                     land *= 1.0 - f.b_forest;
                     land *= 1.0 - 0.9 * Sm(0.4, 0.8, f.b_cold);   // (tundra: its own mosses, no lush meadow tufts)
-                    if (r >= want * land) continue;
+                    if (rb < bush * land)
+                    {
+                        bushes ??= new byte[n * n];
+                        bushes[j * n + i] = (byte)(1 + (int)(rv * 31.0));
+                        continue;   // (no grass tufts inside the bush)
+                    }
+                    double e = want * land;
+                    int count = Math.Min(4, (int)e + (r < e - Math.Floor(e) ? 1 : 0));
+                    if (count == 0) continue;
                     cells ??= new byte[n * n];
-                    cells[j * n + i] = (byte)(1 + (int)(rv * 255.0));
+                    cells[j * n + i] = (byte)(1 + Math.Min(31, (int)(rv * 32.0)) + 32 * (count - 1));
                 }
             }
             return cells;

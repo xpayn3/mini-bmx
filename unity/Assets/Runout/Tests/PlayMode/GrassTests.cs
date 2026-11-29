@@ -20,13 +20,15 @@ namespace Runout.Tests
         static readonly string Shots = Path.Combine(Application.dataPath, "..", "Logs");
 
         [UnityTest]
-        public IEnumerator GrassShots()
+        public IEnumerator GrassShots([Values(-1, 1)] int biome)
         {
             if (Resources.Load<Runout.Game.Vegetation.ScanPlantSet>(Runout.Game.Vegetation.ScanPlantSet.PATH) == null)
                 Assert.Ignore("no Megascans imported (Runout > Vegetation > Import Megascans)");
-            RideSetup.has = true;
+            // -1 = the World scene's own world (what Play shows), 1 = GREEN HILLS
+            RideSetup.has = biome >= 0;
             RideSetup.seed = 4242;
-            RideSetup.biome = 1;   // GREEN HILLS: the default meadow
+            RideSetup.biome = System.Math.Max(0, biome);
+            string pre = biome < 0 ? "grass_scene" : "grass_b" + biome;
             SceneManager.LoadScene("World");
             yield return null;
             yield return null;
@@ -51,7 +53,7 @@ namespace Runout.Tests
                     foreach (var v in l) tufts += v;
                 }
             }
-            Debug.Log($"GRASSTEST tiles {terr.Length}, with grass {withGrass}, tufts {tufts} ({(withGrass > 0 ? tufts / withGrass : 0)} a tile), stages {world.StageReport}");
+            Debug.Log($"GRASSTEST {pre} tiles {terr.Length}, with grass {withGrass}, tufts {tufts} ({(withGrass > 0 ? tufts / withGrass : 0)} a tile), stages {world.StageReport}");
             Assert.Greater(withGrass, 0, "near tiles carry grass");
 
             var drawn = Object.FindFirstObjectByType<BikeDraw>();
@@ -64,15 +66,16 @@ namespace Runout.Tests
                 ("verge", c + fwd * 2f + side * 3.2f + Vector3.up * 0.7f, c + fwd * 10f + side * 4f, 60f),
                 ("low", c + side * 6f + Vector3.up * 0.35f, c + side * 6f + fwd * 8f + Vector3.up * 0.2f, 55f),
                 ("high", c - fwd * 10f + Vector3.up * 16f, c + fwd * 35f, 55f),
+                ("chase", c - fwd * 7f + Vector3.up * 6f, c + fwd * 12f, 60f),
             };
-            foreach (var v in views) Shot($"grass_{v.name}.png", v.at, v.look, v.fov);
+            foreach (var v in views) Shot($"{pre}_{v.name}.png", v.at, v.look, v.fov);
 
             // frame time with / without (the main camera, standing)
             var on = new List<float>();
             for (int i = 0; i < 30; i++) yield return null;
             for (int i = 0; i < 150; i++) { yield return null; on.Add(Time.unscaledDeltaTime * 1000f); }
             foreach (var tr in terr) if (tr != null) tr.drawTreesAndFoliage = false;
-            foreach (var v in views) Shot($"grass_{v.name}_off.png", v.at, v.look, v.fov);
+            foreach (var v in views) Shot($"{pre}_{v.name}_off.png", v.at, v.look, v.fov);
             var off = new List<float>();
             for (int i = 0; i < 30; i++) yield return null;
             for (int i = 0; i < 150; i++) { yield return null; off.Add(Time.unscaledDeltaTime * 1000f); }
