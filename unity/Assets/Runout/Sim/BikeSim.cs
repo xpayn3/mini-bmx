@@ -4679,7 +4679,13 @@ namespace Runout.Sim
 					land_yaw = 0.0;
 					double carve_k = T.get("landCarve", 0.8);
 					double a_c = wrapf(slip, -PI, PI);
-					if (!_OLD_AIRSTEER && carve_k > 0.0 && !_graze && at > 0.1 && absf(v) > 3.0 && crash_pending == "" && absf(_air_steer_s + _air_aim_s) > 0.05 && signf(a_c) == signf(_air_steer_s + _air_aim_s) && absf(a_c) < CARVE_MAX)
+					// (2026-11-29: a whip / turn the player flew with the right stick lands carved too, not as a sideways slide:
+					// with free yaw it otherwise cost speed / SKETCHY / HIGHSIDE on every whip not brought dead straight.
+					// landCarveAny = how much of it; landCarveMax = up to what angle. BMX_OLD_AIRRATE=1 = only the left stick's)
+					bool own_yaw = !_OLD_AIRRATE && _air_touch && T.get("landCarveAny", 1.0) > 0.0;
+					double carve_max = own_yaw ? T.get("landCarveMax", 0.7) : CARVE_MAX;
+					if (own_yaw && !(absf(_air_steer_s + _air_aim_s) > 0.05 && signf(a_c) == signf(_air_steer_s + _air_aim_s))) carve_k *= clampf(T.get("landCarveAny", 1.0), 0.0, 1.0);
+					if (!_OLD_AIRSTEER && carve_k > 0.0 && !_graze && at > 0.1 && absf(v) > 3.0 && crash_pending == "" && (own_yaw || (absf(_air_steer_s + _air_aim_s) > 0.05 && signf(a_c) == signf(_air_steer_s + _air_aim_s))) && absf(a_c) < carve_max)
 					{
 						double turn_c = a_c * carve_k;
 						course += turn_c;
