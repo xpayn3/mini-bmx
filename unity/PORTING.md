@@ -242,18 +242,22 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       step in the water (Godot game.gd's wpush), a landing in it throws a ring. Test `Tools/run_in_editor.ps1 -Filter WaterTests`
       (water_*.png, incl. HDRP's deformation / foam debug views). Cost ~0.7-1 ms GPU with a lake in view (noisy measure).
       Not done: Godot's shore foam lines, the ragdoll / crashed bike pushing the water, puddles' own small wake, lakes past 2 km.
-- [x] **Verge grass** (2026-11-29): Megascans Wild Grass (Fab `wild_grass_vlkhcbxia`, the "High" FBX download: 8 variants,
-      LOD0-3 + billboard; Raw = 10-100k tris a tuft, Low starts at LOD2) on **Unity's terrain details** (Instanced Mesh, the only
-      kind HDRP draws). `World/Ground/GrassScatter.cs` (engine-free, the streamer's workers) bakes one byte per 0.67 m cell per
-      near tile: mostly a verge along the trail like the stones (edge out to `VERGE_OUT` 4.5 m, clumps + stretches, each side
-      its own), the open land only the odd tuft (`OPEN` 0.07); only where the ground is painted grass (Splat's weight), never on
-      the dirt, jumps, water, rock faces. `WorldStreamer.ApplyGrass` = one detail layer per variant; Inspector `grass`,
-      `grassCells`, `grassDensity`, `grassDistance` (70 m). The importer also makes each grass variant's LOD1 as one mesh in
-      metres (`_Detail` prefab: the detail system has no LODs) and `_Prefabs/Resources/ScanPlantSet.asset` (gitignored with the
-      scans: no import = no grass); it now only touches folders the packer made (the land layers live in Art/Megascans too).
-      Downloads in `E:\Megascans\Unity\<asset>` (pack with Tools/pack_megascans.py from there). Test `GrassTests` (Green
-      Hills, shots grass_*.png on / off). Not done: wind (HDRP details have none: needs our grass shader), more species, the
-      verge-only rule not seen in a test yet (user is trying it), frame cost not measured with a real GPU.
+- [x] **Verge grass + bushes** (2026-11-29): Megascans on **Unity's terrain details** (Instanced Mesh, the only kind HDRP
+      draws): Wild Grass (Fab `wild_grass_vlkhcbxia`, the "High" FBX: 8 variants with LODs; Raw = 10-100k tris a tuft, Low
+      starts at LOD2), Rough Meadow Grass (`skfjj`, tall with seed heads, rare: Inspector `tallGrass` 0.12 = its share next to
+      a short tuft) and Blackberry bushes (`vkmofctha`, 8 shapes). `World/Ground/GrassScatter.cs` (engine-free, the streamer's
+      workers) bakes per 0.5 m cell of each near tile: a full verge along the trail (to `VERGE_OUT` 4.5 m, up to
+      `MAX_PER_CELL` 4 tufts), thinning out gradually (`NEAR` 0.6 -> `OPEN` 0.06 by `FADE_TO` 17 m out, meadow patches),
+      bramble patches `BUSH_IN`..`BUSH_OUT` 1.2-6 m back from the dirt (`BUSH_CELL`), only where the ground is painted grass
+      (dry country only a little thinner), never on dirt, jumps, water, rock faces (user: "full on the road side, then slowly
+      less and less"). `WorldStreamer.ApplyGrass` = one detail layer per variant (grass by weight, then bushes); each plant
+      scaled by its own size (grass <= 0.8 m, bushes <= 1.4 m); Inspector `grass`, `grassCells`, `grassDensity`,
+      `grassDistance` (70 m), `tallGrass`. The importer makes each grass / shrub variant's LOD1 as one mesh in metres
+      (`_Detail` prefabs) + `_Prefabs/Resources/ScanPlantSet.asset` (gitignored with the scans: no import = no plants), and
+      only touches folders the packer made (the land layers live in Art/Megascans too). Downloads unzipped in
+      `E:\Megascans\Unity\<asset>` (pack: `python Tools/pack_megascans.py E:/Megascans/Unity Assets/Runout/Art/Megascans`;
+      more of the user's Megascans zips are in Downloads). Test `GrassTests` (scene world + Green Hills: grass_*.png on / off).
+      Not done: wind (HDRP details have none: needs our grass shader), frame cost with a real GPU, bush colliders.
 - Note: keep the project on a short path (D:\Runout): deep paths hit Windows' 260-character limit in HDRP's import.
 
 ## Commands
