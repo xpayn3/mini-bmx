@@ -1,0 +1,348 @@
+// The dust simulation (port of godot/shaders/smoke/*.glsl, the same maths): a 128 x 32 x 128 grid of air (0.2 m voxels)
+// that follows the rider and the ground. One step = advect -> curl -> confine -> divergence -> pressure (red-black) ->
+// project -> light -> occupancy. State: xyz = air velocity (m/s), w = dust density. Grid axes = Unity world axes (x, up, z);
+// the grid's y is measured from the ground (a heightmap), so the dust hugs slopes. Driven by Game/Fx/SmokeSim.cs.
+#pragma kernel Advect
+#pragma kernel Curl
+#pragma kernel Confine
+#pragma kernel Divergence
+#pragma kernel Pressure
+#pragma kernel Project
+#pragma kernel Light
+#pragma kernel Occupancy
+#pragma kernel Clear
+#pragma kernel Noise
+
+SamplerState linearClampSampler;
+
+uint3 _N;            // grid size
+float4 _A;           // advect: dt, h (m per voxel), shift x, shift z (voxels)
+float4 _B;           // wind x, wind z (m/s), source count, time
+float4 _C;           // density fade /s, velocity relax /s, dust rise m/s, edge width (voxels)
+float4 _D;           // world x, z of the grid corner (m), turbulence strength, turbulence scale (1/m)
+float4 _E;           // dispersal rate /s, dispersal reach (voxels)
+float4 _P;           // per pass: curl/confine/project (dt, h, eps, -), divergence (dt, h, clear, -), pressure (parity, h, omega, -)
+float4 _Sun;         // light: xyz toward the sun (grid axes), w = extinction
+
+// clamp-to-border (transparent black), as Godot's sampler: outside the grid is empty air
+float4 S3(Texture3D<float4> t, float3 uvw)
+{
+    if (any(uvw < 0.0) || any(uvw > 1.0)) return 0.0;
+    return t.SampleLevel(linearClampSampler, uvw, 0);
+}
+
+// ------------------------------------------------------------------ advect
+struct Source { float4 pos_r; float4 vel_rate; float4 misc; float4 col; float4 spin; };
+StructuredBuffer<Source> _Sources;
+Texture3D<float4> _Src;   RWTexture3D<float4> _Dst;
+Texture3D<float4> _CSrc;  RWTexture3D<float4> _CDst;
+
+float hash13(float3 p)
+{
+    p = frac(p * 0.1031);
+    p += dot(p, p.zyx + 31.32);
+    return frac((p.x + p.y) * p.z);
+}
+float vnoise(float3 p)
+{
+    float3 i = floor(p), f = frac(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return lerp(lerp(lerp(hash13(i), hash13(i + float3(1, 0, 0)), f.x), lerp(hash13(i + float3(0, 1, 0)), hash13(i + float3(1, 1, 0)), f.x), f.y),
+                lerp(lerp(hash13(i + float3(0, 0, 1)), hash13(i + float3(1, 0, 1)), f.x), lerp(hash13(i + float3(0, 1, 1)), hash13(i + float3(1, 1, 1)), f.x), f.y), f.z);
+}
+float3 pot(float3 p) { return float3(vnoise(p), vnoise(p + float3(31.4, 7.1, 2.9)), vnoise(p + float3(-5.3, 19.7, 11.1))); }
+float3 curl_noise(float3 p)
+{
+    const float e = 0.35;
+    float3 dx = pot(p + float3(e, 0, 0)) - pot(p - float3(e, 0, 0));
+    float3 dy = pot(p + float3(0, e, 0)) - pot(p - float3(0, e, 0));
+    float3 dz = pot(p + float3(0, 0, e)) - pot(p - float3(0, 0, e));
+    return float3(dy.z - dz.y, dz.x - dx.z, dx.y - dy.x) / (2.0 * e);
+}
+
+[numthreads(8, 4, 8)]
+void Advect(uint3 gid : SV_DispatchThreadID)
+{
+    int3 id = int3(gid);
+    int3 N = int3(_N);
+    if (any(id >= N)) return;
+    float dt = _A.x, h = _A.y;
+    float3 inv = 1.0 / float3(N);
+    float3 p = float3(id) + 0.5;
+    float3 po = p + float3(_A.z, 0.0, _A.w);
+    float4 s0 = S3(_Src, po * inv);
+    float3 v = s0.xyz;
+    float3 mid = po - v * (0.5 * dt / h);
+    float3 vm = S3(_Src, mid * inv).xyz;
+    float4 s = S3(_Src, (po - vm * (dt / h)) * inv);
+    float rise = _C.z * saturate(1.0 - p.y * h / 2.6);
+    float3 bd = po - (vm + float3(0.0, rise, 0.0)) * (dt / h);
+    float d = S3(_Src, bd * inv).w;
+    float3 cm = S3(_CSrc, bd * inv).rgb;
+    if (_E.x > 0.0)
+    {
+        float r = _E.y;
+        float avg = (S3(_Src, (bd + float3(r, 0, 0)) * inv).w + S3(_Src, (bd - float3(r, 0, 0)) * inv).w
+            + S3(_Src, (bd + float3(0, r, 0)) * inv).w + S3(_Src, (bd - float3(0, r * 0.6, 0)) * inv).w
+            + S3(_Src, (bd + float3(0, 0, r)) * inv).w + S3(_Src, (bd - float3(0, 0, r)) * inv).w) / 6.0;
+        float3 cavg = (S3(_CSrc, (bd + float3(r, 0, 0)) * inv).rgb + S3(_CSrc, (bd - float3(r, 0, 0)) * inv).rgb
+            + S3(_CSrc, (bd + float3(0, r, 0)) * inv).rgb + S3(_CSrc, (bd - float3(0, r * 0.6, 0)) * inv).rgb
+            + S3(_CSrc, (bd + float3(0, 0, r)) * inv).rgb + S3(_CSrc, (bd - float3(0, 0, r)) * inv).rgb) / 6.0;
+        float kd = (1.0 - exp(-_E.x * dt)) * lerp(1.0, 0.25, saturate(d * 1.5));
+        d = lerp(d, avg, kd);
+        cm = lerp(cm, cavg, kd);
+    }
+    v = s.xyz;
+    float3 wind = float3(_B.x, 0.0, _B.y) * (0.45 + 0.55 * saturate(p.y * h / 2.0));
+    float thin = 1.0 - saturate(d * 1.5);
+    v = lerp(v, wind, 1.0 - exp(-_C.y * (1.0 + 2.0 * thin) * dt));
+    if (id.y == 0) v.xz = lerp(v.xz, wind.xz * 0.4, 1.0 - exp(-2.5 * dt));
+    float fade = exp(-_C.x * dt);
+    float e = min(min((float)id.x, (float)(N.x - 1 - id.x)), min((float)id.z, (float)(N.z - 1 - id.z)));
+    e = min(e, (float)(N.y - 1 - id.y) * 2.0);
+    fade *= lerp(1.0 - 4.0 * dt, 1.0, saturate(e / _C.w));
+    d *= fade;
+    cm *= fade;
+
+    int n = (int)_B.z;
+    for (int i = 0; i < n; i++)
+    {
+        Source q = _Sources[i];
+        float3 dv = (p - q.pos_r.xyz) * h;
+        float r = q.pos_r.w;
+        float dl = length(dv);
+        float f;
+        if (r <= h * 1.05)
+        {
+            float3 t = max(1.0 - abs(dv) / h, 0.0);
+            float3 t3 = t * t * t, u = 1.0 - t, u3 = u * u * u;
+            t.xz = t3.xz / max(t3.xz + u3.xz, 1e-6);
+            f = t.x * t.y * t.z * 1.45;
+            if (f <= 0.0) continue;
+        }
+        else
+        {
+            if (dl >= r) continue;
+            f = 1.0 - dl / r;
+            f = f * f * (3.0 - 2.0 * f);
+        }
+        if (q.spin.w > 0.5) { float keep = 1.0 - f; d *= keep; cm *= keep; }
+        float add = q.vel_rate.w * f * dt;
+        d += add;
+        cm += q.col.rgb * add;
+        float3 tv = q.vel_rate.xyz + (dl > 1e-4 ? dv / dl : 0.0) * q.misc.y + cross(q.spin.xyz, dv);
+        v = lerp(v, tv, 1.0 - exp(-q.misc.x * f * dt));
+    }
+    if (d > 0.003)
+    {
+        float3 wp = float3(_D.x, 0.0, _D.y) + p * h;
+        float tt = _B.w;
+        float3 q = wp * _D.w + float3(-_B.x, -0.6, -_B.y) * tt * _D.w;
+        float3 cn = 0.9 * curl_noise(q * 0.4 + 41.0) + curl_noise(q) + 0.5 * curl_noise(q * 2.3 + 17.0);
+        v += cn * _D.z * (0.6 + min(d, 1.0)) * dt;
+    }
+    if (id.y == 0) v.y = max(v.y, 0.0);
+    float dc = clamp(d, 0.0, 6.0);
+    _Dst[id] = float4(v, dc);
+    _CDst[id] = float4(cm * (d > 1e-5 ? dc / d : 0.0), 0.0);
+}
+
+// ------------------------------------------------------------------ curl / confine
+RWTexture3D<float4> _St;
+RWTexture3D<float4> _CurlT;
+
+float3 velAt(int3 q) { return _St[clamp(q, 0, int3(_N) - 1)].xyz; }
+
+[numthreads(8, 4, 8)]
+void Curl(uint3 gid : SV_DispatchThreadID)
+{
+    int3 id = int3(gid);
+    if (any(id >= int3(_N))) return;
+    float3 l = velAt(id - int3(1, 0, 0)), r = velAt(id + int3(1, 0, 0));
+    float3 b = velAt(id - int3(0, 1, 0)), t = velAt(id + int3(0, 1, 0));
+    float3 k = velAt(id - int3(0, 0, 1)), f = velAt(id + int3(0, 0, 1));
+    float s = 0.5 / _P.y;
+    float3 w = float3((t.z - b.z) - (f.y - k.y), (f.x - k.x) - (r.z - l.z), (r.y - l.y) - (t.x - b.x)) * s;
+    _CurlT[id] = float4(w, length(w));
+}
+
+Texture3D<float4> _CurlR;
+float wl(int3 q) { return _CurlR[clamp(q, 0, int3(_N) - 1)].w; }
+
+[numthreads(8, 4, 8)]
+void Confine(uint3 gid : SV_DispatchThreadID)
+{
+    int3 id = int3(gid);
+    if (any(id >= int3(_N))) return;
+    float3 g = float3(wl(id + int3(1, 0, 0)) - wl(id - int3(1, 0, 0)),
+                      wl(id + int3(0, 1, 0)) - wl(id - int3(0, 1, 0)),
+                      wl(id + int3(0, 0, 1)) - wl(id - int3(0, 0, 1)));
+    float gl = length(g);
+    if (gl < 1e-5) return;
+    float4 s = _St[id];
+    float3 w = _CurlR[id].xyz;
+    float eps = _P.z * (0.35 + min(s.w, 1.5));
+    float3 f = eps * _P.y * cross(g / gl, w);
+    s.xyz += f * _P.x;
+    _St[id] = s;
+}
+
+// ------------------------------------------------------------------ pressure
+Texture3D<float4> _StR;
+RWTexture3D<float> _Div;
+RWTexture3D<float> _Pres;
+Texture3D<float> _DivR;
+
+[numthreads(8, 4, 8)]
+void Divergence(uint3 gid : SV_DispatchThreadID)
+{
+    int3 id = int3(gid);
+    int3 N = int3(_N);
+    if (any(id >= N)) return;
+    float3 c = _StR[id].xyz;
+    float3 l = id.x > 0 ? _StR[id - int3(1, 0, 0)].xyz : c;
+    float3 r = id.x < N.x - 1 ? _StR[id + int3(1, 0, 0)].xyz : c;
+    float3 b = id.y > 0 ? _StR[id - int3(0, 1, 0)].xyz : float3(c.x, -c.y, c.z);
+    float3 t = id.y < N.y - 1 ? _StR[id + int3(0, 1, 0)].xyz : c;
+    float3 k = id.z > 0 ? _StR[id - int3(0, 0, 1)].xyz : c;
+    float3 f = id.z < N.z - 1 ? _StR[id + int3(0, 0, 1)].xyz : c;
+    _Div[id] = ((r.x - l.x) + (t.y - b.y) + (f.z - k.z)) * 0.5 / _P.y;
+    if (_P.z > 0.5) _Pres[id] = 0.0;
+}
+
+[numthreads(8, 4, 8)]
+void Pressure(uint3 gid : SV_DispatchThreadID)
+{
+    int3 id = int3(gid);
+    id.x = id.x * 2 + ((id.y + id.z + (int)_P.x) & 1);
+    int3 N = int3(_N);
+    if (any(id >= N)) return;
+    float p = _Pres[id];
+    float s = 0.0;
+    s += id.x > 0 ? _Pres[id - int3(1, 0, 0)] : 0.0;
+    s += id.x < N.x - 1 ? _Pres[id + int3(1, 0, 0)] : 0.0;
+    s += id.y > 0 ? _Pres[id - int3(0, 1, 0)] : p;
+    s += id.y < N.y - 1 ? _Pres[id + int3(0, 1, 0)] : 0.0;
+    s += id.z > 0 ? _Pres[id - int3(0, 0, 1)] : 0.0;
+    s += id.z < N.z - 1 ? _Pres[id + int3(0, 0, 1)] : 0.0;
+    float h = _P.y;
+    float pn = (s - _DivR[id] * h * h) / 6.0;
+    _Pres[id] = lerp(p, pn, _P.z);
+}
+
+Texture3D<float> _PresR;
+
+[numthreads(8, 4, 8)]
+void Project(uint3 gid : SV_DispatchThreadID)
+{
+    int3 id = int3(gid);
+    int3 N = int3(_N);
+    if (any(id >= N)) return;
+    float p = _PresR[id];
+    float l = id.x > 0 ? _PresR[id - int3(1, 0, 0)] : 0.0;
+    float r = id.x < N.x - 1 ? _PresR[id + int3(1, 0, 0)] : 0.0;
+    float b = id.y > 0 ? _PresR[id - int3(0, 1, 0)] : p;
+    float t = id.y < N.y - 1 ? _PresR[id + int3(0, 1, 0)] : 0.0;
+    float k = id.z > 0 ? _PresR[id - int3(0, 0, 1)] : 0.0;
+    float f = id.z < N.z - 1 ? _PresR[id + int3(0, 0, 1)] : 0.0;
+    float4 s = _St[id];
+    s.xyz -= float3(r - l, t - b, f - k) * 0.5 / _P.y;
+    if (id.y == 0) s.y = max(s.y, 0.0);
+    _St[id] = s;
+}
+
+// ------------------------------------------------------------------ light (r density, g sun through the dust, b sky)
+RWTexture3D<float4> _LightOut;
+RWTexture3D<float4> _ColOut;
+RWTexture3D<float4> _VelOut;
+
+[numthreads(8, 4, 8)]
+void Light(uint3 gid : SV_DispatchThreadID)
+{
+    int3 id = int3(gid);
+    int3 N = int3(_N);
+    if (any(id >= N)) return;
+    float3 inv = 1.0 / float3(N);
+    float3 p = float3(id) + 0.5;
+    float4 s0 = S3(_Src, p * inv);
+    float d = s0.w;
+    float3 cm = S3(_CSrc, p * inv).rgb;
+    float has = saturate(d * 40.0);
+    _ColOut[id] = float4((d > 1e-4 ? cm / d : 0.0) * has, has);
+    _VelOut[id] = s0;
+    float h = _P.y;
+    if (d < 1e-4) { _LightOut[id] = float4(d, 1.0, 1.0, 0.0); return; }
+    float acc = 0.0;
+    float t = 0.5;
+    for (int i = 0; i < 14; i++)
+    {
+        float st = 0.5 + i * 0.15;
+        t += st;
+        acc += S3(_Src, (p + _Sun.xyz * t) * inv).w * st;
+    }
+    float ts = exp(-acc * h * _Sun.w);
+    float au = 0.0;
+    for (int j = 1; j <= 8; j++) au += S3(_Src, (p + float3(0.0, j * 1.5, 0.0)) * inv).w * 1.5;
+    float tu = exp(-au * h * _Sun.w * 0.6);
+    _LightOut[id] = float4(d, ts, tu, 0.0);
+}
+
+// ------------------------------------------------------------------ occupancy (one cell per 8^3 brick, dilated)
+RWTexture3D<float> _Occ;
+uint3 _M;
+
+[numthreads(4, 4, 4)]
+void Occupancy(uint3 gid : SV_DispatchThreadID)
+{
+    int3 id = int3(gid);
+    int3 M = int3(_M);
+    if (any(id >= M)) return;
+    int3 N = int3(_N);
+    int3 B = N / M;
+    int3 lo = max(id * B - B, 0);
+    int3 hi = min(id * B + 2 * B, N);
+    float m = 0.0;
+    for (int z = lo.z; z < hi.z; z += 2)
+        for (int y = lo.y; y < hi.y; y += 2)
+            for (int x = lo.x; x < hi.x; x += 2)
+                m = max(m, S3(_Src, (float3(x, y, z) + 1.0) / float3(N)).w);
+    _Occ[id] = m;
+}
+
+// ------------------------------------------------------------------ clear a volume
+RWTexture3D<float4> _ClearT;
+[numthreads(8, 4, 8)]
+void Clear(uint3 gid : SV_DispatchThreadID)
+{
+    if (any(gid >= _N)) return;
+    _ClearT[gid] = 0.0;
+}
+
+// ------------------------------------------------------------------ the tiling detail noise the renderer erodes the dust with
+// (Godot: FastNoiseLite simplex fbm, 3 octaves, seamless 64^3): periodic gradient noise, 3 octaves, period = the texture
+RWTexture3D<float> _NoiseOut;
+float3 grad3(int3 c, int per)
+{
+    c = (c % per + per) % per;
+    float3 r = float3(hash13(float3(c) + 0.37), hash13(float3(c) + 17.1), hash13(float3(c) + 41.7)) * 2.0 - 1.0;
+    return normalize(r + 1e-4);
+}
+float gnoise(float3 p, int per)
+{
+    int3 i = int3(floor(p));
+    float3 f = frac(p);
+    float3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    float n000 = dot(grad3(i + int3(0, 0, 0), per), f - float3(0, 0, 0)), n100 = dot(grad3(i + int3(1, 0, 0), per), f - float3(1, 0, 0));
+    float n010 = dot(grad3(i + int3(0, 1, 0), per), f - float3(0, 1, 0)), n110 = dot(grad3(i + int3(1, 1, 0), per), f - float3(1, 1, 0));
+    float n001 = dot(grad3(i + int3(0, 0, 1), per), f - float3(0, 0, 1)), n101 = dot(grad3(i + int3(1, 0, 1), per), f - float3(1, 0, 1));
+    float n011 = dot(grad3(i + int3(0, 1, 1), per), f - float3(0, 1, 1)), n111 = dot(grad3(i + int3(1, 1, 1), per), f - float3(1, 1, 1));
+    return lerp(lerp(lerp(n000, n100, u.x), lerp(n010, n110, u.x), u.y), lerp(lerp(n001, n101, u.x), lerp(n011, n111, u.x), u.y), u.z);
+}
+[numthreads(4, 4, 4)]
+void Noise(uint3 gid : SV_DispatchThreadID)
+{
+    // 64 texels, base period 4 cells (~ Godot's frequency 0.045 x 64 = 2.9), octaves x2, gain 0.5
+    float3 p = float3(gid) / 64.0;
+    float n = gnoise(p * 4.0, 4) * 0.57 + gnoise(p * 8.0, 8) * 0.29 + gnoise(p * 16.0, 16) * 0.14;
+    _NoiseOut[gid] = saturate(n * 0.9 + 0.5);
+}

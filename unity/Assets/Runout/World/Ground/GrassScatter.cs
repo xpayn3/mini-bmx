@@ -1,10 +1,11 @@
 using System;
+using System.Collections.Generic;
 
 namespace Runout.World
 {
-    /// Where the grass tufts (Megascans clumps) grow on one near tile: one byte per detail cell, 0 = none, else
-    /// 1 + a variant number (the view takes it modulo the variants it has). Engine-free, baked on the streamer's workers
-    /// and handed to Unity's Terrain detail system (WorldStreamer.ApplyGrass), which draws, culls and fades them.
+    /// Where the grass tufts and bushes (Megascans scans) grow on one near tile: a list of Tufts (where, how tall, which
+    /// way, tilted with the ground). Engine-free, baked on the streamer's workers; Game/World/GrassView draws them with
+    /// their LODs. Decided on a grid of 0.5 m cells, each tuft jittered inside its cell.
     /// Rules (Godot: grass_field.gd density + terrain_chunk_builder.gd _roadside_grass):
     ///   - the grass ground layer's own weight (WorldStreamer.Splat: not rock faces, mud at the water, dry gravel country,
     ///     forest floor), so the tufts grow exactly where the ground is painted grass (Green Hills: nearly everywhere)
@@ -24,9 +25,14 @@ namespace Runout.World
         public const double OPEN = 0.06;       // the open land: this share, in meadow patches (the odd tuft)
         public const int MAX_PER_CELL = 4;     // tufts a cell holds where the verge is thickest (cells ~0.5 m)
 
-        /// a cell's byte -> how many tufts (1..4) and which variant (0..31: the view takes it modulo what it has)
-        public static int Count(byte v) => v == 0 ? 0 : (v - 1) / 32 + 1;
-        public static int Variant(byte v) => (v - 1) % 32;
+        /// one tuft / bush: Unity absolute position (x, y = the drawn ground, z = -Godot z), turn, size multiplier
+        /// (0.8-1.2), the ground's slope (rise per m along Unity x / z) and a variant number 0..31 (the view picks a plant)
+        public struct Tuft
+        {
+            public float x, y, z, yaw, size, gx, gz;
+            public byte variant;
+            public bool bush;
+        }
 
         // bushes (bramble patches): set back from the dirt, in patches along the trail, thinning out like the grass
         public const double BUSH_IN = 1.2, BUSH_OUT = 6.0;   // m past the trail's edge (clear of the rider's line)
@@ -35,19 +41,16 @@ namespace Runout.World
 
         static double Sm(double a, double b, double x) { double t = Math.Clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3 - 2 * t); }
 
-        /// cells: n x n over the square [ux0, ux0 + size] x [uz0, uz0 + size] (Unity absolute; Godot z = -Unity z), row = z.
-        /// density: x the tufts per cell (MAX_PER_CELL where the verge is thickest). Returns null when no cell has grass.
-        public static byte[] Bake(TerrainField f, double ux0, double uz0, double size, int n, long seed, double density = 1.0)
-            => Bake(f, ux0, uz0, size, n, seed, out _, density);
-
-        /// bushes: one byte per cell too (0 none, else 1 + variant)
-        public static byte[] Bake(TerrainField f, double ux0, double uz0, double size, int n, long seed, out byte[] bushes, double density = 1.0)
+        /// cells: n x n over the square [ux0, ux0 + size] x [uz0, uz0 + size] (Unity absolute; Godot z = -Unity z).
+        /// density: x the tufts per cell (MAX_PER_CELL where the verge is thickest). gridBank: as the streamer's heights
+        /// (TerrainField.drawn_detail), so a tuft stands on the ground as drawn.
+        public static void Bake(TerrainField f, double ux0, double uz0, double size, int n, long seed, List<Tuft> into, double density = 1.0, double gridBank = 0.0)
         {
-            byte[] cells = null;
-            bushes = null;
+            into.Clear();
             double step = size / n;
             long kx = (long)Math.Floor(ux0 / size), kz = (long)Math.Floor(uz0 / size);
             var rn = new WorldRng(unchecked((long)(uint)((uint)(kx * 73856093L) ^ (uint)(kz * 19349663L) ^ (uint)(seed * 83492791L) ^ 0x2545F491u)));
+            var rj = new WorldRng(unchecked((long)(uint)((uint)(kx * 2654435761L) ^ (uint)(kz * 40503L) ^ (uint)(seed * 97L) ^ 0x68E31DA4u)));   // (jitter: its own stream)
             for (int j = 0; j < n; j++)
             {
                 double uz = uz0 + (j + 0.5) * step;
@@ -102,20 +105,37 @@ namespace Runout.World
                     land *= 1.0 - Sm(0.35, 0.85, f.b_dry) * 0.2;   // (dry country: a little thinner, still full: user)
                     land *= 1.0 - f.b_forest;
                     land *= 1.0 - 0.9 * Sm(0.4, 0.8, f.b_cold);   // (tundra: its own mosses, no lush meadow tufts)
+                    // slope along Unity x / z (Unity z = -Godot z)
+                    float sgx = (float)gx, sgz = (float)(-gz);
                     if (rb < bush * land)
                     {
-                        bushes ??= new byte[n * n];
-                        bushes[j * n + i] = (byte)(1 + (int)(rv * 31.0));
+                        Place(f, into, x, z, step * 0.25, rj, (byte)Math.Min(31, (int)(rv * 32.0)), true, sgx, sgz, gridBank);
                         continue;   // (no grass tufts inside the bush)
                     }
                     double e = want * land;
-                    int count = Math.Min(4, (int)e + (r < e - Math.Floor(e) ? 1 : 0));
-                    if (count == 0) continue;
-                    cells ??= new byte[n * n];
-                    cells[j * n + i] = (byte)(1 + Math.Min(31, (int)(rv * 32.0)) + 32 * (count - 1));
+                    int count = Math.Min(MAX_PER_CELL, (int)e + (r < e - Math.Floor(e) ? 1 : 0));
+                    for (int c = 0; c < count; c++)
+                    {
+                        // each tuft its own variant: the first from the cell's draw, the rest from the jitter stream
+                        double v = c == 0 ? rv : rj.next();
+                        Place(f, into, x, z, step * 0.5, rj, (byte)Math.Min(31, (int)(v * 32.0)), false, sgx, sgz, gridBank);
+                    }
                 }
             }
-            return cells;
+        }
+
+        static void Place(TerrainField f, List<Tuft> into, double cx, double cz, double jit, WorldRng rj, byte variant, bool bush, float sgx, float sgz, double gridBank)
+        {
+            double x = cx + (rj.next() * 2.0 - 1.0) * jit, z = cz + (rj.next() * 2.0 - 1.0) * jit;
+            double y = f.height(x, z) + f.drawn_detail(x, z, noFineGrain: true, gridBank: gridBank);
+            into.Add(new Tuft
+            {
+                x = (float)x, y = (float)y, z = (float)(-z),
+                yaw = (float)(rj.next() * 6.2831853),
+                size = (float)(0.8 + rj.next() * 0.4),
+                gx = sgx, gz = sgz,
+                variant = variant, bush = bush,
+            });
         }
     }
 }

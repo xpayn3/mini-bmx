@@ -77,5 +77,19 @@ namespace Runout.World
             }
             return (t.cX[i], t.cZ[i], Math.Atan2(-t.cTZ[i], t.cTX[i]));
         }
+
+        /// the trail's centreline point nearest (x, z), facing down the trail (sim coordinates): where a reset puts
+        /// the rider back. A plain scan of the course points (a button press, not per frame).
+        public static (double x, double z, double heading) TrailNear(FieldTables t, double x, double z)
+        {
+            int best = 0;
+            double bd = double.MaxValue;
+            for (int i = 0; i < t.cX.Length; i++)
+            {
+                double dx = t.cX[i] - x, dz = t.cZ[i] - z, d = dx * dx + dz * dz;
+                if (d < bd) { bd = d; best = i; }
+            }
+            return (t.cX[best], t.cZ[best], Math.Atan2(-t.cTZ[best], t.cTX[best]));
+        }
     }
 }

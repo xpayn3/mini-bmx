@@ -44,6 +44,7 @@ namespace Runout.Game
                 : playground != null ? playground.Ground : new TerrainGround(ground != null ? ground : Terrain.activeTerrain);
             var host = new RideHost(g);
             _host = host;
+            _world = world;
             // the ride as Godot rides the DH (Config/Rides/dh.ride.txt, from godot/tools/port_trace.tscn ride_out=): the
             // effective Tune values (the player's sliders x the bike's multipliers) and the bike config. None: Tune defaults
             var ride = BikeExtras.Parse(rideConfig != null ? rideConfig.text : "");
@@ -160,6 +161,10 @@ namespace Runout.Game
                     };
                 };
             }
+            // dust (a real 3D smoke sim on the GPU), grit + clods off the tyres (Game/Fx/RideDust)
+            var rd = gameObject.GetComponent<RideDust>() ?? gameObject.AddComponent<RideDust>();
+            rd.Init(Sim, g, world, sh.drawer, Tune);
+            host.dust = rd;
             // the ride's procedural sound (Runout.Audio's synths)
             var ra = gameObject.GetComponent<RideAudio>() ?? gameObject.AddComponent<RideAudio>();
             ra.sim = Sim;
@@ -176,25 +181,48 @@ namespace Runout.Game
         const float BAIL_HOLD = 0.35f;
         RideHost _host;
         PlaygroundWorld _pg;
+        WorldStreamer _world;
+        // where the bike last was while riding (sim x, z): after a crash the reset goes back to the trail from where
+        // the rider FELL, not from where the tumbling bike / ragdoll ended up
+        double _rideX, _rideZ;
+        bool _bHeld;   // pad B went down this hold (a tap = reset, held past BAIL_HOLD = bail)
+        bool _wasPaused;
         void Update()
         {
             if (Sim == null) return;
             var kb = UnityEngine.InputSystem.Keyboard.current;
             var gp = UnityEngine.InputSystem.Gamepad.current;
-            // reset: R / pad View = back up on the bike right where it is (out of a crash too); Backspace = back to the start
-            bool here = (kb != null && kb.rKey.wasPressedThisFrame) || (gp != null && gp.selectButton.wasPressedThisFrame);
+            if (!Sim.crash_on) { _rideX = Sim.x; _rideZ = Sim.z; }
+            // pad B: a tap = reset, held = bail. Keys: R = reset, F held = bail.
+            bool bDown = gp != null && gp.buttonEast.isPressed;
+            bool bTap = false;
+            // (a press while paused is the pause menu's "back", never a reset / bail when it's let go)
+            // (last frame's state: the pause menu may already have closed itself this frame)
+            bool paused = _wasPaused || Time.timeScale <= 0f;
+            _wasPaused = Time.timeScale <= 0f;
+            if (gp != null && gp.buttonEast.wasPressedThisFrame) { _bHeld = !paused; if (paused) _bailHeld = -999f; }
+            if (gp != null && gp.buttonEast.wasReleasedThisFrame)
+            {
+                if (_bHeld && _bailHeld >= 0f && _bailHeld < BAIL_HOLD) bTap = true;
+                _bHeld = false;
+            }
+            // reset: R / pad B tap / pad View = back on the bike on the trail, at the point nearest where we fell (or
+            // where we are, riding); Backspace = back to the start
+            bool here = (kb != null && kb.rKey.wasPressedThisFrame) || bTap || (gp != null && gp.selectButton.wasPressedThisFrame);
             bool start = kb != null && kb.backspaceKey.wasPressedThisFrame;
             if (here || start)
             {
                 if (Sim.crash_on && _host != null) _host.begin_getup();   // (ends the crashed bike + ragdoll first)
-                double hd = Sim.heading;
                 if (start && _pg != null) { V3 s = _pg.Spawn(); Sim.reset_at(s.x, s.z, s.y); }
-                else Sim.reset_at(Sim.x, Sim.z, hd);
+                else if (start && _world != null) { var s = _world.Spawn(); Sim.reset_at(s.x, s.z, s.heading); }
+                else if (_world != null) { var s = _world.TrailNear(_rideX, _rideZ); Sim.reset_at(s.x, s.z, s.heading); }
+                else Sim.reset_at(_rideX, _rideZ, Sim.heading);   // (playground: no trail, back where we fell)
+                _rideX = Sim.x; _rideZ = Sim.z;
                 _bailHeld = 0f;
                 return;
             }
-            bool down = (kb != null && kb.fKey.isPressed) || (gp != null && gp.buttonEast.isPressed);
-            _bailHeld = down ? _bailHeld + Time.unscaledDeltaTime : 0f;
+            bool down = (kb != null && kb.fKey.isPressed) || bDown;
+            _bailHeld = down ? (_bailHeld < 0f ? _bailHeld : _bailHeld + Time.unscaledDeltaTime) : 0f;
             if (_bailHeld >= BAIL_HOLD && !Sim.crash_on && Sim.crash_pending == "")
             {
                 Sim.crash_pending = "BAIL!";

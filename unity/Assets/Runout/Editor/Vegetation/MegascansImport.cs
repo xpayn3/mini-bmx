@@ -52,7 +52,7 @@ namespace Runout.EditorTools
             SetImporters(assets);
             if (!AssetDatabase.IsValidFolder(PrefabDir)) AssetDatabase.CreateFolder(Root, "_Prefabs");
             int prefabs = 0;
-            _made.Clear(); _details.Clear(); _bushes.Clear();
+            _made.Clear(); _grass.Clear(); _bushes.Clear();
             foreach (var dir in assets)
             {
                 try { prefabs += ImportAsset(dir); }
@@ -60,10 +60,12 @@ namespace Runout.EditorTools
             }
             WriteSet();
             AssetDatabase.SaveAssets();
-            Debug.Log($"MEGASCANS done: {assets.Count} assets, {prefabs} prefabs, {_details.Count} grass + {_bushes.Count} bush details");
+            Debug.Log($"MEGASCANS done: {assets.Count} assets, {prefabs} prefabs, {_grass.Count} grass + {_bushes.Count} bush plants");
         }
 
-        static readonly List<string> _made = new List<string>(), _details = new List<string>(), _bushes = new List<string>();
+        static readonly List<string> _made = new List<string>();
+        static readonly List<Runout.Game.Vegetation.ScanPlantSet.Plant> _grass = new List<Runout.Game.Vegetation.ScanPlantSet.Plant>(),
+            _bushes = new List<Runout.Game.Vegetation.ScanPlantSet.Plant>();
 
         /// the runtime list (Resources: the world loads it; gitignored with the scans)
         static void WriteSet()
@@ -74,8 +76,8 @@ namespace Runout.EditorTools
             var set = AssetDatabase.LoadAssetAtPath<Runout.Game.Vegetation.ScanPlantSet>(path);
             if (set == null) { set = ScriptableObject.CreateInstance<Runout.Game.Vegetation.ScanPlantSet>(); AssetDatabase.CreateAsset(set, path); }
             set.prefabs = _made.Select(AssetDatabase.LoadAssetAtPath<GameObject>).Where(g => g != null).ToArray();
-            set.grassDetails = _details.Select(AssetDatabase.LoadAssetAtPath<GameObject>).Where(g => g != null).ToArray();
-            set.bushDetails = _bushes.Select(AssetDatabase.LoadAssetAtPath<GameObject>).Where(g => g != null).ToArray();
+            set.grass = _grass.ToArray();
+            set.bushes = _bushes.ToArray();
             EditorUtility.SetDirty(set);
         }
 
@@ -198,8 +200,8 @@ namespace Runout.EditorTools
             {
                 MakePrefab($"{PrefabDir}/{asset}_{g.Key}.prefab", asset, kind, g.ToList(), main, bill);
                 _made.Add($"{PrefabDir}/{asset}_{g.Key}.prefab");
-                if (kind == Kind.Grass) MakeDetail(dir, $"{asset}_{g.Key}", g.ToList(), main, _details);
-                else if (kind == Kind.Shrub) MakeDetail(dir, $"{asset}_{g.Key}", g.ToList(), main, _bushes);
+                if (kind == Kind.Grass) _grass.Add(MakePlant(dir, $"{asset}_{g.Key}", g.ToList(), main, bill));
+                else if (kind == Kind.Shrub) _bushes.Add(MakePlant(dir, $"{asset}_{g.Key}", g.ToList(), main, bill));
                 made++;
             }
             Debug.Log($"MEGASCANS {asset} ({kind}): {made} variants, LODs {string.Join(",", parts.Select(p => p.lod).Distinct().OrderBy(x => x))}" +
@@ -374,42 +376,51 @@ namespace Runout.EditorTools
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
-        /// a grass / bush variant for Unity's terrain details (WorldStreamer): its LOD1 (LOD0 when there's none) as ONE mesh in
-        /// metres, pivot on its base centre, on a prefab root with just a MeshFilter + MeshRenderer (what the instanced detail
-        /// renderer takes). The detail system has no LOD steps: it thins the tufts out with distance instead.
-        static void MakeDetail(string dir, string name, List<Part> parts, Material main, List<string> into)
+        /// a grass / bush variant for the instanced view (Game/World/GrassView): every LOD baked into ONE mesh in metres,
+        /// pivot on the base's centre (variants laid out side by side in one file are centred like the prefabs), finest
+        /// first; the billboard LOD last with its own material. Saved as <dir>/<name>_lod<n>.asset (re-runs keep the GUIDs).
+        static Runout.Game.Vegetation.ScanPlantSet.Plant MakePlant(string dir, string name, List<Part> parts, Material main, Material bill)
         {
-            var real = parts.Where(p => !p.billboard).ToList();
-            if (real.Count == 0) return;
-            int lod = real.Any(p => p.lod == 1) ? 1 : real.Min(p => p.lod);
-            var use = real.Where(p => p.lod == lod).ToList();
-            var b0 = Bounds(real.Where(p => p.lod == real.Min(q => q.lod)));
+            var plant = new Runout.Game.Vegetation.ScanPlantSet.Plant { name = name };
+            var groups = parts.Where(p => !(p.billboard && bill == null)).GroupBy(p => p.lod).OrderBy(g => g.Key).ToList();
+            if (groups.Count == 0) return plant;
+            var b0 = Bounds(groups[0].Where(p => !p.billboard));
             var shift = new Vector3(-b0.center.x, 0f, -b0.center.z);
             if (new Vector2(shift.x, shift.z).magnitude < 0.25f) shift = Vector3.zero;
-            var ci = use.Select(p => new CombineInstance { mesh = p.mesh, transform = Matrix4x4.Translate(shift) * p.local }).ToArray();
-            string mpath = $"{dir}/{name}_detail.asset";
-            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(mpath);
-            bool fresh = mesh == null;
-            if (fresh) mesh = new Mesh();
-            mesh.Clear();
-            mesh.indexFormat = IndexFormat.UInt32;
-            mesh.CombineMeshes(ci, true, true);
-            mesh.name = name + "_detail";
-            mesh.RecalculateBounds();
-            if (fresh) AssetDatabase.CreateAsset(mesh, mpath); else EditorUtility.SetDirty(mesh);
-            var root = new GameObject(name + "_Detail");
-            try
+            var meshes = new List<Mesh>();
+            var mats = new List<Material>();
+            int tris = 0;
+            var sb = new System.Text.StringBuilder();
+            foreach (var g in groups)
             {
-                root.AddComponent<MeshFilter>().sharedMesh = mesh;
-                var r = root.AddComponent<MeshRenderer>();
-                r.sharedMaterial = main;
-                r.shadowCastingMode = ShadowCastingMode.Off;
-                string ppath = $"{PrefabDir}/{name}_Detail.prefab";
-                PrefabUtility.SaveAsPrefabAsset(root, ppath);
-                into.Add(ppath);
+                bool bb = g.Any(p => p.billboard);
+                if (bb && g.Key != groups.Last().Key) continue;   // (a billboard only as the last step)
+                var ci = g.Select(p => new CombineInstance { mesh = p.mesh, transform = Matrix4x4.Translate(shift) * p.local }).ToArray();
+                string mpath = $"{dir}/{name}_lod{g.Key}.asset";
+                var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(mpath);
+                bool fresh = mesh == null;
+                if (fresh) mesh = new Mesh();
+                mesh.Clear();
+                mesh.indexFormat = IndexFormat.UInt32;
+                mesh.CombineMeshes(ci, true, true);
+                mesh.name = $"{name}_lod{g.Key}";
+                mesh.RecalculateBounds();
+                if (fresh) AssetDatabase.CreateAsset(mesh, mpath); else EditorUtility.SetDirty(mesh);
+                meshes.Add(mesh);
+                mats.Add(bb ? bill : main);
+                plant.billboard = bb;
+                int t = mesh.triangles.Length / 3;
+                if (meshes.Count == 1) tris = t;
+                sb.Append($" lod{g.Key}{(bb ? "(bb)" : "")} {t}");
             }
-            finally { UnityEngine.Object.DestroyImmediate(root); }
-            Debug.Log($"MEGASCANS {name} detail: LOD{lod}, {mesh.triangles.Length / 3} tris, {mesh.bounds.size.x:0.00} x {mesh.bounds.size.y:0.00} m");
+            plant.lods = meshes.ToArray();
+            plant.materials = mats.ToArray();
+            plant.height = meshes.Count > 0 ? meshes[0].bounds.size.y : 0.5f;
+            // (old Unity-terrain-detail meshes / prefabs from the earlier import: gone)
+            AssetDatabase.DeleteAsset($"{dir}/{name}_detail.asset");
+            AssetDatabase.DeleteAsset($"{PrefabDir}/{name}_Detail.prefab");
+            Debug.Log($"MEGASCANS {name} plant: {plant.height:0.00} m tall, tris{sb}");
+            return plant;
         }
 
         static Bounds Bounds(IEnumerable<Part> parts)

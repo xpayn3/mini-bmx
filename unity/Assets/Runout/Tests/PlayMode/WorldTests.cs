@@ -242,7 +242,7 @@ namespace Runout.Tests
         }
 
         /// frame time, CPU main thread, GPU per frame (FrameTimingManager: needs Player > Frame Timing Stats)
-        sealed class FrameStats
+        internal sealed class FrameStats
         {
             public const double SPIKE_MS = 16.7;
             public readonly List<double> frame = new List<double>(), cpu = new List<double>(), gpu = new List<double>();

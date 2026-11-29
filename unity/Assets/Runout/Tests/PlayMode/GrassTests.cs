@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using Runout.Game;
 using Runout.Sim;
@@ -41,20 +42,10 @@ namespace Runout.Tests
             while (t < 8f) { t += Time.deltaTime; yield return null; }
 
             var terr = Object.FindObjectsByType<Terrain>(FindObjectsSortMode.None);
-            int withGrass = 0; long tufts = 0;
-            foreach (var tr in terr)
-            {
-                var td = tr.terrainData;
-                if (td.detailPrototypes == null || td.detailPrototypes.Length == 0) continue;
-                withGrass++;
-                for (int k = 0; k < td.detailPrototypes.Length; k++)
-                {
-                    var l = td.GetDetailLayer(0, 0, td.detailWidth, td.detailHeight, k);
-                    foreach (var v in l) tufts += v;
-                }
-            }
-            Debug.Log($"GRASSTEST {pre} tiles {terr.Length}, with grass {withGrass}, tufts {tufts} ({(withGrass > 0 ? tufts / withGrass : 0)} a tile), stages {world.StageReport}");
-            Assert.Greater(withGrass, 0, "near tiles carry grass");
+            var gv = world.GetComponent<GrassView>();
+            Assert.NotNull(gv, "GrassView on the WorldStreamer");
+            Debug.Log($"GRASSTEST {pre} tiles {terr.Length}, tufts held {gv.Held}, stages {world.StageReport}");
+            Assert.Greater(gv.Held, 0, "near tiles carry grass");
 
             var drawn = Object.FindFirstObjectByType<BikeDraw>();
             Vector3 c = drawn.FollowPos;
@@ -68,21 +59,69 @@ namespace Runout.Tests
                 ("high", c - fwd * 10f + Vector3.up * 16f, c + fwd * 35f, 55f),
                 ("chase", c - fwd * 7f + Vector3.up * 6f, c + fwd * 12f, 60f),
             };
-            foreach (var v in views) Shot($"{pre}_{v.name}.png", v.at, v.look, v.fov);
+            foreach (var v in views) { Shot($"{pre}_{v.name}.png", v.at, v.look, v.fov); Debug.Log($"GRASSTEST {pre} {v.name}: {gv.Drawn} tufts drawn, {gv.DrawnTris / 1e6:0.00} M triangles"); }
 
             // frame time with / without (the main camera, standing)
             var on = new List<float>();
             for (int i = 0; i < 30; i++) yield return null;
             for (int i = 0; i < 150; i++) { yield return null; on.Add(Time.unscaledDeltaTime * 1000f); }
-            foreach (var tr in terr) if (tr != null) tr.drawTreesAndFoliage = false;
+            gv.show = false;
             foreach (var v in views) Shot($"{pre}_{v.name}_off.png", v.at, v.look, v.fov);
             var off = new List<float>();
             for (int i = 0; i < 30; i++) yield return null;
             for (int i = 0; i < 150; i++) { yield return null; off.Add(Time.unscaledDeltaTime * 1000f); }
-            foreach (var tr in terr) if (tr != null) tr.drawTreesAndFoliage = true;
+            gv.show = true;
             Debug.Log($"GRASSTEST frames with grass: {Med(on):0.00} ms median");
             Debug.Log($"GRASSTEST frames without: {Med(off):0.00} ms median");
             Debug.Log($"GRASSTEST shots in {Path.GetFullPath(Shots)}");
+            RideSetup.has = false;
+        }
+
+        /// What the grass costs while riding: the same ride (Green Hills, seed 4242, full throttle 25 s) with the grass and
+        /// bushes and without; frame / CPU / GPU times and spikes (WorldTests.FrameStats: GPU needs the editor, not batch
+        /// mode), triangles / draw calls / shadow casters, and every Unity sampler with "Detail" or "Terrain" in its name
+        /// (where the detail system's CPU time goes). Run: Tools/run_in_editor.ps1 -Filter GrassPerf
+        [UnityTest]
+        public IEnumerator GrassPerf()
+        {
+            if (Resources.Load<Runout.Game.Vegetation.ScanPlantSet>(Runout.Game.Vegetation.ScanPlantSet.PATH) == null)
+                Assert.Ignore("no Megascans imported");
+            // three rides: grass baked + drawn, baked but not drawn (GrassView.show off: the drawing's own cost), none at all
+            foreach (int mode in new[] { 0, 1, 2 })
+            {
+                WorldStreamer.debugNoGrass = mode == 2;
+                RideSetup.has = true; RideSetup.seed = 4242; RideSetup.biome = 1;
+                SceneManager.LoadScene("World");
+                yield return null;
+                yield return null;
+                var world = Object.FindFirstObjectByType<WorldStreamer>();
+                var gv = world.GetComponent<GrassView>();
+                if (mode == 1 && gv != null) gv.show = false;
+                var host = Object.FindFirstObjectByType<SimHost>();
+                var inp = new RideInput();
+                inp.set("throttle", 1.0);
+                host.overrideInput = inp;
+                var tri = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Triangles Count");
+                var tris = new List<float>(); var drawMs = new List<float>(); var buildMs = new List<float>(); var cams = new List<float>(); var gtris = new List<float>();
+                var fs = new WorldTests.FrameStats { world = world };
+                double set0 = gv != null ? gv.SetTileMs : 0;
+                float t = 0f;
+                while (t < 20f)
+                {
+                    t += Time.deltaTime;
+                    yield return null;
+                    if (t < 3f) { if (gv != null) set0 = gv.SetTileMs; continue; }
+                    fs.Add();
+                    if (tri.Valid) tris.Add(tri.LastValue);
+                    if (gv != null && gv.show) { drawMs.Add((float)gv.DrawMs); buildMs.Add((float)gv.BuildMs); cams.Add(gv.Cameras); gtris.Add(gv.DrawnTris); }
+                }
+                string tag = mode == 0 ? "DRAWN" : mode == 1 ? "BAKED ONLY" : "NONE";
+                Debug.Log($"GRASSPERF {tag}: {fs.Report()}");
+                Debug.Log($"GRASSPERF {tag}: triangles median {Med(tris) / 1e6:0.00} M; GrassView: draw median {Med(drawMs):0.00} ms (worst {(drawMs.Count > 0 ? drawMs.Max() : 0):0.0}), build median {Med(buildMs):0.00} ms, cameras {Med(cams):0}, grass tris {Med(gtris) / 1e6:0.00} M; SetTile since 3 s {(gv != null ? gv.SetTileMs - set0 : 0):0} ms, held {(gv != null ? gv.Held : 0)}; spikes {fs.spikes.Count}");
+                foreach (var sp in fs.spikes.GetRange(0, System.Math.Min(5, fs.spikes.Count))) Debug.Log($"GRASSPERF {tag} spike {sp}");
+                tri.Dispose();
+            }
+            WorldStreamer.debugNoGrass = false;
             RideSetup.has = false;
         }
 
