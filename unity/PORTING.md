@@ -334,6 +334,14 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       step in the water (Godot game.gd's wpush), a landing in it throws a ring. Test `Tools/run_in_editor.ps1 -Filter WaterTests`
       (water_*.png, incl. HDRP's deformation / foam debug views). Cost ~0.7-1 ms GPU with a lake in view (noisy measure).
       Not done: Godot's shore foam lines, the ragdoll / crashed bike pushing the water, puddles' own small wake, lakes past 2 km.
+      **Still lakes + finer wake + no on / off hitches** (same day, user: "insane fps drops near water", "no waves, still
+      water, proper real", "wake more detailed"): the lake flipped on / off every 1-2 s riding a shore (66 times in one ride;
+      each switch rebuilds HDRP's surface + decal atlases = a big hitch): now on within 140 m, off only after 8 s with no water
+      within 230 m. Swell bands off (`largeBand0/1Multiplier` 0), ripples 1.2 m/s, no wind foam, near-mirror smoothness
+      (0.985 / 0.96), dark tea-green body (absorption 2.2 m), no wave-tip scattering, caustics from the ripples only,
+      tessellation only within ~60 m. Wake: 512 x 512 cells of 6.25 cm = 32 m (was 384 x 12.5 cm), the decal region = that
+      window at 1024 (3 cm a texel; it was 64 m at 512 = 12.5 cm, which blurred it), tyre pushes 0.18-0.2 m x2. Not checked
+      in the editor yet (WaterTests not re-run).
 - [x] **Wallrides, one ride for every angle** (2026-11-29, user: "a smart transition based on angles, no matter what"; the
       user's photos: a curved plank wall berm with ramped ends, a big near-vertical plank wall on a timber frame).
       `Levels/WallRide.cs`: plan arc (`planRadius`), cross-section = a curved foot (`radius`) + a straight face (`faceDeg`),
@@ -354,6 +362,12 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
 - [x] **F8 ride log** (2026-11-29, Godot's F8): `Game/RideLog.cs` keeps the last 60 s of every physics step (state + every
       input) in memory; F8 / pad right stick click (`SimHost`) writes `Logs/ridelogs/ride_<date>.csv` + `_notes.txt` (the
       ride's log lines, crash reasons). Editor + development builds only.
+      **Hitches** (same day, user: "fps drops near water / on some berms"): `Game/HitchLog.cs` (auto-added, editor + dev
+      builds) writes `HITCH <ms> (median) | prev frame cpu / render / gpu | GC gen0/1/2 | stream <stage> ms | tiles |
+      water | at x,z km/h` for any frame over 50 ms and 2.5x the median (console, no stack trace, + the F8 notes), and an
+      `FPS avg / 1% low / worst / hitches` line every 30 s; the ride csv has `frame_ms`. Ride pop-ups (`RideHost.flash`:
+      BERM, CARVE, WHIP... ~200 a session) went to the console with a stack trace each: now only the F8 notes
+      (`RideHost.consoleFlashes` = back); the streamer's progress line is off (`log`).
 - [x] **Verge grass + bushes** (2026-11-29): Megascans Wild Grass (Fab `wild_grass_vlkhcbxia`, the "High" FBX: 8 variants
       with LODs; Raw = 10-100k tris a tuft, Low starts at LOD2), Rough Meadow Grass (`skfjj`, tall with seed heads, rare:
       `tallGrass` 0.12 = its share next to a short tuft) and Blackberry bushes (`vkmofctha`, 8 shapes).

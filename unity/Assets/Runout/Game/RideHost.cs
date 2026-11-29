@@ -25,7 +25,15 @@ namespace Runout.Game
         public List<double> pedal_a0 => _pedal_a0;
         public bool has_method(string name) => true;
 
-        public void flash(string text) => Debug.Log("RIDE " + text);
+        /// the ride's pop-ups (BERM +2 km/h, WHIP!...): into the F8 ride log's notes. Not the Unity console by default: each
+        /// Debug.Log builds a stack trace and the editor's Console redraws (a few ms each; ~200 berm pops in one session
+        /// showed as frame drops on berms). Set true to see them in the console again (no stack trace).
+        public static bool consoleFlashes = false;
+        public void flash(string text)
+        {
+            RideLog.Note("RIDE " + text);
+            if (consoleFlashes) Debug.LogFormat(UnityEngine.LogType.Log, UnityEngine.LogOption.NoStacktrace, null, "RIDE {0}", text);
+        }
         public bool msg_idle() => true;
         /// the bike hit a breakable (tape, fence: the world's MarkingPlay.Smash): true = it broke (the physics slows a little)
         public System.Func<GdDict, V3, V3, bool> onSmash;

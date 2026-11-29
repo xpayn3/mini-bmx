@@ -63,7 +63,7 @@ namespace Runout.Game
         [Tooltip("the trail surface on near tiles (RoadBake data for Shaders/Terrain/RunoutRoad.hlsl); off = Unity's splat trail")]
         public bool roadSurface = true;
         [Tooltip("near tiles carry the drawn ground's detail (the trail's swept edge profile, grain, potholes)")] public bool drawnDetail = true;
-        [Tooltip("print streaming timings (worst main-thread stage)")] public bool log = true;
+        [Tooltip("print streaming timings (worst main-thread stage)")] public bool log = false;   // (was on: a console line every 40 stages, ~370 a session)
 
         public const float MIN_Y = -200f, SIZE_Y = 1000f;   // heights stored 0..1 over this range (~1.5 cm steps)
         /// the splat layers, in order (Editor/TerrainLayers.cs builds them in the same order)
@@ -690,6 +690,11 @@ namespace Runout.Game
         string _whatKind = "";
         Vector2Int _whatKey;
         void What(string kind, Vector2Int key) { _whatKind = kind; _whatKey = key; }
+        /// (HitchLog) the last main-thread stage: the frame it ran in, what it was, how long
+        public (int frame, string kind, double ms) LastStage
+        {
+            get { if (_histN == 0) return (-1, "", 0); var h = _hist[(_histN - 1) % _hist.Length]; return (h.frame, h.kind, h.ms); }
+        }
         /// (tests, logs) every stage over SLOW_MS: what it was, when, how many tiles there were
         public readonly List<string> SlowStages = new List<string>();
         const double SLOW_MS = 10.0;

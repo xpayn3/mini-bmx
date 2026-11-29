@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -19,9 +19,9 @@ namespace Runout.Game
         {
             "t", "x", "y", "z", "v", "vy", "heading", "course", "pitch", "pitch_draw", "y_draw", "lean", "bike_lean", "counter",
             "steer", "slip", "bank", "g_pitch", "frame_tilt", "body_y", "body_v", "air", "air_time", "front_air", "rear_air",
-            "crash_on",
+            "crash_on", "frame_ms",
         };
-        const int NC = 26;
+        const int NC = 27;
         const int MAXIN = 48;
         static readonly float[] _s = new float[ROWS * NC];
         static readonly float[] _in = new float[ROWS * MAXIN];
@@ -46,6 +46,7 @@ namespace Runout.Game
             a[o + 16] = (float)s.bank; a[o + 17] = (float)s._g_pitch; a[o + 18] = (float)s.frame_tilt; a[o + 19] = (float)s.body_y;
             a[o + 20] = (float)s.body_v; a[o + 21] = s.air ? 1 : 0; a[o + 22] = (float)s.air_time; a[o + 23] = s.front_air ? 1 : 0;
             a[o + 24] = s.rear_air ? 1 : 0; a[o + 25] = s.crash_on ? 1 : 0;
+            a[o + 26] = UnityEngine.Time.unscaledDeltaTime * 1000f;   // the drawn frame this step ran in (several steps share one)
             int io = r * MAXIN;
             Array.Clear(_in, io, MAXIN);
             if (inp != null)
