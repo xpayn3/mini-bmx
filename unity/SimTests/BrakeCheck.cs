@@ -24,7 +24,7 @@ namespace Runout.Sim.Tests
 
         public static int Run()
         {
-            foreach (var (name, pad, k) in new[] { ("keys", false, 1.0), ("pad half", true, 0.5), ("pad full", true, 1.0) })
+            foreach (var (name, pad, k) in new[] { ("keys", false, 1.0), ("pad 0.25", true, 0.25), ("pad half", true, 0.5), ("pad 0.75", true, 0.75), ("pad full", true, 1.0) })
                 foreach (bool old in new[] { true, false })
                 {
                     BikeSim._OLD_BRAKEGRAB = old;

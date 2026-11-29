@@ -80,6 +80,7 @@ namespace Runout.Config
             new TuneRow("Brakes", "lockSlideSand", "Locked tyre slides at: sand", 0.58, 0.3, 1.0, 0.01, "×"),
             new TuneRow("Brakes", "brakeFeelLag", "Brake key: how late the rider feels the grip change", 0.15, 0.01, 0.5, 0.01, "s"),
             new TuneRow("Brakes", "brakeFrontHold", "Brake key: front held at this share of the grip felt", 0.93, 0.7, 1.05, 0.01, "×"),
+            new TuneRow("Brakes", "brakeCurve", "Pad trigger: how the brake builds with the squeeze (1 = even, more = gentle start, strong end)", 1.3, 0.5, 3.0, 0.05, ""),
             new TuneRow("Brakes", "brakeGrab", "Pad trigger squeezed fully = a grab past the grip: the rear skids, the front can tuck (0 = always by feel)", 1.0, 0.0, 1.0, 0.05, ""),
             new TuneRow("Brakes", "brakeGrabFrom", "Trigger past this is the grab", 0.85, 0.5, 1.0, 0.01, ""),
             new TuneRow("Brakes", "brakeGrabFront", "Grab: front squeezed this much past what he feels (more = it locks / tucks)", 0.0, 0.0, 1.0, 0.01, ""),
