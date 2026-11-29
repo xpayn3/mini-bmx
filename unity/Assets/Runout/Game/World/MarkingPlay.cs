@@ -73,6 +73,8 @@ namespace Runout.Game
             public float? d0; public float sga = -1f, sgb;
             public float[] G; public Vector2[] GP;
             public Vector3 ax0;
+            public bool hung;            // a whole span let go at a stake (Hang): hittable, back to hanging when let go
+            public float hitCd;
         }
 
         sealed class Piece
@@ -274,14 +276,15 @@ namespace Runout.Game
             {
                 var old = _strips[0];
                 _strips.RemoveAt(0);
-                if (old.sp != null && old.state != "free") RestoreTape(old.sp);
+                if (old.sp != null && old.state != "free" && !old.hung) RestoreTape(old.sp);
             }
             var tw = new float[P.Length];
             for (int i = 0; i < tw.Length; i++) tw[i] = R() * 6.28f;
             var s = new Strip
             {
                 id = ++_nextId, tb = _t, P = P, Q = Q, seg = segLen, pin = pin, cols = cols, tw = tw,
-                tr = 1.5f + R() * 5f, tk = 0.1f + R() * 0.6f, ta = 0.5f + R() * 1.4f, td = (R() - 0.5f) * 1.2f, tp = R() * 6.28f
+                tr = 14f + R() * 22f,   // the foil flutters 2-6 times a second (1.5-6.5 rad/s read as slow motion)
+                tk = 0.1f + R() * 0.6f, ta = 0.5f + R() * 1.4f, td = (R() - 0.5f) * 1.2f, tp = R() * 6.28f
             };
             _strips.Add(s);
             return s;
@@ -376,7 +379,8 @@ namespace Runout.Game
             var segs = new float[pts.Length - 1];
             float rest = 0f;
             for (int i = 0; i < segs.Length; i++) { segs[i] = Vector3.Distance(pts[i], pts[i + 1]); rest += segs[i]; }
-            t.segs = segs; t.restLen = rest; t.twk = 0f; t.twCap = 0.15f;   // still a whole tape: hardly twists
+            t.segs = segs; t.rest = (float[])segs.Clone(); t.restLen = rest; t.twk = 0f; t.twCap = 0.45f;
+            t.sp = sp; t.hung = true; t.state = "hang";
             SetEnd(t, 0, ta);
             SetEnd(t, 1, tb);
         }
@@ -546,7 +550,7 @@ namespace Runout.Game
                     float wz = wdir.z * wmag + Mathf.Cos(tu * 2.9f - i) * ws * 0.35f;
                     float alt = Mathf.Clamp01(1f - (P[i].y - Gh[i]) / 9f);
                     float wy = ws * (0.05f * alt + 0.18f * Mathf.Sin(tu * 1.3f + i * 0.7f));   // little updraft: loose foil comes down
-                    if (taut) { wx *= 0.25f; wy *= 0.25f; wz *= 0.25f; }
+                    if (taut) { wx *= 0.6f; wy *= 0.4f; wz *= 0.6f; }   // tied at both ends: still a tape in the wind
                     var v = (P[i] - Q[i]) * ih;
                     var a = new Vector3((wx - v.x) * drag, (wy - v.y) * drag - 9.81f * 0.7f, (wz - v.z) * drag);
                     Q[i] = P[i];
@@ -700,7 +704,7 @@ namespace Runout.Game
 
         void StepStrips(float dt)
         {
-            if (_strips.Count == 0) return;
+            if (_strips.Count == 0) { _prevFront = pushAt?.Invoke(); return; }
             _frame++;
             _t = _view != null ? _view.Clock : Time.time;
             var wd2 = _view != null ? _view.WindDir : Vector2.right;
@@ -715,25 +719,83 @@ namespace Runout.Game
                 var s = _strips[si];
                 s.age += dt;
                 float far = new Vector2(s.P[0].x - eye.x, s.P[0].z - eye.z).magnitude;
-                if (far > 180f && s.state != "free") { _strips.RemoveAt(si); RestoreTape(s.sp); continue; }
+                if (far > 180f && s.state != "free" && !s.hung) { _strips.RemoveAt(si); RestoreTape(s.sp); continue; }
                 if (far > 180f || (s.pin == null && s.pin2 == null && s.age > 40f)) { _strips.RemoveAt(si); continue; }
                 if (s.state == "stretch")
                 {
                     string r = Stretch(s, dt, front);
                     if (r == "snap") { _strips.RemoveAt(si); snapped.Add(s); continue; }
-                    if (r == "release") { s.state = "settle"; s.age = 0f; s.grab = -1; s.segs = (float[])s.rest.Clone(); }
+                    if (r == "release" && s.hung) { s.state = "hang"; s.grab = -1; s.segs = (float[])s.rest.Clone(); s.twk = 0f; s.hitCd = 0.4f; s.d0 = null; }
+                    else if (r == "release") { s.state = "settle"; s.age = 0f; s.grab = -1; s.segs = (float[])s.rest.Clone(); }
                     else continue;   // held: posed exactly, nothing to simulate
                 }
                 else if (s.state == "settle" && s.age > SETTLE) { _strips.RemoveAt(si); RestoreTape(s.sp); continue; }
+                else if (s.state == "hang" && front != null && HitHung(s, front.Value, dt)) continue;   // caught by the bike
                 else if (far > 90f) continue;   // out of sight: freeze
                 float acc = s.acc + dt;
                 if (far > LOD_NEAR && (_frame + si) % LOD_EVERY != 0 && acc < 0.1f) { s.acc = acc; continue; }
                 s.acc = 0f;
-                if (s.state == "free") s.twk = Mathf.Min(s.twCap, s.twk + acc * 1.5f);   // the foil starts twisting once torn
+                if (s.state == "free" || s.state == "hang") s.twk = Mathf.Min(s.twCap, s.twk + acc * 1.5f);   // the foil starts twisting once torn
                 if (s.pb != null || s.pb2 != null) Follow(s, acc);
                 Step(s, acc / SUB, _t, wdir, ws);
             }
             foreach (var s in snapped) Snap(s);
+            _prevFront = front;
+        }
+
+        Front? _prevFront;
+
+        /// a hung span (let go at a leaning / flying / pulled-out stake) against the bike's front this frame: the front's
+        /// leading edge swept from last frame against each piece of the strip, at the tape's height (tyre to fork top).
+        /// Tied at two fixed points it is caught and stretched like a standing span (it can snap); otherwise the bike drags
+        /// the pieces it went through along. True = it is held now (posed by Stretch from the next frame)
+        bool HitHung(Strip s, Front fr, float dt)
+        {
+            if (s.hitCd > 0f) { s.hitCd -= dt; return false; }
+            if (_prevFront == null) return false;
+            var pf = _prevFront.Value;
+            var a0 = new Vector2(pf.axle.x + pf.fwd.x * pf.r, pf.axle.z + pf.fwd.z * pf.r);
+            var a1 = new Vector2(fr.axle.x + fr.fwd.x * fr.r, fr.axle.z + fr.fwd.z * fr.r);
+            var mv = a1 - a0;
+            if (mv.sqrMagnitude < 1e-8f) return false;
+            var P = s.P;
+            int n = P.Length, hit = -1;
+            float lo = fr.axle.y - fr.r * 0.95f, hi = fr.axle.y + 1.05f;
+            if ((new Vector2(P[0].x, P[0].z) - a1).sqrMagnitude > 400f && (new Vector2(P[n - 1].x, P[n - 1].z) - a1).sqrMagnitude > 400f) return false;
+            for (int i = 0; i < n - 1 && hit < 0; i++)
+            {
+                float y = (P[i].y + P[i + 1].y) * 0.5f;
+                if (y < lo || y > hi) continue;
+                var b0 = new Vector2(P[i].x, P[i].z); var b1 = new Vector2(P[i + 1].x, P[i + 1].z);
+                var e = b1 - b0;
+                float den = mv.x * e.y - mv.y * e.x;
+                if (Mathf.Abs(den) < 1e-9f) continue;
+                var w = b0 - a0;
+                float ta = (w.x * e.y - w.y * e.x) / den, tb = (w.x * mv.y - w.y * mv.x) / den;
+                if (ta >= 0f && ta <= 1f && tb >= 0f && tb <= 1f) hit = i;
+            }
+            if (hit < 0) return false;
+            var vel = new Vector3(mv.x, 0f, mv.y) / Mathf.Max(dt, 1e-4f);
+            vel.y = (fr.axle.y - pf.axle.y) / Mathf.Max(dt, 1e-4f);
+            if (s.pin != null && s.pin2 != null && s.pb == null && s.pb2 == null && s.rest != null)
+            {
+                var A = s.pin.Value; var B = s.pin2.Value;
+                var ab = new Vector2(B.x - A.x, B.z - A.z).normalized;
+                var nrm = new Vector2(-ab.y, ab.x);
+                float dn = Vector2.Dot(mv, nrm);
+                s.state = "stretch"; s.nrm = nrm * (dn >= 0f ? 1f : -1f); s.grab = -1; s.d0 = null; s.twk = 0f;
+                s.vel = vel; s.strain = -1f; s.sga = -1f;
+                return true;
+            }
+            // loose or tied to a flying stake: the bike shoves what it went through along with it
+            float h = s.last;
+            for (int j = Mathf.Max(0, hit - 4); j <= Mathf.Min(n - 1, hit + 5); j++)
+            {
+                float k = 1f - Mathf.Abs(j - hit - 0.5f) / 5.5f;
+                s.Q[j] = s.P[j] - vel * (h * 0.8f * k);
+            }
+            s.hitCd = 0.3f;
+            return false;
         }
 
         // the ribbons: through a Catmull-Rom spline, SUBD pieces a segment, the width twisting along them (Godot
