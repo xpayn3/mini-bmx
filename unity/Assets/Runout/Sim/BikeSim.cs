@@ -339,6 +339,11 @@ namespace Runout.Sim
 		// of a limit a move outward is eased off (airLimitEase /s), so it settles into it; the hard clamp stays as the last guard.
 		// BMX_OLD_HARDSTOP=1 = before)
 		public static bool _OLD_HARDSTOP = Env.raw("BMX_OLD_HARDSTOP") != "";
+		// (2026-11-29: three "time to touch-down" predictions disagreed (the ground tracer every 3rd step in 0.04 s steps, a finer copy
+		// for the landing straighten, a flat-ground formula for the legs: ~0.4 s out on a drop). One now: _landing_slope every step,
+		// refined between steps, LAND_TD_MARGIN for the tyres; everything reads _land_t. BMX_OLD_LANDT=1 = before)
+		public static bool _OLD_LANDT = Env.raw("BMX_OLD_LANDT") != "";
+		public const double LAND_TD_MARGIN = 0.05;
 		double _cushion(double x, double vel, double hi, double lo, double dt)
 		{
 			if (_OLD_HARDSTOP) return vel;
@@ -423,8 +428,10 @@ namespace Runout.Sim
 		const double LAND_STRAIGHT_T = 0.5;
 		/// s until the bike comes down: its flight arc (speed along the travel, the climb, gravity) traced forward over the
 		/// ground every 1/40 s, up to 1.5 s. (_land_t, the landing aim's, ran ~0.35 s late: it said 0.36 s left at touch-down)
+		public double time_to_ground_probe() => _time_to_ground();   // (tests)
 		double _time_to_ground()
 		{
+			if (!_OLD_LANDT && air && !is_nan(_land_pitch)) return _land_t;   // (one prediction for everything: _landing_slope's)
 			double cx = Math.Cos(course), cz = -Math.Sin(course);
 			const double ts = 0.025;
 			for (int i = 1; i <= 60; i++)
@@ -1776,7 +1783,7 @@ namespace Runout.Sim
 			if (air && !_OLD_LANDAIM)
 			{
 				_aim_tick = (_aim_tick + 1) % 3;
-				if (_aim_tick == 0 || is_nan(_land_pitch))
+				if (_aim_tick == 0 || is_nan(_land_pitch) || !_OLD_LANDT)
 				{
 					_land_pitch = _landing_slope(terrain);
 				}
@@ -4113,6 +4120,7 @@ namespace Runout.Sim
 						{
 							double hh = maxf(0.0, y - _g_y);
 							double tg = (vy + sqrt(vy * vy + 2 * G * hh)) / G;
+							if (!_OLD_LANDT && !is_nan(_land_pitch) && _land_t > 0.0) tg = _land_t;
 							double aim_g = (is_nan(_land_pitch) ? _g_pitch : _land_pitch);   // (the landing's slope ahead, not the deck below)
 							tgt = wrapf(aim_g - (pitch - air_tilt + air_w * minf(tg, 1.0)), -PI, PI);
 							double off_k = clampf((absf(tgt) - 0.3) / 0.3, 0.0, 1.0);
@@ -4174,6 +4182,7 @@ namespace Runout.Sim
 							double ak = win * T.get("airLandAssist", 0.5) * hold_free;
 							double hh2 = maxf(0.0, y - _g_y);
 							double tg2 = (vy + sqrt(vy * vy + 2 * G * hh2)) / G;
+							if (!_OLD_LANDT && !is_nan(_land_pitch) && _land_t > 0.0) tg2 = _land_t;
 							double aim2 = (is_nan(_land_pitch) ? _g_pitch : _land_pitch);
 							double need2 = wrapf(aim2 - (pitch - air_tilt + air_w * minf(tg2, 1.0)), -PI, PI);
 							tgt = lerpf(tgt, lerpf(air_tilt, need2, ak), ar);
@@ -5177,9 +5186,24 @@ namespace Runout.Sim
 				{                     // the middle the touch-down was predicted ~0.35 s late, so the aim never had time to level the bike)
 					gh = maxf(gh, maxf(terrain.height(px + d.x * (L - BB_REAR), pz + d.y * (L - BB_REAR)), terrain.height(px - d.x * BB_REAR, pz - d.y * BB_REAR)));
 				}
-				if (py <= gh && pvy < 0.0)
+				if (py <= gh + (_OLD_LANDT ? 0.0 : LAND_TD_MARGIN) && pvy < 0.0)
 				{
 					_land_t = (i + 1) * st;
+					if (!_OLD_LANDT)   // (refined between the 0.04 s steps: halve the last step 5 times, ~1 ms)
+					{
+						double lo = i * st, hi = (i + 1) * st;
+						double vy0 = vy;
+						for (int k = 0; k < 5; k++)
+						{
+							double tm = 0.5 * (lo + hi);
+							double qx = x + d.x * hv * tm, qz = z + d.y * hv * tm;
+							double qy = y + vy0 * tm - 0.5 * G * tm * tm;
+							double qg = maxf(terrain.height(qx, qz), maxf(terrain.height(qx + d.x * (L - BB_REAR), qz + d.y * (L - BB_REAR)), terrain.height(qx - d.x * BB_REAR, qz - d.y * BB_REAR)));
+							if (qy <= qg + LAND_TD_MARGIN) hi = tm; else lo = tm;
+						}
+						_land_t = hi;
+						px = x + d.x * hv * hi; pz = z + d.y * hv * hi;
+					}
 					double hf = terrain.height(px + d.x * 0.6, pz + d.y * 0.6);
 					double hb = terrain.height(px - d.x * 0.6, pz - d.y * 0.6);
 					return atan2(hf - hb, 1.2);
@@ -5339,6 +5363,7 @@ namespace Runout.Sim
 			{
 				double hh = maxf(0.0, y - _g_y);
 				double tg = (vy + sqrt(vy * vy + 2 * G * hh)) / G;
+				if (!_OLD_LANDT && !is_nan(_land_pitch) && _land_t > 0.0) tg = _land_t;   // (the flat formula was ~0.4 s out on a drop)
 				land_vn = 0.0;
 				land_reach = 1.0;
 				if (!_OLD_LANDLEGS)

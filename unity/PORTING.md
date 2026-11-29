@@ -201,7 +201,7 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       the trigger stopped as hard as a full key). 40 km/h: 0.25 -> 40 m, 0.5 -> 22 m, 0.75 -> 15 m, full -> 10.6 m (grab); keys 13.9 m.
       **Ride-feel to-do (from the 2026-11-29 lock / double-code review, not done yet)**: steering lag ~0.2 s, four stages in series
       (steerEase -> barSpeed -> turnWeight -> lean spring + leanRate; user: "a little floaty", tunes it on the sliders for now, later);
-      right stick sideways barely visible on the ground (flickLean / flickSteer 0: the user's own MX vs ATV choice, kept); three time-to-landing predictors (_land_t, _time_to_ground, the flat formula); 3-4 smoothing
+      right stick sideways barely visible on the ground (flickLean / flickSteer 0: the user's own MX vs ATV choice, kept); 3-4 smoothing
       stages between sim and drawn rider (lean, air pitch); ~120 lines only behind _OLD_ switches + BikeSim.Body.cs (857, unused).
       **Rough ground** (done same day, `BMX_OLD_SKIPSTEER=1`): a front skip shorter than `frontSkipTime` 0.15 s keeps `frontSkipSteer`
       0.4 of the steering (it was cut to 0), light tyres let the lean answer at least `leanLightFloor` 0.3 (was 0.12). SimTests
@@ -215,6 +215,11 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       **Drawn bike lean blended** (same day): BikeDraw drew `bike_lean` + `rock` as stepped by the 120 Hz physics (stair-steps above
       120 fps) while the rider's body read them blended between steps (RiderView `_ip`): now both blended (`RiderView.NoInterp` = off).
       The body's own springs (the float under a moving bike, user: "the bike leans, not his whole body") are untouched on purpose.
+      **One landing-time prediction** (done same day, `BMX_OLD_LANDT=1`): `_landing_slope` runs every step (was every 3rd), refines the
+      touch-down between its 0.04 s steps (5 halvings), counts the tyres `LAND_TD_MARGIN` 5 cm early; `_time_to_ground` and the flat
+      formula (legs' landing prep, the air aim's rotation-to-go) read `_land_t`. SimTests `LAND_ONLY=1` (error vs the real touch-down,
+      last 1.2 s): flat 34 -> 16 ms, step-up 48-74 -> 23 ms; the legs' timing on a drop was the flat formula's, up to 423 ms out.
+      Trace `hop` now differs (6 cm), `rollers` got closer to Godot (1.09 -> 0.21 m).
       **Side camera**: C cycles Trail -> Chase -> Side (square to the travel, `sideDist` 7 m, `sideHeight`, `sideFov`).
       Not done: the research's full model (system angular momentum per axis, flips as momentum from the lip + tuck), the
       bike landing on a bump (user: "ignores it": not looked at yet). Slow jumps (below 7.5 .. 11.5 m/s): tall approach on
