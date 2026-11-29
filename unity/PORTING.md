@@ -324,6 +324,12 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
 - [x] **F8 ride log** (2026-11-29, Godot's F8): `Game/RideLog.cs` keeps the last 60 s of every physics step (state + every
       input) in memory; F8 / pad right stick click (`SimHost`) writes `Logs/ridelogs/ride_<date>.csv` + `_notes.txt` (the
       ride's log lines, crash reasons). Editor + development builds only.
+      **Hitches** (same day, user: "fps drops near water / on some berms"): `Game/HitchLog.cs` (auto-added, editor + dev
+      builds) writes `HITCH <ms> (median) | prev frame cpu / render / gpu | GC gen0/1/2 | stream <stage> ms | tiles |
+      water | at x,z km/h` for any frame over 50 ms and 2.5x the median (console, no stack trace, + the F8 notes), and an
+      `FPS avg / 1% low / worst / hitches` line every 30 s; the ride csv has `frame_ms`. Ride pop-ups (`RideHost.flash`:
+      BERM, CARVE, WHIP... ~200 a session) went to the console with a stack trace each: now only the F8 notes
+      (`RideHost.consoleFlashes` = back); the streamer's progress line is off (`log`).
 - [x] **Verge grass + bushes** (2026-11-29): Megascans Wild Grass (Fab `wild_grass_vlkhcbxia`, the "High" FBX: 8 variants
       with LODs; Raw = 10-100k tris a tuft, Low starts at LOD2), Rough Meadow Grass (`skfjj`, tall with seed heads, rare:
       `tallGrass` 0.12 = its share next to a short tuft) and Blackberry bushes (`vkmofctha`, 8 shapes).
