@@ -32,6 +32,64 @@ namespace Runout.World
             public float x, y, z, yaw, size, gx, gz;
             public byte variant;
             public bool bush;
+            public byte biome;   // MEADOW .. FOREST: which family of plants GrassView draws here
+        }
+
+        // the plant families (Godot ScanPlants.families / grass_families), picked by the biome weights at the spot
+        public const byte MEADOW = 0, DRY = 1, DESERT = 2, COLD = 3, WET = 4, FOREST = 5, BIOMES = 6;
+        public const double BUSH_MAX = 3.0;   // the most any biome scales the bushes (Spread's bm)
+
+        /// Godot's family thresholds (dry > 0.45 and not cold: dry scrub, past 0.6 with cacti; cold > 0.4: tundra;
+        /// wet > 0.4; forest > 0.45; else meadow); jit -0.5..0.5 dithers the edges so a change of biome isn't a line
+        public static byte BiomeOf(TerrainField f, double jit)
+        {
+            double d = jit * 0.12;
+            if (f.b_dry > 0.45 + d && f.b_cold < 0.4 + d) return f.b_dry > 0.6 + d ? DESERT : DRY;
+            if (f.b_cold > 0.4 + d) return COLD;
+            if (f.b_wet > 0.4 + d) return WET;
+            if (f.b_forest > 0.45 + d) return FOREST;
+            return MEADOW;
+        }
+
+        /// how a biome's plants spread, so the country reads from its plants as well as from which ones:
+        ///   gm = x the grass tufts, bm = x the bushes, bspread = 0 bushes in bramble patches .. 1 evenly over the land
+        ///   meadow: full verge grass, bramble patches (as before)
+        ///   dry:    grass in tussocks with bare ground between, scrub dotted evenly
+        ///   desert: sparse tussocks, shrubs and cacti spaced out over the open land
+        ///   cold:   low tussocks in patches, dwarf shrubs (crowberry, bearberry...) in mats, the odd willow
+        ///   wet:    full grass, willow / elder thickets
+        ///   forest: grass only along the trail's edges, fern and bilberry undergrowth under the trees
+        public static void Spread(TerrainField f, byte bio, double x, double z, double vk, out double gm, out double bm, out double bspread)
+        {
+            switch (bio)
+            {
+                case DRY:
+                {
+                    double tus = 0.3 + 0.7 * Sm(-0.15, 0.35, f.n(x + 517, z - 1999, 1.0 / 3.5));
+                    gm = 0.75 * (tus + (1.0 - tus) * 0.6 * vk); bm = 1.2; bspread = 0.7; return;
+                }
+                case DESERT:
+                {
+                    double tus = 0.15 + 0.85 * Sm(0.05, 0.45, f.n(x + 517, z - 1999, 1.0 / 3.5));
+                    gm = 0.4 * tus + 0.2 * vk; bm = 1.5; bspread = 0.9; return;
+                }
+                case COLD:
+                {
+                    double pat = Sm(-0.2, 0.3, f.n(x - 2203, z + 389, 1.0 / 6.0));
+                    gm = 0.35 * (0.25 + 0.75 * pat) + 0.15 * vk; bm = BUSH_MAX; bspread = 0.5; return;
+                }
+                case WET: gm = 1.0; bm = 1.4; bspread = 0.2; return;
+                case FOREST: gm = 0.12 + 0.63 * vk; bm = 2.2; bspread = 0.45; return;
+                default: gm = 1.0; bm = 1.0; bspread = 0.0; return;
+            }
+        }
+
+        /// 0..1 hash of a cell (no draws from the streams: the placement never moves)
+        static double Hash01(long a, long b, long seed)
+        {
+            ulong h = unchecked((ulong)a * 0x9E3779B97F4A7C15UL ^ (ulong)b * 0xC2B2AE3D27D4EB4FUL ^ (ulong)seed * 0x165667B19E3779F9UL);
+            h ^= h >> 31; h *= 0xBF58476D1CE4E5B9UL; h ^= h >> 29;
+            return (h >> 11) * (1.0 / 9007199254740992.0);
         }
 
         // bushes (bramble patches): set back from the dirt, in patches along the trail, thinning out like the grass
@@ -78,10 +136,11 @@ namespace Runout.World
                         verge = (1.0 - Sm(2.5, VERGE_OUT, o)) * (0.75 + 0.25 * stretch) * (0.7 + 0.3 * clump);   // (full: only a little variation)
                     }
                     double want = density * MAX_PER_CELL * Math.Max(land0 * patch, verge);   // tufts expected here
-                    // a bush here? bramble patches (~12 m noise) set back from the dirt
-                    double bush = 0.0;
+                    // a bush here? bramble patches (~12 m noise) set back from the dirt; the biome (below) scales it
+                    // and may spread it more evenly, so the cheap test first takes the most any biome gives
+                    double bushW, bp;
                     {
-                        double bp = Sm(0.15, 0.45, f.n(x - 4411, z + 733, 1.0 / 12.0));
+                        bp = Sm(0.15, 0.45, f.n(x - 4411, z + 733, 1.0 / 12.0));
                         double w = BUSH_OPEN;
                         if (f.q_d < TerrainField.QR)
                         {
@@ -89,11 +148,11 @@ namespace Runout.World
                             double away = 1.0 - Sm(BUSH_OUT, FADE_TO, o);
                             w = o < BUSH_IN ? 0.0 : Math.Max(band, BUSH_OPEN + (0.5 - BUSH_OPEN) * away * away);
                         }
-                        bush = BUSH_CELL * density * bp * w;
+                        bushW = BUSH_CELL * density * w;
                     }
-                    if (rb >= bush && want < 1.0 && r >= want) continue;
+                    if (rb >= bushW * BUSH_MAX && want < 1.0 && r >= want) continue;
                     if (f.q_d < TerrainField.QR && o < 0.3) continue;
-                    if (f.trail(x, z) > 0.02 || f.jump_mask(x, z) > 0.0) continue;
+                    if (f.trail(x, z) > 0.02 || f.keep_out(x, z) > 0.0) continue;
                     double h = f.height(x, z);
                     if (h < TerrainField.WATER + 0.5) continue;
                     double gx = f.height(x + 0.5, z) - f.height(x - 0.5, z), gz = f.height(x, z + 0.5) - f.height(x, z - 0.5);
@@ -102,29 +161,34 @@ namespace Runout.World
                     f.biome(x, z);
                     double land = 1.0 - Sm(0.62, 0.9, slope);
                     land *= 1.0 - Math.Min(1.0, Sm(TerrainField.WATER + 0.9, TerrainField.WATER + 0.15, h) + 0.25 * f.b_wet);
-                    land *= 1.0 - Sm(0.35, 0.85, f.b_dry) * 0.2;   // (dry country: a little thinner, still full: user)
-                    land *= 1.0 - f.b_forest;
-                    land *= 1.0 - 0.9 * Sm(0.4, 0.8, f.b_cold);   // (tundra: its own mosses, no lush meadow tufts)
+                    // the biome: which plants (GrassView's families) and how they spread (Godot: ScanPlants.families
+                    // picked a family per plant from the same weights; here the edges are dithered a little per cell)
+                    double jit = Hash01(i + (long)kx * 4099, j + (long)kz * 4099, seed) - 0.5;
+                    byte bio = BiomeOf(f, jit);
+                    double vk = f.q_d < TerrainField.QR ? 1.0 - Sm(1.0, VERGE_OUT + 2.0, o) : 0.0;   // 1 on the verge
+                    double gm, bm, bspread;
+                    Spread(f, bio, x, z, vk, out gm, out bm, out bspread);
+                    double bush = bushW * bm * (bp + (1.0 - bp) * bspread);
                     // slope along Unity x / z (Unity z = -Godot z)
                     float sgx = (float)gx, sgz = (float)(-gz);
                     if (rb < bush * land)
                     {
-                        Place(f, into, x, z, step * 0.25, rj, (byte)Math.Min(31, (int)(rv * 32.0)), true, sgx, sgz, gridBank);
+                        Place(f, into, x, z, step * 0.25, rj, (byte)Math.Min(31, (int)(rv * 32.0)), true, bio, sgx, sgz, gridBank);
                         continue;   // (no grass tufts inside the bush)
                     }
-                    double e = want * land;
+                    double e = want * land * gm;
                     int count = Math.Min(MAX_PER_CELL, (int)e + (r < e - Math.Floor(e) ? 1 : 0));
                     for (int c = 0; c < count; c++)
                     {
                         // each tuft its own variant: the first from the cell's draw, the rest from the jitter stream
                         double v = c == 0 ? rv : rj.next();
-                        Place(f, into, x, z, step * 0.5, rj, (byte)Math.Min(31, (int)(v * 32.0)), false, sgx, sgz, gridBank);
+                        Place(f, into, x, z, step * 0.5, rj, (byte)Math.Min(31, (int)(v * 32.0)), false, bio, sgx, sgz, gridBank);
                     }
                 }
             }
         }
 
-        static void Place(TerrainField f, List<Tuft> into, double cx, double cz, double jit, WorldRng rj, byte variant, bool bush, float sgx, float sgz, double gridBank)
+        static void Place(TerrainField f, List<Tuft> into, double cx, double cz, double jit, WorldRng rj, byte variant, bool bush, byte bio, float sgx, float sgz, double gridBank)
         {
             double x = cx + (rj.next() * 2.0 - 1.0) * jit, z = cz + (rj.next() * 2.0 - 1.0) * jit;
             double y = f.height(x, z) + f.drawn_detail(x, z, noFineGrain: true, gridBank: gridBank);
@@ -134,7 +198,7 @@ namespace Runout.World
                 yaw = (float)(rj.next() * 6.2831853),
                 size = (float)(0.8 + rj.next() * 0.4),
                 gx = sgx, gz = sgz,
-                variant = variant, bush = bush,
+                variant = variant, bush = bush, biome = bio,
             });
         }
     }

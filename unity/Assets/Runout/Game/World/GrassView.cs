@@ -57,13 +57,36 @@ namespace Runout.Game
 
         Kind[] _kinds;
         int _grassN, _bushN;
-        readonly int[] _pick = new int[32];   // a grass variant number -> kind, by weight
+        // per biome (GrassScatter.MEADOW .. FOREST) 32 slots shared out by weight: a variant number -> kind
+        readonly int[][] _pickG = new int[GrassScatter.BIOMES][], _pickB = new int[GrassScatter.BIOMES][];
         bool _loaded;
         ScanPlantSet _set;   // (held: Resources-loaded assets nothing references are freed by the unused-asset sweep)
         readonly Dictionary<Vector2Int, List<Cell>> _tiles = new Dictionary<Vector2Int, List<Cell>>();
         readonly Dictionary<int, List<Matrix4x4>> _batch = new Dictionary<int, List<Matrix4x4>>();
         readonly Matrix4x4[] _chunk = new Matrix4x4[1023];
         readonly Plane[] _planes = new Plane[6];
+
+        /// Which plants grow in each biome (Godot ScanPlants.families / grass_families): an asset-name prefix + its share
+        /// (shared out over the plant's variants). Missing scans drop out; a biome left with none takes the meadow's.
+        /// (Godot's TONDACH clumps / ribbon grass aren't imported in Unity: forest / wet grass is wild + tufted grass.)
+        static readonly (string key, float w)[][] GRASS_FAM =
+        {
+            /* MEADOW */ new[] { ("wild_grass", 3f), ("tufted_grass", 1.5f), ("rough_meadow_grass", 1f) },
+            /* DRY    */ new[] { ("dry_grass", 2f), ("marram_grass", 1f) },
+            /* DESERT */ new[] { ("marram_grass", 2f), ("dry_grass", 1f) },
+            /* COLD   */ new[] { ("tundra_grass", 2f), ("cotton_grass", 1f) },
+            /* WET    */ new[] { ("cotton_grass", 1.5f), ("tufted_grass", 1f), ("wild_grass", 1f), ("rough_meadow_grass", 1f) },
+            /* FOREST */ new[] { ("wild_grass", 2f), ("tufted_grass", 1f) },
+        };
+        static readonly (string key, float w)[][] BUSH_FAM =
+        {
+            /* MEADOW */ new[] { ("blackberry", 2f), ("elderberry", 1f), ("boxwood", 1f), ("downy_willow", 1f) },
+            /* DRY    */ new[] { ("dead_shrubs", 2f), ("rhazya", 2f) },
+            /* DESERT */ new[] { ("dead_shrubs", 2f), ("rhazya", 2f), ("desert_american_plant_cactus", 3f) },
+            /* COLD   */ new[] { ("downy_willow", 1f), ("crowberry", 1.5f), ("lingonberry", 1.5f), ("alpine_bearberry", 1.5f), ("bilberry", 1f) },
+            /* WET    */ new[] { ("downy_willow", 2f), ("elderberry", 1f), ("blackberry", 1f) },
+            /* FOREST */ new[] { ("bracken_fern", 2f), ("bilberry", 1.5f), ("blackberry", 1f), ("boxwood", 0.5f), ("elderberry", 0.5f) },
+        };
 
         /// (tests) tufts held, and drawn for the last camera (and their triangles)
         public int Held { get; private set; }
@@ -88,29 +111,62 @@ namespace Runout.Game
             _set = Resources.Load<ScanPlantSet>(ScanPlantSet.PATH);
             if (_set == null) return false;
             var kinds = new List<Kind>();
-            var weights = new List<float>();
             foreach (var p in _set.grass ?? new ScanPlantSet.Plant[0])
-                if (Ok(p)) { kinds.Add(MakeKind(p, false)); weights.Add(p.height > 0.6f ? tallGrass : 1f); }
+                if (Ok(p)) kinds.Add(MakeKind(p, false));
             _grassN = kinds.Count;
             foreach (var p in _set.bushes ?? new ScanPlantSet.Plant[0])
                 if (Ok(p)) kinds.Add(MakeKind(p, true));
             _bushN = kinds.Count - _grassN;
             if (kinds.Count == 0) return false;
             _kinds = kinds.ToArray();
-            // 32 slots shared out by weight (a rare variant may get none: the others of its kind stand in)
-            float wsum = 0f;
-            foreach (var w in weights) wsum += w;
-            for (int slot = 0; slot < 32; slot++)
+            var sb = new System.Text.StringBuilder();
+            for (int b = 0; b < GrassScatter.BIOMES; b++)
             {
-                if (_grassN == 0) break;
-                float at = (slot + 0.5f) / 32f * wsum, acc = 0f;
-                int g = 0;
-                for (; g < _grassN - 1; g++) { acc += weights[g]; if (at < acc) break; }
-                _pick[slot] = g;
+                _pickG[b] = Slots(GRASS_FAM, b, 0, _grassN, sb);
+                _pickB[b] = Slots(BUSH_FAM, b, _grassN, _kinds.Length, sb);
             }
-            Debug.Log($"GRASSVIEW {_grassN} grass + {_bushN} bush plants");
+            Debug.Log($"GRASSVIEW {_grassN} grass + {_bushN} bush plants |{sb}");
             Ready = true;
             return true;
+        }
+
+        static readonly string[] BIOME_NAMES = { "meadow", "dry", "desert", "cold", "wet", "forest" };
+
+        /// a biome's 32 slots for kinds [k0, k1) by its family's weights (null: none of that role imported)
+        int[] Slots((string key, float w)[][] fam, int b, int k0, int k1, System.Text.StringBuilder log)
+        {
+            if (k1 <= k0) return null;
+            var ks = new List<int>();
+            var ws = new List<float>();
+            var used = new List<string>();
+            void Add((string key, float w)[] list)
+            {
+                foreach (var (key, w) in list)
+                {
+                    var match = new List<int>();
+                    for (int k = k0; k < k1; k++)
+                        if (_kinds[k].plant.name.StartsWith(key, System.StringComparison.OrdinalIgnoreCase)) match.Add(k);
+                    // the tall meadow grass: its share x `tallGrass` / 0.12 (0.12 = as tuned)
+                    float wk = key == "rough_meadow_grass" ? w * tallGrass / 0.12f : w;
+                    foreach (var k in match) { ks.Add(k); ws.Add(wk / match.Count); }
+                    if (match.Count > 0) used.Add($"{key}x{match.Count}");
+                }
+            }
+            Add(fam[b]);
+            if (ks.Count == 0) Add(fam[GrassScatter.MEADOW]);
+            if (ks.Count == 0) for (int k = k0; k < k1; k++) { ks.Add(k); ws.Add(1f); }
+            float wsum = 0f;
+            foreach (var w in ws) wsum += w;
+            var slots = new int[32];
+            for (int slot = 0; slot < 32; slot++)
+            {
+                float at = (slot + 0.5f) / 32f * wsum, acc = 0f;
+                int i = 0;
+                for (; i < ks.Count - 1; i++) { acc += ws[i]; if (at < acc) break; }
+                slots[slot] = ks[i];
+            }
+            log.Append($" {BIOME_NAMES[b]} {(k0 == 0 ? "grass" : "bush")}: {(used.Count == 0 ? "any" : string.Join(" ", used))} |");
+            return slots;
         }
 
         static bool Ok(ScanPlantSet.Plant p) => p != null && p.lods != null && p.lods.Length > 0 && p.materials != null && p.materials.Length == p.lods.Length && p.lods[0] != null;
@@ -121,7 +177,12 @@ namespace Runout.Game
             for (int i = 0; i < p.lods.Length; i++)
                 if (p.lods[i] != null) for (int sm = 0; sm < p.lods[i].subMeshCount; sm++) k.tris[i] += (int)(p.lods[i].GetIndexCount(sm) / 3);
             float h = Mathf.Max(0.05f, p.height);
-            k.k = bush ? Mathf.Min(1.3f, 1.4f / h) : Mathf.Min(1.7f, 0.8f / h);
+            // the first verge plants (wild grass, blackberry) were tuned to a natural size (grass ~0.8 m, bushes ~1.4 m);
+            // the biome plants keep about their scanned size (Godot ScanPlants.pick: 0.75 .. 1.3), so a crowberry mat
+            // stays a mat and a cactus its own height
+            bool tuned = p.name.StartsWith("wild_grass") || p.name.StartsWith("blackberry") || p.name.StartsWith("rough_meadow_grass");
+            if (tuned) k.k = bush ? Mathf.Min(1.3f, 1.4f / h) : Mathf.Min(1.7f, 0.8f / h);
+            else k.k = Mathf.Clamp((bush ? 1.4f : 0.8f) / h, 0.75f, 1.3f);
             int n = p.lods.Length, real = p.billboard ? n - 1 : n;
             if (p.billboard) k.bill = n - 1;
             if (real <= 0) { k.band[0] = k.band[1] = k.band[2] = n - 1; return k; }
@@ -147,12 +208,15 @@ namespace Runout.Game
             int nk = _kinds.Length, count = 0;
             foreach (var t in tufts)
             {
-                int ki;
-                if (t.bush) { if (_bushN == 0) continue; ki = _grassN + t.variant % _bushN; }
-                else { if (_grassN == 0) continue; ki = _pick[t.variant & 31]; }
-                var kind = _kinds[ki];
                 var p = new Vector3(t.x, t.y, t.z);
                 var ck = new Vector2Int(Mathf.FloorToInt(p.x / cell), Mathf.FloorToInt(p.z / cell));
+                var slots = (t.bush ? _pickB : _pickG)[Mathf.Min(t.biome, GrassScatter.BIOMES - 1)];
+                if (slots == null) continue;
+                // a cell grows only a few of its biome's slots (Godot: a few species per chunk), turned by the cell:
+                // the species stand in stands, not as an even mix
+                int baseSlot = (int)((uint)(ck.x * 73856093 ^ ck.y * 19349663 ^ (t.bush ? 0x5bd1e995 : 0)) % 32u);
+                int ki = slots[(baseSlot + (t.variant % 6) * 5) & 31];
+                var kind = _kinds[ki];
                 if (!cells.TryGetValue(ck, out var c))
                     cells[ck] = c = new Cell { centre = new Vector3((ck.x + 0.5f) * cell, p.y, (ck.y + 0.5f) * cell), by = new List<Inst>[nk] };
                 // leaning part way with the ground (as a tuft grows: grass half, bushes a quarter)

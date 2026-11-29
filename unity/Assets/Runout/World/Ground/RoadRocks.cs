@@ -141,7 +141,7 @@ namespace Runout.World
                 double patch = 0.35 + 0.9 * Sm(-0.3, 0.3, f.n(x - 517, z + 233, I38));
                 double peak = 1.0 - 0.75 * Sm(0.3, 3.5, o);
                 if (r > 0.55 * patch * peak) continue;
-                if (f.jump_mask(x, z) > 0.05) continue;
+                if (f.keep_out(x, z) > 0.05) continue;
                 double h = Spot(f, x, z, TerrainField.WATER + 0.3);
                 if (double.IsNaN(h)) continue;
                 f.biome(x, z);
@@ -186,7 +186,7 @@ namespace Runout.World
                 double peak = 1.0 - 0.7 * Sm(1.4, 3.5, o);
                 if (r > 1.4 * patch * peak) continue;
                 if (f.trail(x, z) > 0.02) continue;
-                if (f.jump_mask(x, z) > 0.0) continue;
+                if (f.keep_out(x, z) > 0.0) continue;
                 double h = Spot(f, x, z, TerrainField.WATER + 0.4);
                 if (double.IsNaN(h)) continue;
                 double big = 0.6 + rn.next() * rn.next() * 1.1 * (0.4 + 0.6 * Sm(0.8, 1.8, o));
@@ -216,7 +216,7 @@ namespace Runout.World
                     double a = rn.next() * 6.28, d = big * (0.55 + rn.next() * 0.55);
                     double bx = x + Math.Cos(a) * d, bz = z + Math.Sin(a) * d;
                     f.query(bx, bz);
-                    if (f.q_d - f.q_w < 0.6 || f.trail(bx, bz) > 0.02 || f.jump_mask(bx, bz) > 0.0) continue;
+                    if (f.q_d - f.q_w < 0.6 || f.trail(bx, bz) > 0.02 || f.keep_out(bx, bz) > 0.0) continue;
                     double hb = Spot(f, bx, bz, TerrainField.WATER + 0.4);
                     if (double.IsNaN(hb)) continue;
                     double bsc = big * (0.25 + rn.next() * 0.4);
