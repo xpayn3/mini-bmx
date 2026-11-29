@@ -645,6 +645,14 @@ namespace Runout.Sim
 		public double whip_load = 0.0;   // -1..1: the whip wound up into the lip ahead (signed like the stick)
 		public double _whip_in = 0.0;   // this flight's whip load
 		double _air_raw_x = 0.0;
+		// MOMENTUM AIR CONTROL (airRate, 2026-11-29; user: "stiff, locked, not like other games"): the right stick is a
+		// torque on the bike's rotation, not a target angle. Held = it spins up to airPitchRate / airRollRate, let go = it
+		// carries on and slows by airPitchCarry / airRollCarry (no spring pulling it back to the body). Once the player has
+		// touched the stick in a flight (_air_touch) the hands-off float / landing aim stay out of it, except airLandAssist
+		// in the last airAssistTime s. BMX_OLD_AIRRATE=1 = the old target-angle springs.
+		public bool _OLD_AIRRATE = Env.raw("BMX_OLD_AIRRATE") != "";
+		public bool _air_touch = false;
+		double _air_raw_y = 0.0;
 		double _aflick_t = 0.0, _whip_on = 0.0, _whip_k = 0.0, _whip_tm = 0.0; bool _aflick_armed = false;
 		const double TAP_MAX_T = 0.3, WHIP_PULSE_T = 0.4;   // s: a tap is out and back within TAP_MAX_T; its whip lasts WHIP_PULSE_T
 		bool _tap_on = false; double _tap_side = 0.0;   // (the air whip's flick)
@@ -1486,6 +1494,7 @@ namespace Runout.Sim
 				air_lock_a = absf(steer_input) > 0.1;
 				_lock_a0 = steer_input;
 				_air_own = 0.0;
+				_air_touch = false;
 			}
 			else
 			{
@@ -1503,6 +1512,7 @@ namespace Runout.Sim
 					used = maxf(used, absf(throttle - brake_k));
 				}
 				_air_own = (used > 0.15 ? 1.0 : maxf(0.0, _air_own - 2.5 * dt));
+				if (used > 0.25) _air_touch = true;
 			}
 			air_help = (air ? maxf(T.get("airAssist", 0.6), (test_rider ? TEST_ASSIST : 0.0)) * (1.0 - _air_own) : 0.0);
 			double lean_in = 0.0;
@@ -1528,7 +1538,7 @@ namespace Runout.Sim
 				if (!_OLD_SPIN)
 				{
 					double wound = maxf(0.0, _spin_in * signf(yaw_edge_s));
-					y_t *= lerpf(SPIN_AIR_ONLY, 1.0, wound) / maxf(air_inertia, 0.5);
+					y_t *= lerpf((_OLD_AIRRATE ? SPIN_AIR_ONLY : T.get("airSpinFromAir", 0.35)), 1.0, wound) / maxf(air_inertia, 0.5);
 				}
 				if (absf(flick_in) < 0.815 && land_prep > 0.2)
 				{
@@ -1557,6 +1567,7 @@ namespace Runout.Sim
 			{
 				stick_raw = V2.ZERO;
 			}
+			_air_raw_y = stick_raw.y;
 			_air_raw_x = stick_raw.x;   // (the whip's flick is read off this: the eased stick takes ~0.3 s, no flick shows in it)
 			air_stick += (stick_raw - air_stick) * (1.0 - exp(-dt * T.get("stickAirEase", 3.5)));
 			if (!air)
@@ -2781,11 +2792,34 @@ namespace Runout.Sim
 				double am = lerpf(T.get("airRollAccel", 40.0), 90.0, land_st);   // (a rider snaps it upright for the landing harder than he lays it over)
 				acc_l = clampf(acc_l, -am, am);
 			}
+			double ar_r = (air && !_OLD_AIRRATE ? clampf(T.get("airRate", 1.0), 0.0, 1.0) : 0.0);
+			bool roll_rate = ar_r > 0.0 && _air_touch;
+			if (roll_rate)   // (momentum air control: the stick rolls the bike, it carries on when let go)
+			{
+				double sx = clampf(_air_raw_x / 0.9, -1.0, 1.0);
+				double r_max = T.get("airRollSpin", 4.0);
+				double acc_r;
+				if (absf(sx) > 0.1)
+				{
+					double want = sx * r_max;
+					acc_r = clampf((want - lean_v) * 14.0, -T.get("airRollTorque", 18.0), T.get("airRollTorque", 18.0));
+				}
+				else
+				{
+					acc_r = -lean_v * T.get("airRollCarry", 1.0);
+				}
+				acc_l = lerpf(acc_l, acc_r, ar_r * (1.0 - land_st));
+			}
 			lean_v += acc_l * dt;
-			if (air && !_OLD_AIRMOMENTUM)
+			if (air && !_OLD_AIRMOMENTUM && !roll_rate)
 			{
 				double rm = lerpf(T.get("airRollRate", 3.5), 6.0, land_st);
 				lean_v = rm * tanh(lean_v / rm);
+			}
+			if (roll_rate)   // (laid flat is as far as it goes: no barrel rolls on a bike)
+			{
+				double lmax = T.get("airRollMax", 1.3);
+				if (absf(lean) >= lmax && lean_v * lean > 0.0) lean_v = 0.0;
 			}
 			lean_err = 0.0;
 			if (!air)
@@ -3884,7 +3918,8 @@ namespace Runout.Sim
 						air_w *= air_inertia / I_new;
 						air_inertia = I_new;
 						double arc = T.f("airArcade");
-						if (arc > 0.0)
+						bool rate_own = !_OLD_AIRRATE && _air_touch && T.get("airRate", 1.0) > 0.0;
+						if (arc > 0.0 && !rate_own)
 						{
 							if (absf(flip_in) > 0.05)
 							{
@@ -3911,6 +3946,32 @@ namespace Runout.Sim
 							{
 								air_w *= 1.0 - minf(1.0, T.f("airSpinStop") * h) * arc;
 							}
+						}
+						// momentum air control (see _air_touch): the stick spins the bike up / down, it carries on when let go
+						double ar = (_OLD_AIRRATE ? 0.0 : clampf(T.get("airRate", 1.0), 0.0, 1.0));
+						bool rate_on = ar > 0.0 && _air_touch;
+						if (ar > 0.0)
+						{
+							double sy = clampf(_air_raw_y / 0.9, -1.0, 1.0);   // (+ = nose up; raw stick, the eased one lags ~0.3 s)
+							double r_max = T.get("airPitchRate", 4.0) / maxf(air_inertia, 0.5);   // (tucked: turns quicker)
+							double w_rate;
+							if (absf(sy) > 0.1)
+							{
+								double want = sy * r_max;
+								double thr = maxf(0.0, _flip_in * signf(sy));   // (a flip thrown at the lip and held: it comes round in time)
+								if (thr > 0.3 && absf(sy) > 0.5 && !is_nan(_land_pitch) && _land_t > 0.05)
+								{
+									double left = TAU - absf(flip_acc);
+									if (left > 0.35) want = signf(want) * minf(FLIP_RATE_MAX, maxf(absf(want), left / maxf(_land_t, 0.12) * 1.05));
+								}
+								double acc = T.get("airPitchAccel", 8.0) * (signf(want - air_w) * signf(air_w) < 0.0 ? T.get("airPitchBrake", 1.8) : 1.0);
+								w_rate = move_toward(air_w, want, acc * h);
+							}
+							else
+							{
+								w_rate = air_w * (1.0 - minf(1.0, T.get("airPitchCarry", 1.0) * h));
+							}
+							if (rate_on) air_w = lerpf(air_w, w_rate, ar);
 						}
 						double float_k = (_OLD_AIRFLOAT ? 0.0 : T.get("airFloat", 1.0));
 						double tgt = 0.0;
@@ -3974,11 +4035,26 @@ namespace Runout.Sim
 						}
 						double scoop = (_OLD_LIPLOAD ? 0.0 : SCOOP_TILT * (1.0 - _air_own));
 						tgt = clampf(tgt, -T.f("airTilt") - scoop, T.f("airTilt"));
-						double st_t = T.get("stickAirTilt", 0.55);
+						double st_t = T.get("stickAirTilt", 0.55) * (1.0 - (rate_on ? ar : 0.0));
+						if (rate_on)
+						{
+							// player's flight: no spring back to the body. In the last airAssistTime s, hands off, the rider
+							// puts it on the landing by airLandAssist (the aim from above with its full strength)
+							double win = (!is_nan(_land_pitch) && _land_t > 0.0 ? smooth01((T.get("airAssistTime", 0.4) - _land_t) / 0.2) : land_prep);
+							double hold_free = absf(_air_raw_y) > 0.1 ? 0.0 : 1.0;
+							double ak = win * T.get("airLandAssist", 0.5) * hold_free;
+							double hh2 = maxf(0.0, y - _g_y);
+							double tg2 = (vy + sqrt(vy * vy + 2 * G * hh2)) / G;
+							double aim2 = (is_nan(_land_pitch) ? _g_pitch : _land_pitch);
+							double need2 = wrapf(aim2 - (pitch - air_tilt + air_w * minf(tg2, 1.0)), -PI, PI);
+							tgt = lerpf(tgt, lerpf(air_tilt, need2, ak), ar);
+							if (ak > 0.01) air_w *= 1.0 - minf(1.0, 4.0 * ak * h);   // (the assist also stops the turn it puts right)
+							kt_base = lerpf(kt_base, lerpf(6.0, 45.0, ak), ar);
+						}
 						tgt += air_stick.y * st_t;
 						double t_lim = T.f("airTilt") + absf(air_stick.y) * st_t;
 						double soft = clampf(air_stick.length() * 3.0 + absf(edge_s) * 2.0, 0.0, 1.0);
-						double kt = lerpf(kt_base, 50.0, soft);
+						double kt = lerpf(kt_base, 50.0, soft * (rate_on ? 1.0 - ar : 1.0));
 						if (pro_flight && !_OLD_PULLUP)   // (a pull on the bars, and putting it down for the landing: quick, the whole body)
 						{
 							kt = maxf(kt, lerpf(55.0, 90.0, maxf(_pull_k, land_prep)));

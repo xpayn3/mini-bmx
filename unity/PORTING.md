@@ -147,6 +147,17 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       landing (it snapped off with air_st). (5) The rider's ~30 pose inputs read from the sim are blended between the last two
       physics steps like the bike (RiderView `_ip`, BikeDraw calls `SnapPrev` before each step): head shake vs the bike in the
       air median 17 -> 11, p90 59 -> 36 m/s2. `BMX_OLD_AIRMOMENTUM` / `BMX_OLD_AIRSTYLE` = before; AirTests `interp=0`.
+      **Momentum air control** (2026-11-29, user: "stiff, locked, not like other games"). Found the lock: the right stick only set a
+      TARGET angle of the bike against the body (clamped to airTilt + stickAirTilt, chased by a spring capped at airTiltRate 2.2 rad/s),
+      the shared spin `air_w` was damped to 0 every step (airSpinStop 3 /s), spins / flips from the air were OFF (SPIN_AIR_ONLY /
+      FLIP_AIR_ONLY 0) and the hands-off landing aim took over 0.4 s after the stick let go: full stick back for a whole flight turned
+      the bike 36 deg. Now (`airRate` 1, `BMX_OLD_AIRRATE=1` = before) the stick is a torque on the rotation, like MX vs ATV /
+      Descenders: held it spins up (`airPitchAccel` 8 rad/s2 to `airPitchRate` 4 rad/s, faster tucked; reversing x`airPitchBrake`),
+      let go it carries on and slows by `airPitchCarry` /s; roll the same (`airRollSpin`, `airRollTorque`, `airRollCarry`, up to
+      `airRollMax`). Once the stick was used in a flight the float / landing aim stay out except `airLandAssist` 0.5 in the last
+      `airAssistTime` 0.4 s (stick let go); untouched flights float as before. `airSpinFromAir` 0.35 = flat spins from the air alone.
+      All in the P panel, group **Air control**. SimTests `AIR_ONLY=1` (`AirCheck`): stick held back a whole flight 36 -> 113 deg,
+      a 0.15 s tap 10 -> 31 deg and it keeps turning. Not ridden by the user yet.
       **Side camera**: C cycles Trail -> Chase -> Side (square to the travel, `sideDist` 7 m, `sideHeight`, `sideFov`).
       Not done: the research's full model (system angular momentum per axis, flips as momentum from the lip + tuck), the
       bike landing on a bump (user: "ignores it": not looked at yet). Slow jumps (below 7.5 .. 11.5 m/s): tall approach on
