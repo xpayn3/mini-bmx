@@ -298,6 +298,18 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       more of the user's Megascans zips are in Downloads). Tests `GrassTests` (shots scene world + Green Hills) and
       `GrassPerf` (drawn / placed only / none: run in the editor, Tools/run_in_editor.ps1 -Filter GrassPerf, with no other
       Unity playing). Not done: wind (needs our grass shader), bush colliders.
+- [x] **Dust, grit + clods off the tyres** (2026-11-29, Godot's smoke sim ported, same numbers / look): `Game/Fx/SmokeSim.cs` +
+      `Resources/Smoke/SmokeSim.compute` = the 128 x 32 x 128 (0.2 m) ground-following air grid (advect, curl noise, vorticity
+      confinement, red-black pressure, light volume, occupancy), box corner kept in absolute metres (floating-origin safe), heights
+      from the ride's IGround. Drawn by `Game/Fx/SmokePass.cs`, an HDRP custom pass before post: eye depth copy, half-res raymarch +
+      temporal (`SmokeMarch.compute`), depth-aware composite pre-exposed (`SmokeDraw.shader`); sun = HDRP lux / PI, sky = the
+      ambient probe (else a share of the sun). Grit + Godot's dirt clods = one GPU particle buffer (`Grit.cs`, `Grit.compute`,
+      `GritDraw.shader`) carried by the sim's air, flung by `GritSpray` (port of GritSprayCs). `RideDust.cs` = ride_dust.gd + the
+      dust parts of game.gd (tyre patches, the bike / wheels as solids, landings, rock bursts, fence smashes, ragdoll / sliding
+      bike in a crash), fed from `IRideHost.ride_fx` / `on_landing` / `burst` / `smash`; the Dust tab's `dust*` sliders drive it.
+      HDRP's buffers: pixel row 0 = the BOTTOM of the screen (the ray in the march / composite). Test `Tools/run_in_editor.ps1
+      -Filter DustTests` (dust_*.png, DUSTTEST lines; Temp/dust_test.txt "secs kmh"). Not done: puddles damping the dust (no CPU
+      puddle_at yet), snow, the grains' motion vectors (TAA can smear fast grit), cloud shadows on the dust, GPU cost not measured.
 - Note: keep the project on a short path (D:\Runout): deep paths hit Windows' 260-character limit in HDRP's import.
 
 ## Commands

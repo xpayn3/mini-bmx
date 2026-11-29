@@ -160,6 +160,10 @@ namespace Runout.Game
                     };
                 };
             }
+            // dust (a real 3D smoke sim on the GPU), grit + clods off the tyres (Game/Fx/RideDust)
+            var rd = gameObject.GetComponent<RideDust>() ?? gameObject.AddComponent<RideDust>();
+            rd.Init(Sim, g, world, sh.drawer, Tune);
+            host.dust = rd;
             // the ride's procedural sound (Runout.Audio's synths)
             var ra = gameObject.GetComponent<RideAudio>() ?? gameObject.AddComponent<RideAudio>();
             ra.sim = Sim;
