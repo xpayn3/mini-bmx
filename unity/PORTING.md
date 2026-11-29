@@ -201,8 +201,7 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       the trigger stopped as hard as a full key). 40 km/h: 0.25 -> 40 m, 0.5 -> 22 m, 0.75 -> 15 m, full -> 10.6 m (grab); keys 13.9 m.
       **Ride-feel to-do (from the 2026-11-29 lock / double-code review, not done yet)**: steering lag ~0.2 s, four stages in series
       (steerEase -> barSpeed -> turnWeight -> lean spring + leanRate; user: "a little floaty", tunes it on the sliders for now, later);
-      right stick sideways barely visible on the ground (flickLean / flickSteer 0: the user's own MX vs ATV choice, kept); hard stops at
-      airRollMax / tw_lim (velocity zeroed); three time-to-landing predictors (_land_t, _time_to_ground, the flat formula); 3-4 smoothing
+      right stick sideways barely visible on the ground (flickLean / flickSteer 0: the user's own MX vs ATV choice, kept); three time-to-landing predictors (_land_t, _time_to_ground, the flat formula); 3-4 smoothing
       stages between sim and drawn rider (lean, air pitch); ~120 lines only behind _OLD_ switches + BikeSim.Body.cs (857, unused).
       **Rough ground** (done same day, `BMX_OLD_SKIPSTEER=1`): a front skip shorter than `frontSkipTime` 0.15 s keeps `frontSkipSteer`
       0.4 of the steering (it was cut to 0), light tyres let the lean answer at least `leanLightFloor` 0.3 (was 0.12). SimTests
@@ -210,6 +209,9 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       **One job for the stick sideways in the air** (done same day): in momentum mode it lays the bike over and turns it (the whip,
       `airYawRate`, 0 = a pure tabletop); the canned 0.4 s tap whip pulse is off (`airTapWhip` 1 = back); the stick's edge no longer
       adds a flat spin (momentum yaw replaces it), spins still wind up at the lip.
+      **Soft air limits** (done same day, `BMX_OLD_HARDSTOP=1`): the lay-over (airRollMax), hip twist (tw_lim) and bike-vs-body tilt
+      ease off within `airLimitSoft` 0.35 rad of their limit (`airLimitEase` 14 /s) instead of zeroing the speed at the wall: held
+      lay-over's stop 267 -> 132 rad/s2 (AirCheck leanhold), same 75 deg reached.
       **Side camera**: C cycles Trail -> Chase -> Side (square to the travel, `sideDist` 7 m, `sideHeight`, `sideFov`).
       Not done: the research's full model (system angular momentum per axis, flips as momentum from the lip + tuck), the
       bike landing on a bump (user: "ignores it": not looked at yet). Slow jumps (below 7.5 .. 11.5 m/s): tall approach on

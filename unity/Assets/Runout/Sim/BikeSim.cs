@@ -335,6 +335,19 @@ namespace Runout.Sim
 		public static bool _OLD_REFLEX = Env.raw("BMX_OLD_REFLEX") != "";
 		public static bool _OLD_OVERCOOK = Env.raw("BMX_OLD_OVERCOOK") != "";
 		public static bool _OLD_SKIPSTEER = Env.raw("BMX_OLD_SKIPSTEER") != "";
+		// (2026-11-29: the air limits (lay-over, hip twist, bike-vs-body tilt) stopped the move dead at the wall. Within airLimitSoft
+		// of a limit a move outward is eased off (airLimitEase /s), so it settles into it; the hard clamp stays as the last guard.
+		// BMX_OLD_HARDSTOP=1 = before)
+		public static bool _OLD_HARDSTOP = Env.raw("BMX_OLD_HARDSTOP") != "";
+		double _cushion(double x, double vel, double hi, double lo, double dt)
+		{
+			if (_OLD_HARDSTOP) return vel;
+			double band = maxf(0.01, T.get("airLimitSoft", 0.35));
+			double f = 0.0;
+			if (vel > 0.0) f = smooth01((x - (hi - band)) / band);
+			else if (vel < 0.0) f = smooth01((-x - (-lo - band)) / band);
+			return vel * (1.0 - minf(1.0, f * T.get("airLimitEase", 14.0) * dt));
+		}
 		public double _front_off_t = 0.0;   // how long the front wheel has been off the ground (on the ground riding)
 		public double _own_trouble = 0.0;
 		double _rfx_k() => _OLD_REFLEX ? 1.0 : 1.0 - clampf(T.get("reflexOwn", 1.0), 0.0, 1.0) * _own_trouble;
@@ -2821,6 +2834,7 @@ namespace Runout.Sim
 					double rm = T.get("airWhipRate", 6.0);
 					air_tw_v = rm * tanh(air_tw_v / rm);
 				}
+				air_tw_v = _cushion(air_tw, air_tw_v, tw_lim, -tw_lim, dt);
 				air_tw += air_tw_v * dt;
 				if (absf(air_tw) > tw_lim)
 				{
@@ -2933,6 +2947,7 @@ namespace Runout.Sim
 			if (roll_rate)   // (laid flat is as far as it goes: no barrel rolls on a bike)
 			{
 				double lmax = T.get("airRollMax", 1.3);
+				lean_v = _cushion(lean, lean_v, lmax, -lmax, dt);
 				if (absf(lean) >= lmax && lean_v * lean > 0.0) lean_v = 0.0;
 			}
 			lean_err = 0.0;
@@ -4186,8 +4201,9 @@ namespace Runout.Sim
 							double rm = T.get("airTiltRate", 2.2) * lerpf(1.0, 1.6, land_prep);
 							air_tilt_v = rm * tanh(air_tilt_v / rm);
 						}
-						air_tilt += air_tilt_v * h;
 						double t_lo = t_lim + scoop;
+						air_tilt_v = _cushion(air_tilt, air_tilt_v, t_lim, -t_lo, h);
+						air_tilt += air_tilt_v * h;
 						if (air_tilt > t_lim || air_tilt < -t_lo)
 						{
 							air_tilt = clampf(air_tilt, -t_lo, t_lim);

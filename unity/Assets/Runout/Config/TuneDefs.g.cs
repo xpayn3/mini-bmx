@@ -210,6 +210,8 @@ namespace Runout.Config
             new TuneRow("Air control", "airRollTorque", "How quickly the stick lays it over", 18.0, 2.0, 80.0, 0.5, "rad/s2"),
             new TuneRow("Air control", "airRollCarry", "Let go: how quickly the lay-over rotation dies away", 1.0, 0.0, 8.0, 0.05, "/s"),
             new TuneRow("Air control", "airRollMax", "Furthest it lays over", 1.3, 0.4, 1.57, 0.01, "rad"),
+            new TuneRow("Air control", "airLimitSoft", "Limits in the air (lay-over, hip twist, tilt): eased into over this last part (0 = a dead stop)", 0.35, 0.0, 0.6, 0.01, "rad"),
+            new TuneRow("Air control", "airLimitEase", "... how firmly it slows into the limit", 14.0, 2.0, 40.0, 0.5, "/s"),
             new TuneRow("Air control", "airYawRate", "Stick sideways turns rider + bike this fast at full push (the whip; 0 = a pure tabletop, laid over only)", 3.0, 0.5, 10.0, 0.1, "rad/s"),
             new TuneRow("Air control", "airTapWhip", "Old canned whip on a quick tap of the stick (1 = on; off: your push is the whip)", 0.0, 0.0, 1.0, 1.0, ""),
             new TuneRow("Air control", "airYawAccel", "How quickly the stick turns it", 8.0, 1.0, 40.0, 0.5, "rad/s2"),
