@@ -17,9 +17,13 @@ namespace Runout.Game
     /// water, a landing in it throws a ring. Added to every scene with a world, like RutView.
     public sealed class WaterView : MonoBehaviour
     {
-        const int N = 384;
-        const float CELL = 0.125f;                 // m: tyre-sized ripples, and 128 m floating-origin steps are whole cells
-        const float SPAN = N * CELL;               // 48 m
+        const int N = 512;
+        const float CELL = 0.0625f;                // m: 6 cm cells, a sharp V behind each tyre (was 12.5 cm); 128 m
+                                                   // floating-origin steps are still whole cells; c dt / dx = 0.48 (< 0.7)
+        const float SPAN = N * CELL;               // 32 m: the wake round the rider (the sponge eats it at the edge)
+        const WaterSurface.WaterDecalRegionResolution DECAL_RES = WaterSurface.WaterDecalRegionResolution.Resolution1024;
+                                                   // the decal region = the sim window, 3 cm a texel (was 64 m at 512: 12.5 cm,
+                                                   // which blurred the wake whatever the sim did)
         const float STEP_DT = 1f / 60f;
         const int MAX_STEPS = 2;
         const int MAX_SRC = 32;
@@ -27,6 +31,10 @@ namespace Runout.Game
         const float DAMP = 0.9f;                   // /s
         const float IDLE_STOP = 9f;                // s with nothing pushed: the water has settled, stop stepping
         const float REACH = 140f;                  // m: ground under the water level this close = the lake is drawn
+        const float REACH_OFF = 230f;              // m: ... and it goes again only once none is this close (hysteresis:
+                                                   // riding a shore the 20 m grid caught / missed low spots every scan, the
+                                                   // surface flipped on / off every 1-2 s and each switch cost HDRP a big hitch)
+        const float OFF_HOLD = 8f;                 // s: and only after this long of dry scans in a row
         const float SHEET = 2048f;                 // m: the water sheet's side, centred on the rider. Not HDRP's infinite ocean:
                                                    // from water level that ran on past the streamed land (~2.5 km) as a sea
         const float SHEET_SNAP = 128f;             // m: it moves in whole world tiles (the floating origin's step)
@@ -57,6 +65,7 @@ namespace Runout.Game
         bool _prevAir, _ccSet;
         double _prevVy;
         int _scanRow = -1; bool _scanWet;
+        float _dryFor;
 
         static readonly int WakeA = Shader.PropertyToID("_WakeA"), WakeB = Shader.PropertyToID("_WakeB"), WakeC = Shader.PropertyToID("_WakeC"),
             WakeSrc = Shader.PropertyToID("_WakeSrc"), WakeTex = Shader.PropertyToID("_WakeTex"), WakeMap = Shader.PropertyToID("_WakeMap"),
@@ -100,33 +109,53 @@ namespace Runout.Game
             s.surfaceType = WaterSurfaceType.OceanSeaLake;
             s.geometryType = WaterGeometryType.Quad;
             go.transform.localScale = new Vector3(SHEET, 1f, SHEET);
-            // a lake, not the sea: a faint swell, wind ripples
-            s.repetitionSize = 250f;   // (HDRP's smallest swell patch)
-            s.largeWindSpeed = 6f;
-            s.largeChaos = 0.7f;
+            // a still lake (user: no waves): no swell at all, only a faint breath of ripples, the wake is the motion
+            s.repetitionSize = 250f;
+            s.largeWindSpeed = 0.5f;
+            s.largeChaos = 0.9f;
+            s.largeBand0Multiplier = 0f;
+            s.largeBand1Multiplier = 0f;
             s.ripples = true;
-            s.ripplesWindSpeed = 5f;
-            s.ripplesChaos = 0.85f;
+            s.ripplesWindSpeed = 1.2f;   // catspaws: the sky's reflection just wobbles, the surface reads flat
+            s.ripplesChaos = 0.95f;
+            s.ripplesFadeStart = 30f;
+            s.ripplesFadeDistance = 150f;
             s.timeMultiplier = 1f;
-            // look: clear water over the lake bed, greenish deep
-            s.refractionColor = new Color(0.10f, 0.42f, 0.46f);
-            s.maxRefractionDistance = 0.8f;
-            s.absorptionDistance = 3.5f;
-            s.scatteringColor = new Color(0.02f, 0.17f, 0.15f);
-            s.ambientScattering = 0.15f;
+            // look: a real lake: a near-mirror (still water reflects the sky + shore sharply), dark tea-green body,
+            // you see the bed only in the shallows, no wave-tip glow (that's the sea)
+            s.startSmoothness = 0.985f;
+            s.endSmoothness = 0.96f;
+            s.smoothnessFadeStart = 150f;
+            s.smoothnessFadeDistance = 600f;
+            s.refractionColor = new Color(0.18f, 0.30f, 0.22f);
+            s.maxRefractionDistance = 0.6f;
+            s.absorptionDistance = 2.2f;
+            s.scatteringColor = new Color(0.025f, 0.065f, 0.045f);
+            s.ambientScattering = 0.06f;
+            s.heightScattering = 0f;
+            s.displacementScattering = 0f;
+            s.directLightTipScattering = 0.05f;
+            s.directLightBodyScattering = 0.15f;
+            // caustics from the ripples only (the swell bands are off), faint, cheapest map
             s.caustics = true;
-            s.causticsIntensity = 0.35f;
-            s.virtualPlaneDistance = 2.5f;
+            s.causticsBand = 2;
+            s.causticsResolution = WaterSurface.WaterCausticsResolution.Caustics256;
+            s.causticsIntensity = 0.25f;
+            s.virtualPlaneDistance = 1.5f;
+            // vertices only where the wake can be seen: tessellated near, flat (cheap) further out
             s.tessellation = true;
-            s.tessellationFactorFadeStart = 60f;
-            s.tessellationFactorFadeRange = 400f;
-            // the wake goes in through the decal region round it
+            s.maxTessellationFactor = 3f;
+            s.tessellationFactorFadeStart = 12f;
+            s.tessellationFactorFadeRange = 50f;
+            // the wake goes in through the decal region round it; no wind foam on a lake (only the wake's own)
             s.deformation = true;
-            s.deformationRes = WaterSurface.WaterDecalRegionResolution.Resolution512;
+            s.deformationRes = DECAL_RES;
             s.foam = true;
-            s.foamResolution = WaterSurface.WaterDecalRegionResolution.Resolution512;
-            s.foamColor = new Color(0.92f, 0.95f, 0.95f);
-            s.decalRegionSize = new Vector2(64f, 64f);
+            s.foamResolution = DECAL_RES;
+            s.simulationFoamAmount = 0f;
+            s.foamSmoothness = 0.5f;
+            s.foamColor = new Color(0.88f, 0.90f, 0.88f);
+            s.decalRegionSize = new Vector2(SPAN, SPAN);
             Surface = s;
 
             _wakeMat = new Material(Resources.Load<Shader>("Water/WaterWake")) { hideFlags = HideFlags.DontSave };
@@ -219,8 +248,9 @@ namespace Runout.Game
                 }
                 else if (down && va > 0.7)
                 {
-                    float wpush = Mathf.Clamp((float)va / 10f, 0f, 1.4f) * 14f * (float)FixedStepper.Dt * (w == 0 ? 0.8f : 1f);
-                    SplashSim(x, TerrainField.WATER, z, wpush * push, w == 0 ? 0.28f : 0.3f);
+                    // a tyre-sized push (was 0.28-0.3 m, set by the old 12.5 cm cells), twice as hard: about the same water moved
+                    float wpush = Mathf.Clamp((float)va / 10f, 0f, 1.4f) * 28f * (float)FixedStepper.Dt * (w == 0 ? 0.8f : 1f);
+                    SplashSim(x, TerrainField.WATER, z, wpush * push, w == 0 ? 0.18f : 0.2f);
                 }
             }
             _prevAir = st.air;
@@ -285,14 +315,22 @@ namespace Runout.Game
                 _scanRow = 0; _scanWet = false;
             }
             var fld = _world.Field;
-            double step = 2.0 * REACH / (G - 1), z = _sim.z - REACH + _scanRow * step;
-            for (int i = 0; i < G && !_scanWet; i++)
-                if (fld.height(_sim.x - REACH + i * step, z) < TerrainField.WATER + 0.05) _scanWet = true;
-            if (_scanWet || ++_scanRow >= G)
+            // drawn: look out to REACH_OFF (stays on); dry: REACH (comes on). A bigger grid, same 20-ish m spacing.
+            double r = Wet ? REACH_OFF : REACH;
+            int gn = Wet ? 23 : G;
+            double step = 2.0 * r / (gn - 1), z = _sim.z - r + _scanRow * step;
+            for (int i = 0; i < gn && !_scanWet; i++)
+                if (fld.height(_sim.x - r + i * step, z) < TerrainField.WATER + 0.05) _scanWet = true;
+            if (_scanWet || ++_scanRow >= gn)
             {
                 // under the bike itself (a lake smaller than the grid) counts too
                 if (!_scanWet && fld.height(_sim.x, _sim.z) < TerrainField.WATER + 0.05) _scanWet = true;
-                SetWet(_scanWet);
+                if (_scanWet) { _dryFor = 0f; SetWet(true); }
+                else
+                {
+                    _dryFor += 0.5f + gn * Time.deltaTime;   // the wait + the rows this scan took
+                    if (_dryFor >= OFF_HOLD) SetWet(false);
+                }
                 _scanRow = -1; _check = 0.5f;
             }
         }
