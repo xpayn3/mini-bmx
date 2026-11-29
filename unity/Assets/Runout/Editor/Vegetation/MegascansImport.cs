@@ -46,17 +46,36 @@ namespace Runout.EditorTools
         public static void Run()
         {
             if (!AssetDatabase.IsValidFolder(Root)) { Debug.LogError("MEGASCANS no " + Root + ": run unity/Tools/pack_megascans.py first"); return; }
-            var assets = AssetDatabase.GetSubFolders(Root).Where(f => !Path.GetFileName(f).StartsWith("_")).ToList();
+            // only what pack_megascans.py made (a col.png): the land's own terrain layers live here too (Grass, Forest,
+            // Mud...: Editor/TerrainLayers.cs) and must keep their import settings
+            var assets = AssetDatabase.GetSubFolders(Root).Where(f => !Path.GetFileName(f).StartsWith("_") && File.Exists(f + "/col.png")).ToList();
             SetImporters(assets);
             if (!AssetDatabase.IsValidFolder(PrefabDir)) AssetDatabase.CreateFolder(Root, "_Prefabs");
             int prefabs = 0;
+            _made.Clear(); _details.Clear();
             foreach (var dir in assets)
             {
                 try { prefabs += ImportAsset(dir); }
                 catch (Exception e) { Debug.LogError("MEGASCANS " + dir + ": " + e); }
             }
+            WriteSet();
             AssetDatabase.SaveAssets();
-            Debug.Log($"MEGASCANS done: {assets.Count} assets, {prefabs} prefabs");
+            Debug.Log($"MEGASCANS done: {assets.Count} assets, {prefabs} prefabs, {_details.Count} grass details");
+        }
+
+        static readonly List<string> _made = new List<string>(), _details = new List<string>();
+
+        /// the runtime list (Resources: the world loads it; gitignored with the scans)
+        static void WriteSet()
+        {
+            string dir = PrefabDir + "/Resources";
+            if (!AssetDatabase.IsValidFolder(dir)) AssetDatabase.CreateFolder(PrefabDir, "Resources");
+            string path = dir + "/" + Runout.Game.Vegetation.ScanPlantSet.PATH + ".asset";
+            var set = AssetDatabase.LoadAssetAtPath<Runout.Game.Vegetation.ScanPlantSet>(path);
+            if (set == null) { set = ScriptableObject.CreateInstance<Runout.Game.Vegetation.ScanPlantSet>(); AssetDatabase.CreateAsset(set, path); }
+            set.prefabs = _made.Select(AssetDatabase.LoadAssetAtPath<GameObject>).Where(g => g != null).ToArray();
+            set.grassDetails = _details.Select(AssetDatabase.LoadAssetAtPath<GameObject>).Where(g => g != null).ToArray();
+            EditorUtility.SetDirty(set);
         }
 
         // ---------------------------------------------------------------- import settings
@@ -177,6 +196,8 @@ namespace Runout.EditorTools
             foreach (var g in parts.GroupBy(p => p.variant).OrderBy(g => g.Key))
             {
                 MakePrefab($"{PrefabDir}/{asset}_{g.Key}.prefab", asset, kind, g.ToList(), main, bill);
+                _made.Add($"{PrefabDir}/{asset}_{g.Key}.prefab");
+                if (kind == Kind.Grass) MakeGrassDetail(dir, $"{asset}_{g.Key}", asset, g.ToList(), main);
                 made++;
             }
             Debug.Log($"MEGASCANS {asset} ({kind}): {made} variants, LODs {string.Join(",", parts.Select(p => p.lod).Distinct().OrderBy(x => x))}" +
@@ -349,6 +370,44 @@ namespace Runout.EditorTools
                 PrefabUtility.SaveAsPrefabAsset(root, path);
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        /// a grass variant for Unity's terrain details (WorldStreamer): its LOD1 (LOD0 when there's none) as ONE mesh in
+        /// metres, pivot on its base centre, on a prefab root with just a MeshFilter + MeshRenderer (what the instanced detail
+        /// renderer takes). The detail system has no LOD steps: it thins the tufts out with distance instead.
+        static void MakeGrassDetail(string dir, string name, string asset, List<Part> parts, Material main)
+        {
+            var real = parts.Where(p => !p.billboard).ToList();
+            if (real.Count == 0) return;
+            int lod = real.Any(p => p.lod == 1) ? 1 : real.Min(p => p.lod);
+            var use = real.Where(p => p.lod == lod).ToList();
+            var b0 = Bounds(real.Where(p => p.lod == real.Min(q => q.lod)));
+            var shift = new Vector3(-b0.center.x, 0f, -b0.center.z);
+            if (new Vector2(shift.x, shift.z).magnitude < 0.25f) shift = Vector3.zero;
+            var ci = use.Select(p => new CombineInstance { mesh = p.mesh, transform = Matrix4x4.Translate(shift) * p.local }).ToArray();
+            string mpath = $"{dir}/{name}_detail.asset";
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(mpath);
+            bool fresh = mesh == null;
+            if (fresh) mesh = new Mesh();
+            mesh.Clear();
+            mesh.indexFormat = IndexFormat.UInt32;
+            mesh.CombineMeshes(ci, true, true);
+            mesh.name = name + "_detail";
+            mesh.RecalculateBounds();
+            if (fresh) AssetDatabase.CreateAsset(mesh, mpath); else EditorUtility.SetDirty(mesh);
+            var root = new GameObject(name + "_Detail");
+            try
+            {
+                root.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var r = root.AddComponent<MeshRenderer>();
+                r.sharedMaterial = main;
+                r.shadowCastingMode = ShadowCastingMode.Off;
+                string ppath = $"{PrefabDir}/{name}_Detail.prefab";
+                PrefabUtility.SaveAsPrefabAsset(root, ppath);
+                _details.Add(ppath);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+            Debug.Log($"MEGASCANS {name} grass detail: LOD{lod}, {mesh.triangles.Length / 3} tris, {mesh.bounds.size.x:0.00} x {mesh.bounds.size.y:0.00} m");
         }
 
         static Bounds Bounds(IEnumerable<Part> parts)
