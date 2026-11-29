@@ -5,12 +5,13 @@ using UnityEngine.UIElements;
 
 namespace Runout.Game
 {
-    /// The main menu (Scenes/Menu.unity): a plain 2D screen, no 3D world behind it. Title: RIDE / QUIT. RIDE = the ride
+    /// The main menu (Scenes/Menu.unity): a plain 2D screen, no 3D world behind it. Title: RIDE / GARAGE / SHOP / QUIT.
+    /// GARAGE = Scenes/Garage.unity (Garage: the workshop with the bike on show), SHOP = Scenes/Shop.unity (the studio). RIDE = the ride
     /// setup: the world's seed (A / Enter = a new random one, or type the digits), biome and the route style (Godot's
     /// ROUTE step: RouteStyle.BIOMES + the four sliders), then GO builds that world (RideSetup -> Scenes/World.unity).
     public sealed class MainMenu : MenuUi
     {
-        public string rideScene = "World";
+        public string rideScene = "World", garageScene = "Garage", shopScene = "Shop";
 
         enum Page { Title, Setup }
         Page _page;
@@ -68,6 +69,8 @@ namespace Runout.Game
             _typing = false;
             NewPage(_column);
             Button("RIDE", Setup);
+            Button("GARAGE", OpenGarage);
+            Button("SHOP", OpenShop);
             Button("QUIT", Quit);
             _hint.text = "↑ ↓  CHOOSE     ENTER / A  SELECT     ESC / B  QUIT";
             Refresh();
@@ -93,6 +96,9 @@ namespace Runout.Game
 
         static string Pct(float v) => Mathf.RoundToInt(v * 100f) + " %";
         static float Step(float v, int d, float s, float lo, float hi) => Mathf.Clamp(Mathf.Round((v + d * s) / s) * s, lo, hi);
+
+        void OpenGarage() => SceneManager.LoadScene(garageScene);
+        void OpenShop() => SceneManager.LoadScene(shopScene);
 
         void Go()
         {

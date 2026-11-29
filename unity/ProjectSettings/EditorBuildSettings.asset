@@ -17,5 +17,11 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Runout/Scenes/World.unity
     guid: bdf5e45bc6625314fba17114f0525ddd
+  - enabled: 1
+    path: Assets/Runout/Scenes/Garage.unity
+    guid: 58b2083bceba4a01b8f9f881b8030eed
+  - enabled: 1
+    path: Assets/Runout/Scenes/Shop.unity
+    guid: 71b66f7bcc2143e7993c40109ec1b7a8
   m_configObjects: {}
   m_UseUCBPForAssetBundles: 0

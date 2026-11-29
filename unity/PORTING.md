@@ -439,6 +439,33 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       0.38): he comes up past standing (hips + `SMACK_LIFT` x the overshoot, ~6 cm after a 4 m drop, ~2 cm after 2 m, chest
       straighter), dips a little once more, settles in ~1 s. One landing fires the smack once (the sim's hit stays up until its
       verdict at ~0.4 s and re-fired it). Not seen in the editor yet (synthetic bike geometry in the check).
+- [x] **Garage** (2026-11-29, title menu > GARAGE -> `Scenes/Garage.unity`, `Game/Garage/`): Godot's workshop space rebuilt in code
+      for HDRP (`Garage.cs`): brick shed 14 x 12 m (Poly Haven brick + painted concrete, UVs in world metres), a roller door
+      behind the bike that rolls up on the first visit (the door motor recording), bench / pegboard / red cabinet / tyres, the
+      DH on show (BikeView dresses it), showroom camera (30 deg lens, drag / right stick orbit, wheel / triggers zoom, kept in
+      the room), RIDE / BACK. Light is HDRP's own, not Godot's: area lights (ceiling diffuser panel, two strips, a softbox
+      key, a warm rim), a low evening sun through the door with volumetric god rays (room dust = LocalVolumetricFog, fog
+      High + both denoisers), narrow auto exposure, SSGI / SSR / SSAO, a realtime reflection probe the size of the room.
+      Outside (`GarageOutside.cs`): a random 6 x 6 km Unity Terrain each visit (ridged noise mountains, the world's
+      Megascans grass / gravel / rock layers + snow) under the Kloofendal HDRI. Test `GarageTests` (Logs/garage_*.png).
+      Scene refs are loaded in the editor (OnValidate): move them to Resources / serialized refs before a build.
+      Not done: the customizer (paint, logos, wheels, bars, shocks, gears), the frame strip, pegboard props.
+- [x] **Shop** (2026-11-29, title menu > SHOP -> `Scenes/Shop.unity`, `Game/Garage/Shop.cs`): the bikes for sale in a high-key
+      product studio, HDRP's way: a white paper sweep (cyclorama), rectangle area softboxes (key 2.4 x 1.4 m, two tall strips,
+      a top scrim) + a backdrop glow + fill, fixed exposure (EV `fixedEv`), Neutral tonemapping, a realtime reflection probe; the
+      bike stands on the floor (no pedestal). Camera matched to the user's reference product shot: 38 mm, 2.7 m, from a little
+      below (pitch -4), the bike 41 deg off its drive-side profile (`bikeYaw` 221); every camera number is on the Shop
+      component (header Camera) and live in play mode. Four bikes (BMX, Nexo Fizz, RUNOUT DH, Yonder Tusk), each in its own
+      factory paint (a copy of BikePaint), prices as Godot's shop; the Fizz / Tusk glbs have no tyres (Godot's garage built
+      them), so they wear the DH's wheels (`borrowWheels`). The Goat DH (dhframe.glb) is out of the Unity game (user,
+      2026-11-29: its mesh shades badly). `ShopWallet` = money ($15,000 to start) + owned bikes in PlayerPrefs until saves are
+      ported. BUY = a reveal (lamps out, back one by one with a flicker, the name stamps on). Test `ShopTests` (Logs/shop_*.png).
+      Not done: parts for sale, owned bikes in the garage / ride, a purchase sound, the BMX's down tube logo lands half off.
+- [x] **Logos on bikes** (2026-11-29, `Game/Bike/BikeLogos.cs`): HDRP Decal Projectors parented to the wheels / frame (they spin
+      with the wheels, take the paint's and rubber's light): tyre walls (GRIPWELL in an arc top + bottom, the size between), a rim
+      sticker, the down tube logo both sides (upright, along BB -> head tube, a few cm above that line). Lettering drawn in code
+      (Barlow Condensed via GL into mipmapped render textures, cached). Shop + garage use it. Not done: a logo picker / import
+      (Godot's Logos tab), stickers on other tubes / fork legs, the ride's bike.
 - Note: keep the project on a short path (D:\Runout): deep paths hit Windows' 260-character limit in HDRP's import.
 
 ## Commands
