@@ -22,7 +22,7 @@ namespace Runout.Game
     /// in persistentDataPath/cache/grime (bump VER when the bake changes).
     public static class BikeGrimeBake
     {
-        public const int VER = 11;
+        public const int VER = 12;
         const float CAV_LEN = 0.06f;      // m: crevice rays
         const int CAV_RAYS = 12;
         const int SPRAY_ANGLES = 14;      // tread points per tyre (from the contact round the back to over the top)
@@ -93,7 +93,7 @@ namespace Runout.Game
             var sw = System.Diagnostics.Stopwatch.StartNew();
             int rays = 0, verts = 0;
             FlippedVerts = 0;
-            // a private physics scene with every bike part except the wheels (the spray starts on them)
+            // a private physics scene with every bike part (the spray starts 1 cm outside the tread)
             var scene = SceneManager.CreateScene("BikeGrimeBake_" + Guid.NewGuid().ToString("N"), new CreateSceneParameters(LocalPhysicsMode.Physics3D));
             var ps = scene.GetPhysicsScene();
             var made = new List<GameObject>();
@@ -104,7 +104,6 @@ namespace Runout.Game
                 foreach (var mf in bike.GetComponentsInChildren<MeshFilter>(true))
                 {
                     if (mf.sharedMesh == null || !mf.sharedMesh.isReadable) continue;
-                    if ((wf != null && mf.transform.IsChildOf(wf)) || (wr != null && mf.transform.IsChildOf(wr))) continue;
                     // the collider in world space (a mirrored part's lossyScale can't say how it is placed: glTFast
                     // mirrors x, the model is turned 180 deg), so the rays see exactly what is drawn
                     var src = mf.sharedMesh;
@@ -130,7 +129,15 @@ namespace Runout.Game
                 var sources = SpraySources(wheels, up, fwd);
                 foreach (var mf in todo)
                 {
-                    var cols = BakeMesh(mf, ps, sources, up, fwd, ground, ref rays);
+                    // a wheel's own parts spin: their dirt goes by how far out they are, not by where the spray goes
+                    int own = -1;
+                    for (int w = 0; w < wheels.Count; w++)
+                    {
+                        Transform wt = BikeRig.Find(bike, w == 0 ? "wheel_front" : "wheel_rear");
+                        if (wt != null && mf.transform.IsChildOf(wt)) own = w;
+                    }
+                    if (wheels.Count == 1 && own > 0) own = 0;
+                    var cols = BakeMesh(mf, ps, sources, up, fwd, ground, own >= 0 ? wheels[own] : (Wheel?)null, ref rays);
                     verts += cols.Length;
                     result[mf] = cols;
                     SaveCache(keys[mf], cols);
@@ -174,7 +181,7 @@ namespace Runout.Game
             return o;
         }
 
-        static Color32[] BakeMesh(MeshFilter mf, PhysicsScene ps, List<Src> src, Vector3 up, Vector3 fwd, float ground, ref int rayCount)
+        static Color32[] BakeMesh(MeshFilter mf, PhysicsScene ps, List<Src> src, Vector3 up, Vector3 fwd, float ground, Wheel? spin, ref int rayCount)
         {
             Mesh mesh = mf.sharedMesh;
             Vector3[] V = mesh.vertices, N = mesh.normals;
@@ -219,6 +226,7 @@ namespace Runout.Game
             var owner = new List<int>(); var weight = new List<float>();
             for (int i = 0; i < n; i++)
             {
+                if (spin.HasValue) break;   // (a wheel: radial, below)
                 Vector3 nn = Nw[i];
                 foreach (var s in src)
                 {
@@ -271,6 +279,15 @@ namespace Runout.Game
                 float sp = 1f - Mathf.Exp(-spray[i] * 5f);
                 float h = Vector3.Dot(P[i], up) - ground;
                 float low = 1f - Mathf.Clamp01(h / 0.95f);
+                if (spin.HasValue)
+                {
+                    // spinning: every part of the wheel passes the ground; the tyre and rim catch the most, the hub least
+                    var w = spin.Value;
+                    Vector3 d = P[i] - w.centre;
+                    float r = (d - w.axle * Vector3.Dot(d, w.axle)).magnitude / Mathf.Max(0.05f, w.radius);
+                    sp = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.45f, 0.95f, r));
+                    low = 0.35f + 0.5f * sp;
+                }
                 float under = Mathf.Clamp01(-Vector3.Dot(Nw[i], up));
                 float front = Mathf.Clamp01(Vector3.Dot(Nw[i], fwd));
                 float bmask = Mathf.Clamp01(0.55f * low * low + 0.3f * under + 0.15f * front);

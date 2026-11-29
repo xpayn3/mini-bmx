@@ -122,6 +122,39 @@ g["m_FragmentContext"]["m_Blocks"].append({"m_Id": coat["m_ObjectId"]})
 bid = {b["m_SerializedDescriptor"]: b["m_ObjectId"] for b in blocks}
 bid["SurfaceDescription.CoatMask"] = coat["m_ObjectId"]
 
+# the part's own look, per material (BikeGrime.cs copies them from its HDRP/Lit material): graph properties, so they sit
+# in the UnityPerMaterial constant buffer; RunoutBikeGrime.hlsl reads them by name (not declared there)
+def prop_common(kind, ver, name, ref):
+    return {"m_SGVersion": ver, "m_Type": "UnityEditor.ShaderGraph.Internal." + kind, "m_ObjectId": new_id(),
+            "m_Guid": {"m_GuidSerialized": str(uuid.uuid4())}, "m_Name": name, "m_DefaultRefNameVersion": 1,
+            "m_RefNameGeneratedByDisplayName": name, "m_DefaultReferenceName": ref, "m_OverrideReferenceName": ref,
+            "m_GeneratePropertyBlock": True, "m_UseCustomSlotLabel": False, "m_CustomSlotLabel": "", "m_DismissedVersion": 0,
+            "m_Precision": 0, "overrideHLSLDeclaration": False, "hlslDeclarationOverride": 0, "m_Hidden": False,
+            "m_PerRendererData": False, "m_customAttributes": []}
+
+
+def vec4_prop(name, ref, v):
+    o = prop_common("Vector4ShaderProperty", 1, name, ref)
+    o["m_Value"] = {"x": v[0], "y": v[1], "z": v[2], "w": v[3]}
+    return o
+
+
+def tex_prop(name, ref, default_type):
+    o = prop_common("Texture2DShaderProperty", 0, name, ref)
+    o.update({"m_Value": {"m_SerializedTexture": "", "m_Guid": ""}, "isMainTexture": False, "useTilingAndOffset": False,
+              "useTexelSize": False, "m_Modifiable": True, "m_DefaultType": default_type})
+    return o
+
+
+cat = [o for o in objs if o["m_Type"].endswith("CategoryData")]
+for pr in (vec4_prop("Base", "_GBase", (0.5, 0.5, 0.5, 0.0)), vec4_prop("Remap", "_GRemap", (0.0, 0.0, 0.5, 0.5)),
+           vec4_prop("Tile", "_GTile", (10.0, 0.0, 0.0, 0.0)), vec4_prop("Stick", "_GStick", (1.0, 1.0, 0.0, 0.0)),
+           tex_prop("Color Map", "_GColorMap", 0), tex_prop("Mask Map", "_GMaskMap", 0), tex_prop("Normal Map", "_GNormalMap", 3)):
+    objs.append(pr)
+    g["m_Properties"].append({"m_Id": pr["m_ObjectId"]})
+    if cat:
+        cat[0]["m_ChildObjectList"].append({"m_Id": pr["m_ObjectId"]})
+
 fin = [slot("Vector3MaterialSlot", 1, "Pos", False), slot("Vector3MaterialSlot", 2, "Nrm", False),
        slot("Vector4MaterialSlot", 3, "VC", False)]
 fout = [slot("Vector3MaterialSlot", 10, "BaseColor", True), slot("Vector3MaterialSlot", 11, "NormalOS", True),

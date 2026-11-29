@@ -1,8 +1,10 @@
-// The bike frame's paint with its dust and mud (RunoutBikeGrime.shadergraph = HDRP Lit (clear coat, object-space
+// Every bike part's material with its dust and mud (RunoutBikeGrime.shadergraph = HDRP Lit (clear coat, object-space
 // normal) + this Custom Function, built by Tools/build_bike_grime_graph.py). Godot did this as a see-through second pass
-// over the lit paint (grime_mud.gdshader); here the grime goes into the paint's own surface: colour, normal, smoothness,
+// over the lit paint (grime_mud.gdshader); here the grime goes into the part's own surface: colour, normal, smoothness,
 // metal and the clear coat, so mud kills the lacquer, dust mattes it and wet mud is glossy, all lit, shadowed and
-// reflected as one surface, one draw.
+// reflected as one surface, one draw. The part's own look is its HDRP/Lit material's, copied in by BikeGrime.cs as
+// per-material values (_G*): base colour, colour / mask / normal maps triplanar in the part's space (as RideLook.cs sets
+// them up), metal / smoothness remaps, clear coat; _GStick says how readily mud / dust stay on it (chrome less, tyres more).
 // Where dirt can gather is baked into the vertex colours (Game/Bike/BikeGrimeBake.cs): r spray off the tyres, g crevice,
 // b low / underside / forward, a sharp edge. How much there is comes from Game/Bike/BikeGrime.cs (globals, below).
 // Same rules as Godot: dust first, mud only once dusty or wet, the mud dries layer by layer (what was laid before
@@ -13,10 +15,13 @@
 float4 _RunoutGrime;          // x dust 0..1, y mud 0..1, z the mud level that has dried, w wet 0..1
 float4 _RunoutGrimeCol;       // rgb linear: the ground now (dust; fresh mud = x0.68), a = sand (paler, lumpier mud)
 float4 _RunoutGrimeColOld;    // rgb linear: the mud as it was laid (the dried layer), a = flaked off (0..1)
-float4 _RunoutPaint;          // rgb linear paint colour, a = clear coat
-float4 _RunoutPaintFlake;     // x metal min, y metal max, z smooth min, w smooth max (the flakes' mask remapped)
-float4 _RunoutGrimeView;      // x view (0 look, 1 masks r spray g crevice b low, 2 edges), y flakes / m, z wet scan tile m, w dry scan tile m
-TEXTURE2D(_RunoutPaintFlakes); // R metal, A gloss per flake (Editor/RideLook.cs FlakeMask)
+float4 _RunoutGrimeView;      // x view (0 look, 1 masks r spray g crevice b low, 2 edges), z wet scan tile m, w dry scan tile m
+// per material (BikeGrime.cs, from the part's HDRP/Lit material): graph properties, declared by the graph (UnityPerMaterial):
+//   _GBase   rgb linear base colour, a = clear coat mask
+//   _GRemap  metal min, max, smoothness min, max (over the mask map's R / A)
+//   _GTile   x tiles per metre, y normal map strength (0 = none), z 1 = has a colour map
+//   _GStick  x mud sticks, y dust sticks, z 1 = rubber (tyres: mud packs into the tread)
+//   _GColorMap, _GMaskMap (R metal, A smoothness), _GNormalMap (tangent space, RG or AG)
 TEXTURE2D(_RunoutMudWet);      // Poly Haven brown_mud_03: RG normal, B height, A brightness / mean x 0.5
 TEXTURE2D(_RunoutMudDry);      // Poly Haven mud_cracked_dry_03, same packing
 SAMPLER(sampler_RunoutMudWet);
@@ -53,6 +58,13 @@ float rbg_fbm(float3 p, float freq, float px)
     return s / w;
 }
 
+// a normal map's xy as imported (RG, or AG for DXT5nm: Unity's UnpackNormalmapRGorAG), scaled
+float2 rbg_unpack(float4 pk, float scale)
+{
+    pk.x *= pk.w;
+    return (pk.xy * 2.0 - 1.0) * scale;
+}
+
 float3 rbg_tri_w(float3 n)
 {
     float3 w = pow(abs(n), 4.0);
@@ -85,16 +97,27 @@ void RunoutBikeGrime_float(float3 Pos, float3 Nrm, float4 VC, out float3 BaseCol
     float px = max(length(fwidth(Pos)), 1e-5);    // m per pixel here
     float3 tw = rbg_tri_w(n);
 
-    // ---- the paint: pigment + metal flakes under the clear coat (Editor/RideLook.cs BikePaint) ----
-    float4 fl = rbg_tri(TEXTURE2D_ARGS(_RunoutPaintFlakes, sampler_RunoutMudWet), Pos, tw, 1.0 / max(_RunoutGrimeView.y, 1.0));
-    float3 col = _RunoutPaint.rgb;
-    float metal = lerp(_RunoutPaintFlake.x, _RunoutPaintFlake.y, fl.r);
-    float smooth = lerp(_RunoutPaintFlake.z, _RunoutPaintFlake.w, fl.a);
-    float coat = _RunoutPaint.a;
+    // ---- the part itself: its HDRP/Lit look (Editor/RideLook.cs), triplanar in its own space ----
+    float tileM = 1.0 / max(_GTile.x, 0.01);
+    float4 mk = rbg_tri(TEXTURE2D_ARGS(_GMaskMap, sampler_RunoutMudWet), Pos, tw, tileM);
+    float3 col = _GBase.rgb;
+    if (_GTile.z > 0.5) col *= rbg_tri(TEXTURE2D_ARGS(_GColorMap, sampler_RunoutMudWet), Pos, tw, tileM).rgb;
+    float metal = lerp(_GRemap.x, _GRemap.y, mk.r);
+    float smooth = lerp(_GRemap.z, _GRemap.w, mk.a);
+    float coat = _GBase.a;
     float3 nOut = n;
+    if (_GTile.y > 0.001)
+    {
+        float3 o = 0;
+        if (tw.x > 0.02) { float2 t = rbg_unpack(SAMPLE_TEXTURE2D(_GNormalMap, sampler_RunoutMudWet, Pos.zy / tileM), _GTile.y); o += tw.x * float3(0.0, t.y, t.x); }
+        if (tw.y > 0.02) { float2 t = rbg_unpack(SAMPLE_TEXTURE2D(_GNormalMap, sampler_RunoutMudWet, Pos.xz / tileM), _GTile.y); o += tw.y * float3(t.x, 0.0, t.y); }
+        if (tw.z > 0.02) { float2 t = rbg_unpack(SAMPLE_TEXTURE2D(_GNormalMap, sampler_RunoutMudWet, Pos.xy / tileM), _GTile.y); o += tw.z * float3(t.x, t.y, 0.0); }
+        nOut = normalize(n + (o - n * dot(o, n)));
+    }
 
     float spray = VC.r, crev = VC.g, low = VC.b, edge = VC.a;
-    float dust = _RunoutGrime.x, mud = _RunoutGrime.y, mudOld = min(_RunoutGrime.z, mud), wet = _RunoutGrime.w;
+    float dust = _RunoutGrime.x * _GStick.y, mud = saturate(_RunoutGrime.y * _GStick.x);
+    float mudOld = min(saturate(_RunoutGrime.z * _GStick.x), mud), wet = _RunoutGrime.w;
 
     if (_RunoutGrimeView.x > 0.5)
     {
@@ -124,6 +147,9 @@ void RunoutBikeGrime_float(float3 Pos, float3 Nrm, float4 VC, out float3 BaseCol
     if (mud > 0.001)
     {
         float expose = saturate(spray * 1.05 + crev * 0.4 + low * 0.35);
+        // tyres: mud packs into the tread first (the knob gaps are the crevices: the short rays hit the next knob),
+        // the knob tops roll clean until it's deep
+        if (_GStick.z > 0.5) expose = saturate(crev * 1.15 + spray * 0.2 - 0.1);
         float3 wp = Pos + (rbg_noise(Pos * 3.0) - 0.5) * 0.06;          // warped: no blobby grid
         float blobs = rbg_fbm(wp, 7.0, px);
         float4 ws = rbg_tri(TEXTURE2D_ARGS(_RunoutMudWet, sampler_RunoutMudWet), Pos, tw, _RunoutGrimeView.z);
@@ -170,7 +196,7 @@ void RunoutBikeGrime_float(float3 Pos, float3 Nrm, float4 VC, out float3 BaseCol
         float relief = (fresh * (0.55 + 0.45 * thick) + crust * 0.7) * (1.0 - smoothstep(0.004, 0.012, px));
         float3 bendW = rbg_tri_bend(TEXTURE2D_ARGS(_RunoutMudWet, sampler_RunoutMudWet), Pos, n, tw, _RunoutGrimeView.z);
         float3 bendD = rbg_tri_bend(TEXTURE2D_ARGS(_RunoutMudDry, sampler_RunoutMudWet), Pos, n, tw, _RunoutGrimeView.w);
-        nOut = normalize(n + (bendW * fresh + bendD * crust) * relief * 1.4);
+        nOut = normalize(lerp(nOut, n, saturate(fresh + crust)) + (bendW * fresh + bendD * crust) * relief * 1.4);
     }
 
     // ---- wet: water darkens what it soaks and glosses everything ----

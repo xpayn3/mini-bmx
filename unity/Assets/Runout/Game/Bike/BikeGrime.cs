@@ -5,10 +5,11 @@ using UnityEngine;
 
 namespace Runout.Game
 {
-    /// Dust, mud and water on the bike's frame paint (port of godot/scripts/bike/grime.gd's rules, drawn the HDRP way):
-    /// the frame / swingarm ("paint" parts) get Shaders/Bike/RunoutBikeGrime.shadergraph, whose grime lives inside the
-    /// paint's own surface (no second pass), and their vertex colours carry where dirt can gather (BikeGrimeBake: spray off
-    /// the tyres by ray cast, crevices, low / underside, edges). Added to every BikeView in play mode.
+    /// Dust, mud and water on the whole bike (port of godot/scripts/bike/grime.gd's rules, drawn the HDRP way): every part
+    /// with an HDRP/Lit material (frame paint, fork, bars, cranks, shock, derailleur, wheels, tyres; not the chain) gets
+    /// Shaders/Bike/RunoutBikeGrime.shadergraph with its own look copied over, the grime living inside the part's surface
+    /// (no second pass), and the vertex colours carry where dirt can gather (BikeGrimeBake: spray off the tyres by ray cast,
+    /// crevices, low / underside, edges). Added to every BikeView in play mode.
     ///   Dust: riding dry ground lays a film of its colour (~30 s to full at speed), sand faster.
     ///   Mud: only once the bike is dusty (> 0.4) or wet, slower (~4 min); water washes it (mud ~10 s, dust ~4 s at speed).
     ///   Drying: `mudOld` follows `mud` DRY_T behind while dry: that much is a pale cracked crust in the colour it was laid,
@@ -43,16 +44,14 @@ namespace Runout.Game
         public bool Ready { get; private set; }
         public string BakeLog { get; private set; } = "";
 
-        Material _mat;
         readonly List<Mesh> _made = new List<Mesh>();
         float _sample;
         RideBootstrap _ride;
         WorldStreamer _world;
 
         static readonly int ID_G = Shader.PropertyToID("_RunoutGrime"), ID_C = Shader.PropertyToID("_RunoutGrimeCol"),
-            ID_CO = Shader.PropertyToID("_RunoutGrimeColOld"), ID_P = Shader.PropertyToID("_RunoutPaint"),
-            ID_PF = Shader.PropertyToID("_RunoutPaintFlake"), ID_V = Shader.PropertyToID("_RunoutGrimeView"),
-            ID_FT = Shader.PropertyToID("_RunoutPaintFlakes"), ID_MW = Shader.PropertyToID("_RunoutMudWet"),
+            ID_CO = Shader.PropertyToID("_RunoutGrimeColOld"), ID_V = Shader.PropertyToID("_RunoutGrimeView"),
+            ID_MW = Shader.PropertyToID("_RunoutMudWet"),
             ID_MD = Shader.PropertyToID("_RunoutMudDry");
 
         IEnumerator Start()
@@ -66,20 +65,21 @@ namespace Runout.Game
         {
             var sh = Resources.Load<Shader>("RunoutBikeGrime");
             if (sh == null) { Debug.LogWarning("BikeGrime: RunoutBikeGrime shader graph missing"); return; }
+            Shader.SetGlobalTexture(ID_MW, Resources.Load<Texture2D>("Mud/mud_wet") ?? (Texture)Texture2D.grayTexture);
+            Shader.SetGlobalTexture(ID_MD, Resources.Load<Texture2D>("Mud/mud_dry") ?? (Texture)Texture2D.grayTexture);
+            // every part with a material we can carry over (HDRP/Lit: paint, chrome, black alloy, rubber, plastic, gold, the
+            // derailleur's), each source material -> one grime material; the chain (its own oily look) and pulleys stay
             var parts = new List<MeshFilter>();
-            Material paint = null;
             foreach (var mr in GetComponentsInChildren<MeshRenderer>(true))
             {
-                var mats = mr.sharedMaterials;
-                bool has = false;
-                foreach (var m in mats) if (BikeGrimeBake.IsPaint(m)) { has = true; if (paint == null && m.name.StartsWith("BikePaint")) paint = m; }
                 var mf = mr.GetComponent<MeshFilter>();
-                if (has && mf != null && mf.sharedMesh != null && mf.sharedMesh.isReadable) parts.Add(mf);
+                if (mf == null || mf.sharedMesh == null || !mf.sharedMesh.isReadable) continue;
+                bool any = false;
+                foreach (var m in mr.sharedMaterials) if (Grimeable(m)) any = true;
+                if (any) parts.Add(mf);
             }
-            if (parts.Count == 0) { Debug.LogWarning("BikeGrime: no paint parts on " + name); return; }
-            _mat = new Material(sh) { name = "Bike grime (frame)", enableInstancing = true };
-            SetPaintGlobals(paint);
-            // the paint parts' long edges cut to <= SPLIT_EDGE first: the masks are per vertex
+            if (parts.Count == 0) { Debug.LogWarning("BikeGrime: no parts on " + name); return; }
+            // long edges cut to <= SPLIT_EDGE first: the masks are per vertex
             foreach (var mf in parts)
             {
                 var m = MeshSubdivide.Split(mf.sharedMesh, SPLIT_EDGE);
@@ -90,43 +90,72 @@ namespace Runout.Game
             var bv = GetComponent<BikeView>();
             var cols = BikeGrimeBake.Bake(bv != null && bv.model != null ? bv.model : transform, parts, out string log);
             BakeLog = log;
+            Transform model = bv != null && bv.model != null ? bv.model : transform;
+            Transform wf = BikeRig.Find(model, "wheel_front"), wr = BikeRig.Find(model, "wheel_rear");
             foreach (var mf in parts)
             {
                 if (cols.TryGetValue(mf, out var c)) mf.sharedMesh.colors32 = c;
+                bool wheel = (wf != null && mf.transform.IsChildOf(wf)) || (wr != null && mf.transform.IsChildOf(wr));
                 var mr = mf.GetComponent<MeshRenderer>();
                 var mats = mr.sharedMaterials;
-                for (int i = 0; i < mats.Length; i++) if (BikeGrimeBake.IsPaint(mats[i])) mats[i] = _mat;
+                for (int i = 0; i < mats.Length; i++) if (Grimeable(mats[i])) mats[i] = GrimeFor(sh, mats[i], wheel);
                 mr.sharedMaterials = mats;
             }
             _ride = FindFirstObjectByType<RideBootstrap>();
             _world = FindFirstObjectByType<WorldStreamer>();
             Ready = true;
-            Debug.Log($"BIKEGRIME {name}: {parts.Count} paint parts, {log}");
+            Debug.Log($"BIKEGRIME {name}: {parts.Count} parts, {_mats.Count} materials, {log}");
         }
 
-        void SetPaintGlobals(Material paint)
+        readonly Dictionary<(Material, bool), Material> _mats = new Dictionary<(Material, bool), Material>();
+        public IEnumerable<Material> Materials => _mats.Values;
+
+        static bool Grimeable(Material m)
         {
-            Color pc = new Color(0.6f, 0.035f, 0.035f); float coat = 1f;
-            Vector4 pf = new Vector4(0f, 0.65f, 0.5f, 0.85f); float tiles = 45f; Texture flakes = null;
-            if (paint != null)
-            {
-                if (paint.HasProperty("_BaseColor")) pc = paint.GetColor("_BaseColor");
-                if (paint.HasProperty("_CoatMask")) coat = paint.GetFloat("_CoatMask");
-                if (paint.HasProperty("_MetallicRemapMin"))
-                    pf = new Vector4(paint.GetFloat("_MetallicRemapMin"), paint.GetFloat("_MetallicRemapMax"),
-                                     paint.GetFloat("_SmoothnessRemapMin"), paint.GetFloat("_SmoothnessRemapMax"));
-                if (paint.HasProperty("_MaskMap")) flakes = paint.GetTexture("_MaskMap");
-                if (paint.HasProperty("_BaseColorMap")) tiles = Mathf.Max(1f, paint.GetTextureScale("_BaseColorMap").x);
-            }
-            Color pl = pc.linear;   // (Material.GetColor gives the sRGB colour the Inspector shows)
-            Shader.SetGlobalVector(ID_P, new Vector4(pl.r, pl.g, pl.b, coat));
-            Shader.SetGlobalVector(ID_PF, pf);
-            Shader.SetGlobalTexture(ID_FT, flakes != null ? flakes : Texture2D.grayTexture);
-            Shader.SetGlobalTexture(ID_MW, Resources.Load<Texture2D>("Mud/mud_wet") ?? (Texture)Texture2D.grayTexture);
-            Shader.SetGlobalTexture(ID_MD, Resources.Load<Texture2D>("Mud/mud_dry") ?? (Texture)Texture2D.grayTexture);
-            _tiles = tiles;
+            if (m == null || m.shader == null || m.shader.name != "HDRP/Lit") return false;
+            string n = m.name.ToLowerInvariant();
+            return !n.Contains("chain") && !n.Contains("pulley");
         }
-        float _tiles = 45f;
+
+        /// the grime material standing in for an HDRP/Lit one: its look copied over (colours made linear: Material.GetColor
+        /// gives the sRGB colour the Inspector shows, and these are plain shader values), and how readily dirt stays on it
+        Material GrimeFor(Shader sh, Material src, bool wheel)
+        {
+            if (_mats.TryGetValue((src, wheel), out var g)) return g;
+            g = new Material(sh) { name = "Bike grime (" + src.name + ")", enableInstancing = true };
+            Color bc = src.HasProperty("_BaseColor") ? src.GetColor("_BaseColor") : Color.gray;
+            bool std = !src.HasProperty("_MaterialID") || src.GetFloat("_MaterialID") > 0.5f;
+            float coat = std && src.HasProperty("_CoatMask") ? src.GetFloat("_CoatMask") : 0f;
+            Texture mask = src.HasProperty("_MaskMap") ? src.GetTexture("_MaskMap") : null;
+            Texture colMap = src.HasProperty("_BaseColorMap") ? src.GetTexture("_BaseColorMap") : null;
+            Texture nrm = src.HasProperty("_NormalMap") ? src.GetTexture("_NormalMap") : null;
+            float metal = src.HasProperty("_Metallic") ? src.GetFloat("_Metallic") : 0f;
+            float smooth = src.HasProperty("_Smoothness") ? src.GetFloat("_Smoothness") : 0.5f;
+            Vector4 remap = mask != null && src.HasProperty("_MetallicRemapMin")
+                ? new Vector4(src.GetFloat("_MetallicRemapMin"), src.GetFloat("_MetallicRemapMax"), src.GetFloat("_SmoothnessRemapMin"), src.GetFloat("_SmoothnessRemapMax"))
+                : new Vector4(metal, metal, smooth, smooth);
+            float tiles = src.HasProperty("_BaseColorMap") ? Mathf.Max(0.5f, src.GetTextureScale("_BaseColorMap").x) : 10f;
+            bool triplanar = src.HasProperty("_UVBase") && src.GetFloat("_UVBase") > 4.5f;
+            float nScale = nrm != null && triplanar && src.HasProperty("_NormalScale") ? src.GetFloat("_NormalScale") : 0f;
+            Color bl = bc.linear;
+            g.SetVector("_GBase", new Vector4(bl.r, bl.g, bl.b, coat));
+            g.SetVector("_GRemap", remap);
+            g.SetVector("_GTile", new Vector4(tiles, nScale, colMap != null && triplanar ? 1f : 0f, 0f));
+            g.SetTexture("_GMaskMap", mask != null ? mask : Texture2D.whiteTexture);
+            g.SetTexture("_GColorMap", colMap != null ? colMap : Texture2D.whiteTexture);
+            g.SetTexture("_GNormalMap", nrm != null ? nrm : Texture2D.normalTexture);
+            // how readily dirt stays: chrome stanchions are wiped by the seals and shed it; tyres pack it into the tread
+            // (rolling scrubs the knob tops and the dust off them); grips are held, so they stay cleaner
+            string n = src.name.ToLowerInvariant();
+            Vector4 stick = new Vector4(1f, 1f, 0f, 0f);
+            if (n.Contains("chrome")) stick = new Vector4(0.45f, 0.6f, 0f, 0f);
+            else if (n.Contains("rubber")) stick = wheel ? new Vector4(1f, 0.6f, 1f, 0f) : new Vector4(0.4f, 0.5f, 0f, 0f);
+            else if (n.Contains("gold")) stick = new Vector4(0.7f, 0.8f, 0f, 0f);
+            g.SetVector("_GStick", stick);
+            if (wheel) g.name += " wheel";
+            _mats[(src, wheel)] = g;
+            return g;
+        }
 
         void Update()
         {
@@ -140,7 +169,7 @@ namespace Runout.Game
             Shader.SetGlobalVector(ID_G, new Vector4(dust, mud, Mathf.Min(mudOld, mud), wet));
             Shader.SetGlobalVector(ID_C, new Vector4(ground.r, ground.g, ground.b, sandy));
             Shader.SetGlobalVector(ID_CO, new Vector4(groundOld.r, groundOld.g, groundOld.b, flake));
-            Shader.SetGlobalVector(ID_V, new Vector4(view, _tiles, wetTile, dryTile));
+            Shader.SetGlobalVector(ID_V, new Vector4(view, 0f, wetTile, dryTile));
         }
 
         void Ride(BikeSim s, float dt)
@@ -205,7 +234,7 @@ namespace Runout.Game
         void OnDestroy()
         {
             foreach (var m in _made) if (m != null) Destroy(m);
-            if (_mat != null) Destroy(_mat);
+            foreach (var m in _mats.Values) if (m != null) Destroy(m);
         }
     }
 }

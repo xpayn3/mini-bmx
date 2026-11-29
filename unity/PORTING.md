@@ -204,27 +204,32 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       `Tools/run_in_editor.ps1 -Filter AudioTests` (reads Unity's mixed output). Not done: an AudioMixer asset (groups +
       snapshots; the mix is RideAudio's sliders for now), the player's freewheel presets (Stock hub), the recorded layers
       (chain rub, shifter clips, breathing), the Garmin beeps (no HUD yet), sounds in replays, trees / bushes as pass-bys.
-- [x] **Dust / mud / water on the frame** (2026-11-29, Godot grime.gd + grime_mud.gdshader's rules, done the HDRP way):
-      the frame / swingarm / seatstay ("paint" parts) get `Shaders/Bike/Resources/RunoutBikeGrime.shadergraph` (HDRP Lit, clear
-      coat, object-space normal, built by `Tools/build_bike_grime_graph.py`; logic in `Shaders/Bike/RunoutBikeGrime.hlsl`). The
-      grime is INSIDE the paint's surface (Godot drew a see-through second pass over the lit paint): mud takes the clear coat
+- [x] **Dust / mud / water on the whole bike** (2026-11-29, Godot grime.gd + grime_mud.gdshader's rules, done the HDRP way):
+      every part with an HDRP/Lit material (frame paint, fork, crown, bars, levers, shock, cranks, derailleur, wheels, tyres;
+      not the chain or pulleys) gets `Shaders/Bike/Resources/RunoutBikeGrime.shadergraph` (HDRP Lit, clear coat, object-space
+      normal, built by `Tools/build_bike_grime_graph.py`; logic in `Shaders/Bike/RunoutBikeGrime.hlsl`) with its own look copied
+      over from its material as graph properties (`_GBase` colour + coat, `_GRemap` metal / smoothness, `_GTile`, colour / mask /
+      normal maps triplanar in the part's space as RideLook sets them; `_GStick` = how readily dirt stays: chrome stanchions
+      shed it, grips stay cleaner, tyres pack mud into the knob gaps while the knob tops roll clean). The
+      grime is INSIDE the part's surface (Godot drew a see-through second pass over the lit paint): mud takes the clear coat
       off, dust mattes it, wet mud is glossy; one draw, lit / shadowed / reflected as one surface. Where dirt can gather is
       baked once into the vertex colours (`Game/Bike/BikeGrimeBake.cs`, ray casts in a private physics scene on the job
-      threads, ~0.5-1 s, cached in persistentDataPath/cache/grime, bump `VER` when it changes): r = spray off the tyres (tread
-      points from just behind the contact round the back, each throwing along its motion in a cone, shielded by whatever is in
+      threads, ~2.8 s for the whole bike's 230k vertices the first time, then cached in persistentDataPath/cache/grime, bump
+      `VER` when it changes; the wheels' own parts spin, so theirs is radial: tyre and rim most, hub least): r = spray off
+      the tyres (tread points from just behind the contact round the back, each throwing along its motion in a cone, shielded by whatever is in
       the way: the down tube shields the seat tube), g = crevice (short rays fanned both sides of the surface: ~6.5k of
       dh.glb's vertex normals point inward, from the model itself (welds / inner faces / seams), not glTFast's mirroring,
       so the side whose rays hit less is outside), b = low /
       underside / forward, a = sharp edge. The parts' long edges are split to <= 2.5 cm first (`Game/Bike/MeshSubdivide.cs`,
-      conforming red-green split: one triangle the length of the top tube smeared the welds' crevice over all of it): 35k ->
-      60k vertices. `Game/Bike/BikeGrime.cs` (added by BikeView in play mode) = the rules: dust first (~30 s riding dry
-      ground), mud only once dusty or wet (~4 min), water washes it, `mudOld` follows `mud` 90 s behind while dry = a pale
+      conforming red-green split: one triangle the length of the top tube smeared the welds' crevice over all of it).
+      `Game/Bike/BikeGrime.cs` (added by BikeView in play mode) = the rules: dust first (~30 s riding dry ground), mud only once dusty or wet (~4 min), water washes it, `mudOld` follows `mud` 90 s behind while dry = a pale
       cracked crust in the colour it was laid, what came since is fresh, dark and glossy; rattle knocks crust off; colours =
       the trail's dirt (`TerrainField.cl_d`, linear) followed while riding. Shader: Poly Haven mud scans
       (`Art/Resources/Mud`, CC0, from Godot) triplanar in the part's space, spray flecks, noise octaves fade under ~3 px.
       Inspector: every level / time / tile is a field, `view` 1 = the masks, 2 = edges. Test `GrimeTests` (shots
-      Logs/grime_*.png at each level, options in Temp/grime_test.txt). Not done: the fork / wheels / tyres / rider, mud
-      thrown by real tyre hits (painting where it lands), sounds, ruts' mud on the tyres.
+      Logs/grime_*.png at each level, options in Temp/grime_test.txt). Not done: the rider's kit, the chain (keeps its own
+      oily look), mud thrown by real tyre hits (painting where it lands), sounds, the first bake's ~2.8 s hitch (move it to a
+      worker / bake at build time), the derailleur when it loads after the bake.
 - Note: keep the project on a short path (D:\Runout): deep paths hit Windows' 260-character limit in HDRP's import.
 
 ## Commands
