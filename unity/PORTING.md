@@ -192,6 +192,11 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       already clamped to the grip): past its grip it plows (`overcookLoss` 0.35 less turn) and scrubs (`overcookScrub` 3 m/s2).
       SimTests `CORNER_ONLY=1` at 43 km/h: full lock asks the front 1.9x (was 1.0x) at turn-in; held, the rider's balance still
       settles on the grip (front 0.7x): the steady turn is the whole bike's grip. Trace `swaps` (full-lock flips) now differs.
+      **Brake grab** (same day, `BMX_OLD_BRAKEGRAB=1`): the S brake on a pad's trigger past `brakeGrabFrom` 0.85 is a grab past
+      what the rider feels: rear x(1 + `brakeGrabRear` 0.6), front x(1 + `brakeGrabFront` 0), the rear may swing `brakeGrabSlip`
+      0.25 rad more before he eases off (`brakeRearEase` 0.04 = the by-feel ease); keys keep the by-feel brake. Meant to become the
+      in-game brake tuning later (user). SimTests `BRAKE_ONLY=1`, 40 km/h straight: feel 13.9 m (0.45 g, rear locked 0.33 s),
+      full squeeze 10.6 m (~0.6 g, rear skids 1.5 s, front not locked).
       **Side camera**: C cycles Trail -> Chase -> Side (square to the travel, `sideDist` 7 m, `sideHeight`, `sideFov`).
       Not done: the research's full model (system angular momentum per axis, flips as momentum from the lip + tuck), the
       bike landing on a bump (user: "ignores it": not looked at yet). Slow jumps (below 7.5 .. 11.5 m/s): tall approach on

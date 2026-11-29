@@ -289,6 +289,8 @@ namespace Runout.Sim
 		public double _f_prev = 0.0;
 		public double _circ_f = 1.0;
 		public bool _brake_feel = true;
+		public double _brake_grab = 0.0;   // 0..1: the pad trigger squeezed fully (a grab past the grip), see _brake_feel
+		public static bool _OLD_BRAKEGRAB = Env.raw("BMX_OLD_BRAKEGRAB") != "";
 		public double _a_rear = 0.0;
 		public double berm_k = 0.0;   // how much a berm is carrying the turn right now (0..bermAssist)
 		public double bank_lean = 0.0;   // the drawn lean into tilted ground (bankLean x bank), bike + body
@@ -1484,6 +1486,11 @@ namespace Runout.Sim
 				brake_f = _brk_f;
 			}
 			_brake_feel = inp.f("brake") >= maxf(inp.get("brake_front", 0.0), inp.get("brake_rear", 0.0));
+			// (2026-11-29, user: the S brake "works like ABS": on a pad's trigger, a full squeeze past brakeGrabFrom is a grab past
+			// the grip (the rear skids, the front can tuck), lighter stays the rider braking by feel. Keys are on / off: they keep
+			// the feel brake (Ctrl / Alt = the bare levers). BMX_OLD_BRAKEGRAB=1 = before)
+			_brake_grab = (_OLD_BRAKEGRAB || !inp.get_b("pad", false) ? 0.0
+				: clampf(T.get("brakeGrab", 1.0), 0.0, 1.0) * smooth01((inp.f("brake") - T.get("brakeGrabFrom", 0.85)) / 0.12));
 			double rfx = T.get("riderSkill", 1.0) * smooth01((risk - 0.15) / 0.5) * _rfx_k();
 			double rb = T.get("reflexBrake", 0.6);
 			brake_f *= 1.0 - rb * rfx;
@@ -1988,7 +1995,9 @@ namespace Runout.Sim
 						fcap_f = _feel_f * T.get("brakeFrontHold", 0.93);
 						fcap_r = _feel_r;
 					}
-					double r_ease = smooth01((absf(slip) - 0.04 - T.get("brakeDriftAngle", 0.3) * tk) / 0.08);
+					fcap_f *= 1.0 + T.get("brakeGrabFront", 0.0) * _brake_grab;   // (a grab: past what he feels, the front can lock / tuck)
+					fcap_r *= 1.0 + T.get("brakeGrabRear", 0.6) * _brake_grab;
+					double r_ease = smooth01((absf(slip) - T.get("brakeRearEase", 0.04) - T.get("brakeGrabSlip", 0.25) * _brake_grab - T.get("brakeDriftAngle", 0.3) * tk) / 0.08);
 					fb_r = minf(fb_r, fcap_r * lerpf(1.0 + 0.25 * T.get("brakeSkid", 0.4) + 0.4 * tk, 0.85, r_ease));
 					fb_f = minf(fb_f, (!_OLD_DIRT ? fcap_f : cap_f * 0.97));
 				}
