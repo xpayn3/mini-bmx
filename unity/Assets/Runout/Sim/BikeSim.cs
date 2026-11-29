@@ -652,6 +652,16 @@ namespace Runout.Sim
 		// in the last airAssistTime s. BMX_OLD_AIRRATE=1 = the old target-angle springs.
 		public bool _OLD_AIRRATE = Env.raw("BMX_OLD_AIRRATE") != "";
 		public bool _air_touch = false;
+		/// how much of the automatic "straight for the landing" (lay-over, whip) applies: all of it on a hands-off flight;
+		/// once the player flew it, none while the right stick is held sideways (a held lay-over / whip lands as held),
+		/// airLandStraight of it once let go
+		double _land_free()
+		{
+			if (_OLD_AIRRATE || !_air_touch) return 1.0;
+			double ar = clampf(T.get("airRate", 1.0), 0.0, 1.0);
+			double mine = absf(_air_raw_x) > 0.1 ? 0.0 : T.get("airLandStraight", 0.8);
+			return lerpf(1.0, mine, ar);
+		}
 		double _air_raw_y = 0.0;
 		double _aflick_t = 0.0, _whip_on = 0.0, _whip_k = 0.0, _whip_tm = 0.0; bool _aflick_armed = false;
 		const double TAP_MAX_T = 0.3, WHIP_PULSE_T = 0.4;   // s: a tap is out and back within TAP_MAX_T; its whip lasts WHIP_PULSE_T
@@ -2669,9 +2679,9 @@ namespace Runout.Sim
 					w_cap = maxf(w_cap, _whip_on != 0.0 ? AIR_FLICK_WHIP : 0.0);
 				}
 				else _whip_k = clampf(air_stick.x / 0.8, -1.0, 1.0);
-				double whip_t = _whip_k * w_cap * (1.0 - T.get("whipReturn", 0.7) * land_prep * T.get("airAssist", 0.6));
+				double whip_t = _whip_k * w_cap * (1.0 - T.get("whipReturn", 0.7) * land_prep * T.get("airAssist", 0.6) * _land_free());
 				// (straight for the landing, like the lay-over: from LAND_STRAIGHT_T before touch-down the whip comes back)
-				double land_w = !_OLD_AIRCONTROLS && !_OLD_LANDSTRAIGHT && air_time > 0.15 ? smooth01((LAND_STRAIGHT_T + 0.3 * absf(air_tw) - _time_to_ground()) / 0.3) : 0.0;
+				double land_w = !_OLD_AIRCONTROLS && !_OLD_LANDSTRAIGHT && air_time > 0.15 ? smooth01((LAND_STRAIGHT_T + 0.3 * absf(air_tw) - _time_to_ground()) / 0.3) * _land_free() : 0.0;
 				whip_t *= 1.0 - land_w;
 				double st_t = 0.0;
 				if (!_OLD_AIRSTEER)
@@ -2783,7 +2793,7 @@ namespace Runout.Sim
 			else { _style_air = false; _style_s = 0.0; }
 			// (a rider brings the bike back straight under him for the landing, whatever he was doing with it: held laid over
 			// it touched down on its side; the videos show it straight by touch-down every time)
-			double land_st = air && !_OLD_LANDSTRAIGHT && air_time > 0.15 ? smooth01((LAND_STRAIGHT_T + 0.3 * absf(lean) - _time_to_ground()) / 0.3) : 0.0;   // (0 .. 1 over the last LAND_STRAIGHT_T s of the flight)
+			double land_st = air && !_OLD_LANDSTRAIGHT && air_time > 0.15 ? smooth01((LAND_STRAIGHT_T + 0.3 * absf(lean) - _time_to_ground()) / 0.3) * _land_free() : 0.0;   // (0 .. 1 over the last LAND_STRAIGHT_T s of the flight)
 			roll_t *= 1.0 - land_st;
 			double lean_t = (air ? ((absf(roll_t) > 0.03 ? roll_t : lean * 0.98)) : clampf(atan(lat_a / G), -T.f("leanMax") + minf(0.0, bk), T.f("leanMax") + maxf(0.0, bk)) - _fr_dl);
 			if (air && !_OLD_AIRLEAN)

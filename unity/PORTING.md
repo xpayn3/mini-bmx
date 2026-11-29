@@ -162,6 +162,9 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       `stickYawRate` x a lip wind-up, `airYawAccel`, `airYawBrake`, `airYawCarry`); the hips no longer pull the bike back onto
       the travel line (`-sys_slip` out of `tw_t`) and the hands-off air style / next-bend aim stay out once the stick was used.
       Stick sideways 0.4 s: old 0 deg of turn, now ~60 deg and carrying. `airYawRate` 0 = a pure tabletop (lay-over, no turn).
+      **Landing straighten** (same day): the automatic "straight for the landing" (`land_st` lay-over, `land_w` / whipReturn whip) no
+      longer overrides the stick: once the player flew it, none while the stick is held sideways, `airLandStraight` 0.8 of it once
+      let go (`_land_free`). Stick held to touch-down: lands laid over 75 deg (was forced to 3).
       **Side camera**: C cycles Trail -> Chase -> Side (square to the travel, `sideDist` 7 m, `sideHeight`, `sideFov`).
       Not done: the research's full model (system angular momentum per axis, flips as momentum from the lip + tuck), the
       bike landing on a bump (user: "ignores it": not looked at yet). Slow jumps (below 7.5 .. 11.5 m/s): tall approach on

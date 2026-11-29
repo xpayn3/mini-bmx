@@ -197,6 +197,7 @@ namespace Runout.Config
             new TuneRow("Air control", "airYawCarry", "Let go: how quickly the turn dies away (0 = keeps spinning)", 1.0, 0.0, 6.0, 0.05, "/s"),
             new TuneRow("Air control", "airLandAssist", "Landing help after you used the stick (0 = all yours)", 0.5, 0.0, 1.0, 0.05, ""),
             new TuneRow("Air control", "airAssistTime", "Landing help only in the last ... before touch-down", 0.4, 0.0, 1.5, 0.05, "s"),
+            new TuneRow("Air control", "airLandStraight", "Stick let go: the bike is brought straight (lay-over, whip) for the landing this much (held = never)", 0.8, 0.0, 1.0, 0.05, ""),
             new TuneRow("Air control", "airSpinFromAir", "Flat spin from the air alone, stick at its side edge (share of a lip wind-up)", 0.35, 0.0, 1.0, 0.05, ""),
             new TuneRow("Air float", "camAirLoose", "Camera follows looser in the air (1 = as on the ground)", 0.55, 0.2, 1.0, 0.05, ""),
             new TuneRow("Air float: rider", "floatBodyHz", "Body follows its target this quickly (Hz; lower = more lag, floatier)", 2.5, 0.5, 8.0, 0.1, "Hz"),

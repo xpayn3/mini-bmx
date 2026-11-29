@@ -25,7 +25,7 @@ namespace Runout.Sim.Tests
 
         public static int Run()
         {
-            string[] modes = { "back0.5", "backhold", "fwd0.4", "lean0.4", "tap0.15", "yaw0.4", "yawhold" };
+            string[] modes = { "back0.5", "backhold", "fwd0.4", "lean0.4", "tap0.15", "yaw0.4", "yawhold", "leanhold" };
             foreach (var m in modes)
                 foreach (bool old in new[] { true, false })
                 {
@@ -34,7 +34,7 @@ namespace Runout.Sim.Tests
                     for (int i = 0; i < 120; i++) p.step(1.0 / 120.0, inp);   // settle, then roll on
                     p.v = 12.0; p.vy = 9.0; p.y += 0.6; p.body_y = p.y; p.body_v = p.vy;
                     var line = new System.Text.StringBuilder();
-                    double tAir = 0, pmax = 0, pmin = 0;
+                    double tAir = 0, pmax = 0, pmin = 0, leanTd = 0;
                     for (int i = 0; i < 300; i++)
                     {
                         double t = i / 120.0;
@@ -46,12 +46,13 @@ namespace Runout.Sim.Tests
                         if (m == "tap0.15" && t < 0.15) inp.set("body_fwd", -1.0);
                         if (m == "yaw0.4" && t < 0.4) inp.set("body_lean", 1.0);
                         if (m == "yawhold") inp.set("body_lean", 1.0);
+                        if (m == "leanhold") { inp.set("body_lean", 0.5); p.T.v["airYawRate"] = 0.0; }
                         p.step(1.0 / 120.0, inp);
-                        if (p.air) { tAir = t; pmax = Math.Max(pmax, p.pitch); pmin = Math.Min(pmin, p.pitch); }
+                        if (p.air) { leanTd = p.lean; tAir = t; pmax = Math.Max(pmax, p.pitch); pmin = Math.Min(pmin, p.pitch); }
                         if (i % 18 == 0) line.Append($" {t:0.00}:{p.pitch * 57.3:0}/{p.lean * 57.3:0}/{p.slip * 57.3:0}{(p.air ? "" : "g")}");
                         if (!p.air && t > 0.3) break;
                     }
-                    Console.WriteLine($"AIR {m,-9} {(old ? "old" : "new")} air={tAir:0.00}s pitch {pmin * 57.3:0}..{pmax * 57.3:0} | t:pitch/lean/yaw{line}");
+                    Console.WriteLine($"AIR {m,-9} {(old ? "old" : "new")} air={tAir:0.00}s pitch {pmin * 57.3:0}..{pmax * 57.3:0} lean@td={leanTd * 57.3:0} | t:pitch/lean/yaw{line}");
                 }
             return 0;
         }
