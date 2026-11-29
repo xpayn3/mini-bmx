@@ -228,7 +228,7 @@ namespace Runout.Config
             new TuneRow("Hands on bars", "gripRoll", "Hand rolls round the grip with the forearm (share; the wrist takes the rest)", 0.65, 0.0, 1.0, 0.05, ""),
             new TuneRow("Hands on bars", "gripDev", "Hand angles along the bar as the elbow goes in / out (share)", 0.35, 0.0, 1.0, 0.05, ""),
             new TuneRow("Hands on bars", "gripDevMax", "Most it angles along the bar", 0.3, 0.0, 0.8, 0.02, "rad"),
-            new TuneRow("Jumping", "airAssist", "Landing help in the air, hands off (0 = all yours)", 0.6, 0.0, 1.0, 0.05, ""),
+            new TuneRow("Jumping", "airAssist", "Landing help in the air, hands off: puts the nose on the landing (0 = all yours)", 0.92, 0.0, 1.0, 0.05, ""),
             new TuneRow("Jumping", "shortAim", "Short hops: how much sooner he lines the bike up (0 = off)", 0.0, 0.0, 1.0, 0.05, ""),
             new TuneRow("Speed", "topSpeed", "Top speed", 1.2, 0.5, 2.0, 0.05, "×"),
             new TuneRow("Speed", "pedalLaunch", "Launch push", 8.0, 2.0, 16.0, 0.5, "m/s²"),

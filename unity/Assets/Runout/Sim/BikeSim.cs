@@ -1535,7 +1535,7 @@ namespace Runout.Sim
 				_air_own = (used > 0.15 ? 1.0 : maxf(0.0, _air_own - 2.5 * dt));
 				if (new V2(flick_in, body_in).length() > 0.25) _air_touch = true;   // (the right stick only: steering in the air keeps the hands-off float)
 			}
-			air_help = (air ? maxf(T.get("airAssist", 0.6), (test_rider ? TEST_ASSIST : 0.0)) * (1.0 - _air_own) : 0.0);
+			air_help = (air ? maxf(T.get("airAssist", LAND_AIM_PRO), (test_rider ? TEST_ASSIST : 0.0)) * (1.0 - _air_own) : 0.0);
 			double lean_in = 0.0;
 			if (air)   // W / S act straight away, even if held from the ground (the user wants no re-press)
 			{
@@ -2706,7 +2706,7 @@ namespace Runout.Sim
 					w_cap = maxf(w_cap, _whip_on != 0.0 ? AIR_FLICK_WHIP : 0.0);
 				}
 				else _whip_k = clampf(air_stick.x / 0.8, -1.0, 1.0);
-				double whip_t = _whip_k * w_cap * (1.0 - T.get("whipReturn", 0.7) * land_prep * T.get("airAssist", 0.6) * _land_free());
+				double whip_t = _whip_k * w_cap * (1.0 - T.get("whipReturn", 0.7) * land_prep * T.get("airAssist", LAND_AIM_PRO) * _land_free());
 				// (straight for the landing, like the lay-over: from LAND_STRAIGHT_T before touch-down the whip comes back)
 				double land_w = !_OLD_AIRCONTROLS && !_OLD_LANDSTRAIGHT && air_time > 0.15 ? smooth01((LAND_STRAIGHT_T + 0.3 * absf(air_tw) - _time_to_ground()) / 0.3) * _land_free() : 0.0;
 				whip_t *= 1.0 - land_w;
@@ -4085,7 +4085,7 @@ namespace Runout.Sim
 								}
 							}
 							double help_s = lerpf(air_help, maxf(air_help, SHORT_HELP * (1.0 - _air_own) * ((air_help > 0.0 ? 1.0 : 0.0))), short_k);
-							if (!_OLD_LANDAIM2) help_s = maxf(help_s, LAND_AIM_PRO * (1.0 - _air_own));   // (hands off, a skilled rider puts it on the landing's slope: airAssist's 0.6 left it ~25 deg nose up, back wheel slammed)
+							if (!_OLD_LANDAIM2) help_s = maxf(help_s, T.get("airAssist", LAND_AIM_PRO) * (1.0 - _air_own));   // (hands off, a skilled rider puts it on the landing's slope: airAssist's 0.6 left it ~25 deg nose up, back wheel slammed)
 							tgt *= aim_k * (((pro_flight && !_OLD_PULLUP) ? maxf(air_help, 0.95 * (1.0 - _air_own)) : help_s));   // landing help: hands off only, airAssist of it (a pro flight: he puts it down himself)
 							tgt += fl_pull;
 							_pull_k = 0.0;
