@@ -540,15 +540,15 @@ namespace Runout.Game
                 float r = sb == 0 ? ratio : 1f, ih = r / h, hh = h * h;
                 for (int i = 0; i < n; i++)
                 {
-                    float tu = t * 3f + i * 0.55f + tw0;
+                    float tu = t * 7f + i * 0.55f + tw0;   // eddies a few times a second (t * 3 read as slow motion)
                     float wmag = ws * (0.8f + 0.35f * Mathf.Sin(tu * 1.7f));
                     float wx = wdir.x * wmag + Mathf.Sin(tu * 2.3f + i) * ws * 0.35f;
                     float wz = wdir.z * wmag + Mathf.Cos(tu * 2.9f - i) * ws * 0.35f;
                     float alt = Mathf.Clamp01(1f - (P[i].y - Gh[i]) / 9f);
-                    float wy = ws * (0.16f * alt + 0.3f * Mathf.Sin(tu * 1.3f + i * 0.7f));
+                    float wy = ws * (0.05f * alt + 0.18f * Mathf.Sin(tu * 1.3f + i * 0.7f));   // little updraft: loose foil comes down
                     if (taut) { wx *= 0.25f; wy *= 0.25f; wz *= 0.25f; }
                     var v = (P[i] - Q[i]) * ih;
-                    var a = new Vector3((wx - v.x) * drag, (wy - v.y) * drag - 9.81f * 0.35f, (wz - v.z) * drag);
+                    var a = new Vector3((wx - v.x) * drag, (wy - v.y) * drag - 9.81f * 0.7f, (wz - v.z) * drag);
                     Q[i] = P[i];
                     P[i] += v * h + a * hh;
                 }
