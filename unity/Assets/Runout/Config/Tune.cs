@@ -28,7 +28,7 @@ namespace Runout.Config
         public static readonly Dictionary<string, (double def, string lead, double exp)> FOLLOW = new Dictionary<string, (double, string, double)>
         {
             ["brakeForce"] = (13.0, "", 0.0),
-            ["steerRate"] = (15.0, "steerEase", 1.0), ["steerRelease"] = (10.0, "steerEase", 1.0), ["barSpeed"] = (28.0, "steerEase", 1.0),
+            ["steerRate"] = (15.0, "steerEase", 1.0), ["steerRelease"] = (10.0, "steerEase", 1.0), ["barSpeed"] = (45.0, "steerEase", 1.0),
             ["gripCatch"] = (0.6, "slipRecover", 1.0),
             ["reflexBrake"] = (0.6, "", 0.0), ["reflexStandUp"] = (0.3, "", 0.0), ["reflexCatch"] = (1.5, "", 0.0),
             ["leanIn"] = (40.0, "leanRate", 1.0), ["leanOut"] = (30.0, "leanRate", 1.0), ["gyroStable"] = (0.25, "", 0.0),
