@@ -741,6 +741,13 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       spring (airFloatK x1.8 hands off: item 11). **11 hands-off float** (done): the float spring was x1.8 stiffer hands off (on
       rails); now x`airFloatHands` 1 (`BMX_OLD_FLOATSTIFF=1`). JumpCheck hands off: same landings (+-1-2 deg), mid-flight the bike lags
       / swings more (50 %: dtable_36 3 -> 8 deg, dtable_43 12 -> 15, dtable_66 7 -> 12).
+- [x] **Overcook on keys** (2026-11-30, user F8 ride_2026-11-30_12-50-48: two FRONT WASHED OUT at 58 / 39 km/h, leaned 50-60 deg on
+      20-30 deg berms, both ~0.3 s after flipping the steer to come out). Keyboard A / D is always full lock, so with overcook (the bars
+      follow the stick past the grip) every fast turn asked the front ~2-3.8x its grip and filled the wash-out meter; a pad feathers.
+      Now `_overcook_k()`: a pad gets `overcook`, keys `overcookKeys` 0 of it (the turn held to the grip as before overcook;
+      `BMX_OLD_OVERCOOKKEYS=1` = keys like a pad). The F8 replayed (WALLREPLAY, 17 s): steps past the wash line (front_use > 1.7)
+      308 -> 32, max 3.8 -> 3.0 (one spike at 173.07). Today's steering defaults were checked: barSpeed / turnWeight / narrowLock back
+      to the old values give the same front_use (not the cause). WallReplayCheck WALL_DBG lines print `fuse` (front_use).
  hands-off / keys flights
       keep the lip's spin (airSpinStop), 4 the landing upright (land_st) not overriding a lay-over / rate-capped, 5 the landing help
       stopping only spin away from the landing, 6 RiderView air pose (airPull, _awhip_s, _atilt_s) easing off at touch-down; then
