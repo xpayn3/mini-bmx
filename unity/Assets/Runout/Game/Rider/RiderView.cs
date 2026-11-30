@@ -563,7 +563,7 @@ namespace Runout.Game
             pi["rockRoll"] = I_rock;
             pi["frameY"] = (double)frame_y;
             pi["headRoll"] = (double)mcap("head_roll", (float)I_bike_lean * 0.85f, pdt);
-            pi["absorb"] = (double)mcap("absorb", Mathf.Clamp((float)I_body_y - y_draw, -(float)T.f("legComp"), (float)T.f("legExt")), pdt);
+            pi["absorb"] = (double)mcap("absorb", Mathf.Clamp((float)I_body_y - y_draw, -(float)(T.f("legComp") + T.get("landLegs", 0.08)), (float)T.f("legExt")), pdt);
             pi["pitch"] = (double)p_draw;
             pi["bodyLevel"] = T.f("bodyLevel");
             pi["attackDrop"] = T.f("attackDrop");

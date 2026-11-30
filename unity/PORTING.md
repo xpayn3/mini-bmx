@@ -693,6 +693,23 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       Boulders unchanged (walls / BONK). P panel group **Rocks** (`rockJolt` 0 = no jolt). `BMX_OLD_ROCKSOAK=1` = before. The F8 hit
       replayed: peak up 4.3 -> 0.5 m/s, no air, 44 -> 37 km/h over two stones in 0.5 s. Full SimTests: same failures as before. Not
       ridden yet; the drawn tyre lift over the full stone (fit_wheels) not checked in the editor.
+- [x] **Landings: angled, nose-high, soft** (2026-11-30, user: "landings still so stiff", "at an angle they look weird, impossible";
+      F8 ride_2026-11-30_11-22-13; research: games grade by angle and let a crossed-up landing sort itself out over 0.15-0.3 s with
+      tyre scrub - Supercross was panned for snapping it -, ease a predictive landing help on that backs off for the player, and
+      get the softness from the rider's legs). Found: touch-downs 35-61 deg nose up on the rear wheel only (the help let go the
+      moment the stick was touched, even pushed forward), a 21 deg crossed-up landing turned the travel in ONE step (landCarve /
+      the sideways catch), the legs braced x5 for 0.35 s after every touch-down and ran out at 20 cm from 1.5 m drops.
+      (1) `_land_ease`: the carve / catch hand their turn to `_lc_left`, the travel follows over `landEase` 0.22 s (exponential),
+      speed and grading as before (`BMX_OLD_LANDEASE=1`). (2) The landing help (rate_on block) only switches off with the stick held
+      AGAINST the landing; past ~20 deg off the slope the rider levels it harder (`airLandHigh` 0.9) and from earlier (window x1.75)
+      (`BMX_OLD_LANDLEVEL=1`). AirCheck back0.5 (stick back 0.5 s, let go): LOOPED OUT -> lands, 11.3 -> 9.8 m/s; backhold (held)
+      still loops out. (3) Legs: progressive (x(1 + 3 bend^2)), the brace `landBrace` 1.5 (was 4), rising out of a landing damped
+      x`landRise` 2.5, `landLegs` 0.08 m more bend while soaking a landing (RiderView draws it); `springRebLand` 0.6 -> 1.0 (the
+      livelier post-landing rebound of the springs work is off) (`BMX_OLD_LANDSOFT=1`). LANDBODY_ONLY: legs no longer run out on
+      2-4 m drops (legs-ran-out 1.9 / 3.2 / 4.3 -> 0 m/s), 4 m heavy 0.37 -> 0.10. NOT fixed: the bike still rebounds up at
+      ~1.5-1.9 m/s into the rider ~0.07 s after touch-down (light frame between the suspension and the legs; neither rebound nor
+      high-speed compression damping changes it much: springRebLand 2.0 / damperBlow 1.0 only to ~1.5). P panel group **Landing**.
+      SimTests: same failures, one more Godot trace drifts (10). Not ridden yet.
 - [x] **Video reference skeleton + dj_video re-measured** (2026-11-30). `tools/video_pose.py` (MediaPipe Pose, Apache 2.0;
       venv + `pose_landmarker_heavy.task` under `%LOCALAPPDATA%\RunoutTools`): video stretch or a contact sheet (`--grid c,r`)
       -> joints.csv, angles.csv (torso from upright, hip / knee / elbow, leg extension, head, feet->hands line), sheet.png,
