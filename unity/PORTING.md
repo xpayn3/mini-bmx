@@ -728,7 +728,10 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       rollStop 65 -> 46 rad/s2, lean at touch-down 26 -> 44 deg; whiplip 65 -> 44, 20 -> 39 deg; no crashes. (0.8 + the cap alone: the
       jolt stayed 65.) **5 landing help vs carried spin** (done): it stopped all of air_w in its window; now only the spin turning
       the bike away from the landing slope, or past it by touch-down (`BMX_OLD_LANDSPINSTOP=1`). AirCheck unchanged (no case there
-      carries a spin onto the landing). To do: 3b hands-off / keys flights
+      carries a spin onto the landing). **6 air pose at touch-down** (done): RiderView zeroed the drawn tuck (`airPull`), the body's
+      tilt / whip counter-twist (`_atilt_s`, `_awhip_s`) and the air lean (`_blat_s`) targets on the frame `st.air` cleared (the whip
+      twist unwound in ~60 ms while the travel eases over landEase 0.22 s); they now fade with the air blend `ak` (air_k, ~0.25 s)
+      (`BMX_OLD_AIRPOSESNAP=1`). Drawing only; compile-checked in the editor only. To do: 3b hands-off / keys flights
       keep the lip's spin (airSpinStop), 4 the landing upright (land_st) not overriding a lay-over / rate-capped, 5 the landing help
       stopping only spin away from the landing, 6 RiderView air pose (airPull, _awhip_s, _atilt_s) easing off at touch-down; then
       7 held steer from the ground, 8 popped lip's nose-up spin, 9 carry drag 1 /s, 10 ground steering lag / narrowLock / camera.
