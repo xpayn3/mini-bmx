@@ -7,9 +7,9 @@ using UnityEngine.UIElements;
 
 namespace Runout.Game
 {
-    /// The ride-feel sliders while riding (Godot's tuning card, Ride tab). P opens / closes it. Dev only: the release
-    /// build has no tuning (RideBootstrap only adds it in the editor / development builds). Every slider of
-    /// godot/scripts/core/tune.gd DEFS, by its group, with a search box; moving one re-derives the values the ride reads
+    /// The ride-feel sliders while riding. P opens / closes it. Dev only: the release build has no tuning (RideBootstrap
+    /// only adds it in the editor / development builds). Every slider of TuneDefs, by its group, with a search box; the
+    /// number box takes any value, past the slider's ends too; moving one re-derives the values the ride reads
     /// (x the bike's multipliers x the Feel sliders) at once, and saves to TuneStore.SavePath half a second later.
     /// Orange label = changed from the default; "rides x" = what the physics gets after the multipliers.
     public sealed class TunePanel : MonoBehaviour
@@ -111,12 +111,11 @@ namespace Runout.Game
             foot.style.marginTop = 8;
             foot.Add(Btn("Reset page", ResetPage));
             foot.Add(Btn("Reset all", () => { _t.reset_defaults(); Changed(); SetStatus("all sliders at their defaults"); }));
-            foot.Add(Btn("Godot save", ImportGodot));
             foot.Add(Btn("Ride file", () =>
             {
                 var b = new Dictionary<string, double>();
                 foreach (var k in _ride.keys("base.")) b[k.Substring(5)] = _ride.f(k);
-                _t.apply_values(b); Changed(); SetStatus("sliders as exported from Godot");
+                _t.apply_values(b); Changed(); SetStatus("sliders as in the ride file");
             }));
             _box.Add(foot);
             _status = new Label(TuneStore.SavePath) { style = { color = DIM, fontSize = 11, marginTop = 4, whiteSpace = WhiteSpace.Normal } };
@@ -157,6 +156,7 @@ namespace Runout.Game
             r.slider.RegisterValueChangedCallback(e => { if (!_refreshing) Set(r, Snap(d, e.newValue)); });
             r.field = new FloatField { style = { width = 74 } };
             r.field.isDelayed = true;
+            r.field.tooltip = "type any number + Enter: not limited to the slider (" + d.min + " .. " + d.max + ")";
             r.field.RegisterValueChangedCallback(e => { if (!_refreshing) Set(r, e.newValue); });   // typed: any value, past the slider's ends too
             bottom.Add(r.slider); bottom.Add(r.field);
             r.root.Add(bottom);
@@ -199,6 +199,8 @@ namespace Runout.Game
             bool changed = System.Math.Abs(b - d.def) > 1e-9;
             r.name.style.color = changed ? CHANGED : FG;
             r.reset.SetEnabled(changed);
+            bool past = b < d.min - 1e-9 || b > d.max + 1e-9;   // typed past the slider's ends: the slider sits pinned at its end
+            r.field.style.color = past ? new StyleColor(new Color(1f, 0.55f, 0.2f)) : new StyleColor(StyleKeyword.Null);
             r.eff.text = System.Math.Abs(eff - b) > 1e-6 * System.Math.Max(1.0, System.Math.Abs(b)) ? "rides " + eff.ToString("0.###") : "";
         }
 
@@ -227,13 +229,6 @@ namespace Runout.Game
         {
             foreach (var r in _rows) if (r.def.group == _group) _t.@base[r.def.key] = r.def.def;
             _t.rebuild(); Changed(); SetStatus(_group + " at its defaults");
-        }
-
-        void ImportGodot()
-        {
-            var g = TuneStore.ReadGodot();
-            if (g == null) { SetStatus("no Godot save at " + TuneStore.GodotPath); return; }
-            _t.apply_values(g); Changed(); SetStatus("loaded " + g.Count + " sliders from " + TuneStore.GodotPath);
         }
 
         bool GroupChanged(string g)
