@@ -159,6 +159,8 @@ namespace Runout.Game
             r.reset.style.width = 24; r.reset.style.height = 20; r.reset.style.fontSize = 12;
             top.Add(r.name); top.Add(r.eff); top.Add(r.reset);
             r.root.Add(top);
+            // (the key name too, small: notes / chats name sliders by it - type it in search to find one)
+            r.root.Add(new Label(d.key) { style = { color = DIM, fontSize = 10, marginTop = -2, marginBottom = 1 } });
             var bottom = Hbox();
             r.slider = new Slider((float)d.min, (float)d.max) { style = { flexGrow = 1, marginLeft = 0 } };
             r.slider.RegisterValueChangedCallback(e => { if (!_refreshing) Set(r, Snap(d, e.newValue)); });
