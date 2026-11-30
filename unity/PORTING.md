@@ -442,6 +442,19 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       HDRP's buffers: pixel row 0 = the BOTTOM of the screen (the ray in the march / composite). Test `Tools/run_in_editor.ps1
       -Filter DustTests` (dust_*.png, DUSTTEST lines; Temp/dust_test.txt "secs kmh"). Not done: puddles damping the dust (no CPU
       puddle_at yet), snow, the grains' motion vectors (TAA can smear fast grit), cloud shadows on the dust, GPU cost not measured.
+- [x] **Water + dust on the lens** (2026-11-30, Godot fx/lens_fx.gd + LensDropsCs.cs, same numbers; shown on the Trail camera
+      only, as Godot): `Game/Fx/LensDrops.cs` = the drop sim (plain C#: pinning, gravity, the air over the glass from the
+      camera's own motion, a fresh drop clings ~0.5 s then runs, wander + stick-slip, merging, beads, rivulets).
+      `Game/Fx/LensFx.cs` (added by RideBootstrap, `host.lens`) feeds it: riding through a lake sprays the lens, fast on dry
+      dirt / sand dusts it (a wet bike none, a fast crash there throws a splat), water washes the dust, R / Backspace wipes it.
+      The Unity way: the drops go to the GPU as one structured buffer and `Game/Fx/LensPass.cs` (an HDRP custom pass AFTER
+      post-processing) draws them as one procedural instanced draw into a half-res lens normal map (Godot: two SubViewports +
+      MultiMeshes), dries the rivulet map, copies the finished frame into a mip-mapped texture and refracts it through the drops
+      (`Resources/Lens/LensDrop.shader`: flipped soft view inside, dark rim, glints, dispersion; the dust toward the corners from
+      `Resources/Lens/lens_dirt.png`, moved there from Art/Textures/lens; Godot's sRGB-tuned maths runs on sRGB). Knobs on
+      LensFx (`on`, `trailOnly`, `rain`, `windOverride`, `dust`, `rivuletLife`, `splashEvery` for watching). Test
+      `Tools/run_in_editor.ps1 -Filter LensTests` (Logs/lens_*.png). Not done: not run in the editor yet (C# compile-checked
+      only, the shader not compiled), no puddle spray (no CPU puddle_at), no rain (no weather), no P-panel sliders.
 - [x] **Narrower trails** (2026-11-29, user: "they are for a car, we have cycling off-road tracks"): `TrailCourse.WIDTH`
       half-widths start / road / jump / finish 3.0 / 2.7 / 2.5 / 3.0 -> 1.8 / 1.4 / 1.8 / 1.8 m (road 5.4 -> 2.8 m wide);
       switchbacks, esses, rocks and the forest singletrack unchanged. Berms, tape, flags, signs, rocks, grass, racing line

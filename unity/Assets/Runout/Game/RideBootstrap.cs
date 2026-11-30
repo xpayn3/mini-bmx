@@ -173,6 +173,8 @@ namespace Runout.Game
             var rd = gameObject.GetComponent<RideDust>() ?? gameObject.AddComponent<RideDust>();
             rd.Init(Sim, g, world, sh.drawer, Tune);
             host.dust = rd;
+            // water + dust on the camera lens (Game/Fx/LensFx, an HDRP custom pass after post-processing; the Trail view only)
+            host.lens = gameObject.GetComponent<LensFx>() ?? gameObject.AddComponent<LensFx>();
             // the ride's procedural sound (Runout.Audio's synths)
             var ra = gameObject.GetComponent<RideAudio>() ?? gameObject.AddComponent<RideAudio>();
             ra.sim = Sim;
@@ -226,6 +228,7 @@ namespace Runout.Game
                 else if (_world != null) { var s = _world.TrailNear(_rideX, _rideZ); Sim.reset_at(s.x, s.z, s.heading); }
                 else Sim.reset_at(_rideX, _rideZ, Sim.heading);   // (playground: no trail, back where we fell)
                 _rideX = Sim.x; _rideZ = Sim.z;
+                _host?.lens?.Wipe();
                 _bailHeld = 0f;
                 return;
             }

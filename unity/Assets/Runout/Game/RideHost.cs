@@ -61,6 +61,7 @@ namespace Runout.Game
             RideLog.Note("CRASH " + reason);
             Debug.Log("CRASH " + reason);
             audio?.Crash();
+            lens?.Crash(sim, dust);
             sim.begin_crash();
             crash?.Begin(reason.Contains("BAIL"));
             onCrash?.Invoke(reason);
@@ -81,7 +82,13 @@ namespace Runout.Game
             dust?.Landing(air_time, impact);
         }
         public void on_bad_landing(double k) { }
-        public void ride_fx(double dt, V3 f, double va, bool in_water) => dust?.RideFx(dt, f, va, in_water);
+        public void ride_fx(double dt, V3 f, double va, bool in_water)
+        {
+            dust?.RideFx(dt, f, va, in_water);
+            lens?.Ride(sim, (float)dt, (float)va, in_water, dust);
+        }
+        /// water + dust on the camera lens (Game/Fx/LensFx), null = none
+        public LensFx lens;
         public void log(string text) { Debug.Log(text); RideLog.Note(text); }
         public void crashlog_note(string text) => Debug.Log(text);
         public void crash_body_step(BikeSim s, double dt, RideInput inp)
