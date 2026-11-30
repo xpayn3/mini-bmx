@@ -26,6 +26,11 @@ namespace Runout.Game
         public GameObject helmetModel;
         [Tooltip("RUNOUT / GRIPWELL lettering on the ride bike (as the garage's): tyre walls, rims, down tube")]
         public bool logos = true;
+        [Tooltip("the rider's trousers (RiderPants): fabric scan + its normal map, dyed")] public Texture pantsFabric;
+        public Texture pantsNormal;
+        public Color pantsColour = new Color(0.17f, 0.18f, 0.2f);
+        public bool pants = false;   // (the generated shorts: off, waiting for the Marvelous Designer cloth)
+        public bool belt = true;
         public Vector3 spawn = new Vector3(0f, 0f, 0f);
         [Tooltip("degrees: 0 = along +x (the sim's heading)")] public float heading = 0f;
 
@@ -144,6 +149,14 @@ namespace Runout.Game
                         hm.model = helmetModel;
                         hm.Mount(anim);
                     }
+                    if (pants)   // (on the rest pose too: grown out of the body's own lower half)
+                    {
+                        var pt = go.AddComponent<RiderPants>();
+                        pt.fabric = pantsFabric; pt.normal = pantsNormal; pt.colour = pantsColour;
+                        pt.Build(anim);   // (shorts by default: RiderPants.shorts)
+                    }
+                    if (belt)   // belt + carabiner + a bike pass on a ball chain that flaps in the air
+                        go.AddComponent<RiderBelt>().Build(anim);
                     var rv = bikeObj.gameObject.AddComponent<RiderView>();
                     rv.styleText = riderStyle != null ? riderStyle.text : null;
                     rv.Init(Sim, rig, anim);
@@ -264,6 +277,10 @@ namespace Runout.Game
                 riderAlbedo = UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Runout/Art/Characters/UnityDefaultMale/DefaultMale_Albedo_Light.png");
             if (helmetModel == null)
                 helmetModel = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Runout/Art/Models/Helmets/helmet_tld.glb");
+            if (pantsFabric == null)
+                pantsFabric = UnityEditor.AssetDatabase.LoadAssetAtPath<Texture>("Assets/Runout/Art/Textures/denim_fabric_06/denim_fabric_06_grey_2k.jpg");
+            if (pantsNormal == null)
+                pantsNormal = UnityEditor.AssetDatabase.LoadAssetAtPath<Texture>("Assets/Runout/Art/Textures/denim_fabric_06/denim_fabric_06_nor_gl_2k.jpg");
             if (riderStyle == null)
                 riderStyle = UnityEditor.AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Runout/Config/Rides/dh.pose.txt");
         }
