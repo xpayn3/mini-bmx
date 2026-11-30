@@ -180,6 +180,8 @@ namespace Runout.Game
             host.dust = rd;
             // water + dust on the camera lens (Game/Fx/LensFx, an HDRP custom pass after post-processing; the Trail view only)
             host.lens = gameObject.GetComponent<LensFx>() ?? gameObject.AddComponent<LensFx>();
+            // the sun's lens flare: HDRP Lens Flare (SRP) on the sun + Screen Space Lens Flare (Game/Fx/SunFlare)
+            if (gameObject.GetComponent<SunFlare>() == null) gameObject.AddComponent<SunFlare>();
             // the ride's procedural sound (Runout.Audio's synths)
             var ra = gameObject.GetComponent<RideAudio>() ?? gameObject.AddComponent<RideAudio>();
             ra.sim = Sim;

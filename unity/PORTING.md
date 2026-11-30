@@ -461,6 +461,14 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       LensFx (`on`, `trailOnly`, `rain`, `windOverride`, `dust`, `rivuletLife`, `splashEvery` for watching). Test
       `Tools/run_in_editor.ps1 -Filter LensTests` (Logs/lens_*.png). Not done: not run in the editor yet (C# compile-checked
       only, the shader not compiled), no puddle spray (no CPU puddle_at), no rain (no weather), no P-panel sliders.
+- [x] **Sun lens flare** (2026-11-30, `Game/Fx/SunFlare.cs`, added by RideBootstrap): HDRP's own lens effects, set up in code:
+      **Lens Flare (SRP)** on the brightest directional light (LensFlareComponentSRP + a runtime LensFlareDataSRP): warm glow,
+      a soft 6-blade starburst (128 px procedural texture, turns with the sun's place on screen), a faint halo ring, 6 hexagonal
+      aperture ghosts (amber / green / violet coatings) along the sun -> centre line; depth occlusion (trees, rider, hills hide
+      it) + environment occlusion (fog), fades off toward the frame's edge. **Screen Space Lens Flare** (a priority-5 global
+      volume, quarter res): faint ghosts + streaks off any very bright pixel (chrome glints, water). Both passes forced on in the
+      ride camera's custom frame settings. Knobs on SunFlare (intensity, scale, glow, starburst, ghosts, halo, screenSpace,
+      streaks; live). Not seen in the editor yet (compile-checked against the HDRP assemblies only); amounts are first guesses.
 - [x] **Narrower trails** (2026-11-29, user: "they are for a car, we have cycling off-road tracks"): `TrailCourse.WIDTH`
       half-widths start / road / jump / finish 3.0 / 2.7 / 2.5 / 3.0 -> 1.8 / 1.4 / 1.8 / 1.8 m (road 5.4 -> 2.8 m wide);
       switchbacks, esses, rocks and the forest singletrack unchanged. Berms, tape, flags, signs, rocks, grass, racing line
