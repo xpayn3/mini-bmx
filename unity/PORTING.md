@@ -715,7 +715,11 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       MXGP 26 / Supercross 25 reviewed as stiff, snapping out of scrubs / whips). Found 15, fixed one at a time (user tests each):
       **1 whip let go** (done): letting go dropped `tw_lim` with `whip_t` in one step and the clamp cut the twist to it with its speed
       zeroed; the limit now never sits inside the twist (`BMX_OLD_WHIPSNAP=1`). AirCheck new mode `whiplip` (+ `twistStep` = largest
-      one-step twist change): 6.9 -> 1.5 deg. To do: 2 one air-control threshold (0.15 vs 0.25) blended, 3 hands-off / keys flights
+      one-step twist change): 6.9 -> 1.5 deg. **2 one air-control mode switch** (done): the assists let go at 0.15 of the stick
+      but the momentum control latched on at 0.25 and its tilt / roll / yaw laws switched in one step; now one threshold (0.15) and
+      `_air_touch_k` blends it in over `AIR_TOUCH_BLEND` 0.15 s (`_touch_ar()`; `BMX_OLD_AIRMODE=1`). AirCheck: held lay-over at the
+      limit rollStop 132 -> 14 rad/s2, whiplip landing 9.2 -> 10.3 m/s, yawhold lands forward (6.3 m/s, was -6.9); short inputs turn
+      ~10-15 % less (back0.5 max 76 -> 67 deg, yaw0.4 46 -> 38). To do: 3 hands-off / keys flights
       keep the lip's spin (airSpinStop), 4 the landing upright (land_st) not overriding a lay-over / rate-capped, 5 the landing help
       stopping only spin away from the landing, 6 RiderView air pose (airPull, _awhip_s, _atilt_s) easing off at touch-down; then
       7 held steer from the ground, 8 popped lip's nose-up spin, 9 carry drag 1 /s, 10 ground steering lag / narrowLock / camera.

@@ -661,13 +661,18 @@ namespace Runout.Sim
 		// in the last airAssistTime s. BMX_OLD_AIRRATE=1 = the old target-angle springs.
 		public bool _OLD_AIRRATE = Env.raw("BMX_OLD_AIRRATE") != "";
 		public bool _air_touch = false;
+		public double _air_touch_k = 0.0;   // 0..1: the momentum air control blended in over AIR_TOUCH_BLEND once the stick was used
+		public const double AIR_TOUCH_BLEND = 0.15;
+		public static bool _OLD_AIRMODE = Env.raw("BMX_OLD_AIRMODE") != "";   // (one hard switch at stick 0.25, the assists off from 0.15)
+		/// the momentum air control's weight this flight (airRate x how far it has blended in)
+		double _touch_ar() => clampf(T.get("airRate", 1.0), 0.0, 1.0) * _air_touch_k;
 		/// how much of the automatic "straight for the landing" (lay-over, whip) applies: all of it on a hands-off flight;
 		/// once the player flew it, none while the right stick is held sideways (a held lay-over / whip lands as held),
 		/// airLandStraight of it once let go
 		double _land_free()
 		{
 			if (_OLD_AIRRATE || !_air_touch) return 1.0;
-			double ar = clampf(T.get("airRate", 1.0), 0.0, 1.0);
+			double ar = _touch_ar();
 			double mine = absf(_air_raw_x) > 0.1 ? 0.0 : T.get("airLandStraight", 0.8);
 			return lerpf(1.0, mine, ar);
 		}
@@ -1560,6 +1565,7 @@ namespace Runout.Sim
 				_lock_a0 = steer_input;
 				_air_own = 0.0;
 				_air_touch = false;
+				_air_touch_k = 0.0;
 			}
 			else
 			{
@@ -1577,7 +1583,10 @@ namespace Runout.Sim
 					used = maxf(used, absf(throttle - brake_k));
 				}
 				_air_own = (used > 0.15 ? 1.0 : maxf(0.0, _air_own - 2.5 * dt));
-				if (new V2(flick_in, body_in).length() > 0.25) _air_touch = true;   // (the right stick only: steering in the air keeps the hands-off float)
+				if (new V2(flick_in, body_in).length() > (_OLD_AIRMODE ? 0.25 : 0.15)) _air_touch = true;   // (the right stick only: steering in the air keeps the hands-off float)
+				// (lock audit 2: the assists let go at 0.15 of the stick but the momentum control latched on at 0.25, and then the tilt
+				// spring, roll law, yaw law and hip hold all switched in one step: now one threshold and a 0.15 s blend)
+				_air_touch_k = !_air_touch ? 0.0 : (_OLD_AIRMODE ? 1.0 : move_toward(_air_touch_k, 1.0, dt / AIR_TOUCH_BLEND));
 			}
 			air_help = (air ? maxf(T.get("airAssist", LAND_AIM_PRO), (test_rider ? TEST_ASSIST : 0.0)) * (1.0 - _air_own) : 0.0);
 			double lean_in = 0.0;
@@ -1613,7 +1622,7 @@ namespace Runout.Sim
 				}
 				double y_resp = absf(y_t) > absf(stick_yaw) ? 11.0 : (absf(_spin_in) > 0.2 ? SPIN_OPEN : 10.0);
 				double y_old = stick_yaw + (y_t - stick_yaw) * minf(1.0, y_resp * dt);
-				double ar_y = (_OLD_AIRRATE || !_air_touch ? 0.0 : clampf(T.get("airRate", 1.0), 0.0, 1.0));
+				double ar_y = (_OLD_AIRRATE || !_air_touch ? 0.0 : _touch_ar());
 				if (ar_y > 0.0)
 				{
 					// momentum yaw (like pitch / roll): the right stick sideways turns rider + bike, let go it carries on.
@@ -2828,7 +2837,7 @@ namespace Runout.Sim
 					host.log(Gd.fmt("AIRSTEER t=%.2f steer=%.2f off=%.1fdeg aim_want=%.1fdeg aim=%.1fdeg lean=%.1fdeg slip=%.1fdeg", air_time, roll_keys, rad_to_deg(_air_steer_s), rad_to_deg(aim_off), rad_to_deg(_air_aim_s), rad_to_deg(lean), rad_to_deg(slip)));
 				}
 				double aim_t = 0.0;
-				double own_k = (1.0 - _air_own) * (_air_touch && !_OLD_AIRRATE ? 1.0 - clampf(T.get("airRate", 1.0), 0.0, 1.0) : 1.0) * (1.0 - clampf(absf(roll_keys) * 3.0, 0.0, 1.0)) * (1.0 - clampf(absf(stick_yaw) / 1.2, 0.0, 1.0));
+				double own_k = (1.0 - _air_own) * (_air_touch && !_OLD_AIRRATE ? 1.0 - _touch_ar() : 1.0) * (1.0 - clampf(absf(roll_keys) * 3.0, 0.0, 1.0)) * (1.0 - clampf(absf(stick_yaw) / 1.2, 0.0, 1.0));
 				aim_t = clampf(aim_off, -AIM_MAX, AIM_MAX) * T.get("airAim", 0.0) * own_k * smooth01((air_time - 0.06) / 0.12);
 				_air_aim_s += (aim_t - _air_aim_s) * minf(1.0, dt * AIM_EASE);
 				double steered = _air_steer_s + _air_aim_s;
@@ -2847,7 +2856,7 @@ namespace Runout.Sim
 					if (!is_nan(_land_pitch) && _land_t > 0.0)
 					{
 						double tot = air_time + _land_t, prog = air_time / maxf(tot, 0.1);
-						double free_k = (1.0 - _air_own) * (_air_touch && !_OLD_AIRRATE ? 1.0 - clampf(T.get("airRate", 1.0), 0.0, 1.0) : 1.0) * (1.0 - clampf(absf(roll_keys) * 3.0, 0.0, 1.0)) * (1.0 - clampf(absf(stick_yaw) / 1.2, 0.0, 1.0))
+						double free_k = (1.0 - _air_own) * (_air_touch && !_OLD_AIRRATE ? 1.0 - _touch_ar() : 1.0) * (1.0 - clampf(absf(roll_keys) * 3.0, 0.0, 1.0)) * (1.0 - clampf(absf(stick_yaw) / 1.2, 0.0, 1.0))
 							* (1.0 - clampf(absf(flip_in) * 4.0, 0.0, 1.0));
 						_style_env = T.get("airStyle", 0.0) * free_k * smooth01((tot - STYLE_MIN_T) / 0.35)
 							* smooth01((prog - 0.06) / 0.3) * (1.0 - smooth01((prog - 0.5) / 0.32)) * _style_side;
@@ -2856,7 +2865,7 @@ namespace Runout.Sim
 				_style_s += (_style_env - _style_s) * minf(1.0, dt * 7.0);   // (eased: no step when the stick lets go)
 				whip_t += _style_s * T.get("airStyleWhip", 0.0);
 				double tw_lim = maxf(T.f("airTwist"), absf(whip_t) + absf(steered) + 0.05);
-				double ar_tw = (_OLD_AIRRATE || !_air_touch ? 0.0 : clampf(T.get("airRate", 1.0), 0.0, 1.0));   // (momentum: the hips don't hold the bike on the travel line)
+				double ar_tw = (_OLD_AIRRATE || !_air_touch ? 0.0 : _touch_ar());   // (momentum: the hips don't hold the bike on the travel line)
 				double tw_t = clampf(-sys_slip * (1.0 - ar_tw) + whip_t + steered, -tw_lim, tw_lim);
 				if (!_OLD_WHIPSNAP)
 				{
@@ -2967,7 +2976,7 @@ namespace Runout.Sim
 				double am = lerpf(T.get("airRollAccel", 40.0), 90.0, land_st);   // (a rider snaps it upright for the landing harder than he lays it over)
 				acc_l = clampf(acc_l, -am, am);
 			}
-			double ar_r = (air && !_OLD_AIRRATE ? clampf(T.get("airRate", 1.0), 0.0, 1.0) : 0.0);
+			double ar_r = (air && !_OLD_AIRRATE ? clampf(T.get("airRate", 1.0), 0.0, 1.0) * (_air_touch ? _air_touch_k : 1.0) : 0.0);
 			bool roll_rate = ar_r > 0.0 && _air_touch;
 			if (roll_rate)   // (momentum air control: the stick rolls the bike, it carries on when let go)
 			{
@@ -4386,6 +4395,10 @@ namespace Runout.Sim
 						// momentum air control (see _air_touch): the stick spins the bike up / down, it carries on when let go
 						double ar = (_OLD_AIRRATE ? 0.0 : clampf(T.get("airRate", 1.0), 0.0, 1.0));
 						bool rate_on = ar > 0.0 && _air_touch;
+						if (rate_on)
+						{
+							ar *= _air_touch_k;
+						}
 						if (ar > 0.0)
 						{
 							double sy = clampf(_air_raw_y / 0.9, -1.0, 1.0);   // (+ = nose up; raw stick, the eased one lags ~0.3 s)
