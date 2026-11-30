@@ -615,6 +615,18 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       `spring_lean`: no wind-up (`prep`), no rider's own pop, drawn in the weight-back pose with no squat / stretch, the springs throw.
       The throw also fires once the shock gave back 40 % of the charge (slow rollers sprang back before the crest). SpringCheck holds
       0.7 / 0.5 of the stick (past 0.75 the slow manual starts and loops out, as before): 25 cm @25 km/h 0.30 -> 0.78 m, crouch 0 / no pop.
+      **You fire it** (same day, user: "he should only jump when I push the stick back up out of the hold, that's how others do it"):
+      no automatic throw any more. Held back, the springs load (the bump's face / the squat) and he rides over; letting the stick come
+      forward out of the lean (`_sp_bk_hi` - stick > 0.45) throws it: what the ground pressed in, best let go on the crest (x down to 0.4
+      by `SPRING_HOLD_T` 0.6 s after it), up to 0.15 s after the wheels left still counts; on flat ground the squat let go is a hop
+      (`_hop_begin` + the springs' share). Landings still bounce by themselves. SpringCheck: 35 cm roller @32 km/h hands off 0.70 m, held
+      through 0.73, let go on the crest 1.70, late 1.59; lean 1 s on flat + let go 0.59 m (nothing before). Holding back right through
+      the flight still noses up into the landing and loops out (air control, unchanged).
+      **Wheelies saved, not looped** (same day, F8 ride_2026-11-30_03-36-48: 4 x LOOPED OUT!, full stick back 0.6-1 s from a stop on a
+      15 deg descent, the front still rising after letting go; old code the same): the momentum manual past the balance point fades the
+      stick's lift toward the loop-out (`manEdgeFade` 0.5), eased off / let go the rider catches it (`manCatch` 9), held full back at the
+      edge he hangs it there `manEdgeHold` 1.5 s first. Full back 0.7 / 1 / 2.5 s: was LOOPED OUT, now held at ~50 deg; 3.5 s loops.
+      MANUAL_ONLY: feather / tap unchanged, slowback no longer crashes. `BMX_OLD_MANCATCH=1` = before.
 - [x] **Video reference skeleton + dj_video re-measured** (2026-11-30). `tools/video_pose.py` (MediaPipe Pose, Apache 2.0;
       venv + `pose_landmarker_heavy.task` under `%LOCALAPPDATA%\RunoutTools`): video stretch or a contact sheet (`--grid c,r`)
       -> joints.csv, angles.csv (torso from upright, hip / knee / elbow, leg extension, head, feet->hands line), sheet.png,

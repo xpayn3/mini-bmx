@@ -691,6 +691,8 @@ namespace Runout.Sim
 		// squat, a landing) is stored, and as the rear springs back out it comes back as one throw up for rider + bike (+ nose up with
 		// the weight back). BMX_OLD_SPRING=1 = none of it.
 		public static bool _OLD_SPRING = Env.raw("BMX_OLD_SPRING") != "";
+		double _man_edge_t = 0.0;
+		public static bool _OLD_MANCATCH = Env.raw("BMX_OLD_MANCATCH") != "";   // (the manual without the rider saving it past the balance point)
 		public static bool _SPRING_PROBE = Env.raw("BMX_SPRING_PROBE") != "";
 		public double spring_push = 0.0;   // 0..1: the rider pressing the bike into its springs (eased; drawn as the squat)
 		public double spring_w = 0.0;   // 0..1: how much the rider is into it now (weight back / crouch)
@@ -699,7 +701,8 @@ namespace Runout.Sim
 		public const double SPRING_LEAN_T = 0.3;   // s the stick is held back before it is a lean, not a crouch for a pop
 		public double spring_last = 0.0;
 		public double _sp_cool_pub => _sp_cool;   // (tests)   // m/s of the last throw (the take-off cap leaves room for it for a moment)
-		double _sp_peak = 0.0, _sp_w = 0.0, _sp_cool = 0.0, _sp_age = 9.0, _sp_back = 0.0, _sp_land = 0.0, _sp_squat = 0.0, _sp_hop = 0.0; bool _sp_vert = true;
+		double _sp_peak = 0.0, _sp_w = 0.0, _sp_cool = 0.0, _sp_age = 9.0, _sp_back = 0.0, _sp_land = 0.0, _sp_squat = 0.0, _sp_hop = 0.0, _sp_bk_hi = 0.0, _sp_lean_prev = 0.0, _sp_push_hi = 0.0; bool _sp_vert = true;
+		public const double SPRING_HOLD_T = 0.6;   // s after the bump pressed the springs in that letting go still throws (less the later)
 		public static bool _PULL_PROBE = Env.raw("BMX_PULL_PROBE") != "";   // tests: the air tilt / pull-up each 0.05 s
 		public const double AIR_PULL_UP = 0.4;   // rad of nose-up the rider pulls the bike to off a full pop (air_tilt, within airTilt)
 		public double _pull_k = 0.0;   // this step's pull-up (0..1)
@@ -4639,10 +4642,6 @@ namespace Runout.Sim
 					{
 						vy = PHI * body_v + mB * vy;
 					}
-					if (!_OLD_SPRING && _sp_peak > 0.06 && _sp_w > 0.2 && _sp_cool <= 0.0 && _sp_age < 0.4)
-					{
-						_spring_throw("takeoff");   // (left the ground before the rear sprang back: the springs still throw)
-					}
 					if (!_balancing() && _man_grace <= 0.0 && vy > 0.0)
 					{
 						double lip_a = maxf(_or(_gpc_last, gpC), _local_slope(f, XR, RWR, cp0));
@@ -5766,6 +5765,27 @@ namespace Runout.Sim
 					// drifts away from the balance point by itself (the balance you work), manMomDamp = how heavy it feels)
 					double acc_m = drive - lift * T.get("manHold", 0.5) * (man_a > 0.01 || pull > 0.0 ? 1.0 : 0.0) * (1.0 - minf(1.0, 1.5 * _sprint_lift))
 						+ T.get("manTip", 2.0) * sin(man_a - b) * smooth01(man_a / 0.1) - T.get("manMomDamp", 2.8) * man_w;
+					if (!_OLD_MANCATCH)
+					{
+						// (user, F8 2026-11-30: "fell so much trying a wheelie, should not": past the balance point the rider saves it like
+						// in other games - the stick's lift fades toward the loop-out edge, and eased off / let go he catches it (a dab of
+						// rear brake, weight forward): only full back held well past the point loops him out)
+						double over = man_a - b;
+						if (over > 0.0)
+						{
+							double edge = smooth01(over / maxf(0.05, T.get("manLoop", 0.42)));
+							acc_m -= maxf(0.0, drive) * T.get("manEdgeFade", 0.5) * edge;
+							_man_edge_t = (edge > 0.5 ? _man_edge_t + dt : maxf(0.0, _man_edge_t - dt));
+							double ck = (pull < T.get("manHold", 0.5) + 0.2 ? 1.0 : 0.0);
+							// (held full back at the edge he hangs it there for manEdgeHold s, then it goes over the back)
+							ck = maxf(ck, edge * (1.0 - smooth01((_man_edge_t - T.get("manEdgeHold", 1.5)) / 0.4)));
+							acc_m -= ck * (T.get("manCatch", 9.0) * over + 4.0 * maxf(0.0, man_w));
+						}
+						else
+						{
+							_man_edge_t = 0.0;
+						}
+					}
 					double wm = man_w + acc_m * dt;
 					double am2 = man_a + wm * dt;
 					if (am2 <= 0.0) { am2 = 0.0; wm = maxf(0.0, wm); }
@@ -5985,9 +6005,9 @@ namespace Runout.Sim
 		private void _hop_begin(double load_k, double power)
 		{
 			_sp_hop = 0.0;
-			if (!_OLD_SPRING && !air && spring_push > 0.1 && _sp_squat > 0.04)
+			if (!_OLD_SPRING && !air && maxf(spring_push, _sp_push_hi) > 0.1 && _sp_squat > 0.04)
 			{
-				_sp_hop = minf(T.get("springMax", 2.6), T.get("springKick", 3.5) * 0.6 * spring_push * clampf(_sp_squat / 0.3, 0.0, 1.0));
+				_sp_hop = minf(T.get("springMax", 2.6), T.get("springKick", 3.5) * 0.6 * maxf(spring_push, _sp_push_hi) * clampf(_sp_squat / 0.3, 0.0, 1.0));
 				if (_SPRING_PROBE)
 				{
 					host.log(Gd.fmt("SPRING hop dv=+%.2f squat=%.2f push=%.2f", _sp_hop, _sp_squat, spring_push));
@@ -6014,7 +6034,10 @@ namespace Runout.Sim
 
 		private void _spring_step(double dt, double ex, double relR, bool ground)
 		{
-			// SPRINGS (see the fields): push, charge, release. ex = the rear pressed in past its rest (share of its travel)
+			// SPRINGS (see the fields): push, charge, release. ex = the rear pressed in past its rest (share of its travel).
+			// Released by the PLAYER (user: "he should only jump when I push the stick back up out of the hold, that's how others do
+			// it"): letting the stick come forward out of a lean throws what is stored - the ground's (a bump's face: best let go on
+			// the crest, it fades after) or, on flat ground, the squat. Held back he just rides over it. Landings bounce by themselves.
 			if (_OLD_SPRING || T.get("springKick", 3.5) <= 0.0)
 			{
 				spring_push = 0.0;
@@ -6025,6 +6048,8 @@ namespace Runout.Sim
 			_sp_age += dt;
 			spring_fx = maxf(0.0, spring_fx - dt * 2.5);
 			double back_k = clampf((-body_in - 0.15) / 0.5, 0.0, 1.0);
+			_sp_bk_hi = maxf(back_k, _sp_bk_hi - dt * 3.0);
+			bool let_go = _sp_lean_prev > 0.3 && _sp_bk_hi - back_k > 0.45 && _sp_cool <= 0.0;
 			bool can = ground && !air && absf(v) > 1.0 && nose_a <= 0.0;   // (a manual too: leaning right back over a bump is the move)
 			double w = (can ? maxf(back_k, clampf(crouch, 0.0, 1.0)) : 0.0);
 			if (lip_state == 2)   // (a built jump ahead: sized for the designed pop. Bumps, rollers, small kickers spring)
@@ -6034,13 +6059,18 @@ namespace Runout.Sim
 			spring_w = w;
 			spring_lean = back_k * smooth01((_stick_hold - SPRING_LEAN_T) / 0.2);   // (kept through a flight: the stick is still back)
 			spring_push += (w - spring_push) * minf(1.0, dt * ((w > spring_push ? 14.0 : 9.0)));
+			_sp_push_hi = maxf(spring_push, _sp_push_hi - dt * 3.0);
 			if (!ground || air)
 			{
+				if (let_go && air_time < 0.15 && _sp_peak > 0.06 && _sp_w > 0.2 && _sp_land <= 0.0)   // (let go just after the wheels left: still counts)
+				{
+					_spring_throw("late");
+				}
 				spring_push = 0.0;
+				_sp_lean_prev = spring_lean;
 				return;
 			}
-			// (only what the GROUND pressed in is stored: the rear wheel being pushed up a bump's face, or a landing. The squat on
-			// flat ground is the hop's: _hop_begin takes it)
+			// (only what the GROUND pressed in is stored: the rear wheel being pushed up a bump's face, or a landing)
 			_sp_squat = ex;
 			bool landing = since_land < 0.15;
 			bool rising = vw_r > 0.35;
@@ -6052,24 +6082,39 @@ namespace Runout.Sim
 				_sp_back = maxf(_sp_back, back_k);
 				_sp_land = (landing ? 1.0 : _sp_land);
 			}
-			else if (ex < 0.01 || _sp_age > 0.8)
+			else if (_sp_age > SPRING_HOLD_T)   // (not let go in time: gone)
 			{
 				_sp_peak = 0.0;
 				_sp_w = 0.0;
 				_sp_back = 0.0;
 				_sp_land = 0.0;
 			}
-			// thrown as the rear springs back out: over the crest (the wheel no longer pushed up), or after the landing's squash
 			if (_SPRING_PROBE && Gd.to_i(_sp_age * 120.0) % 6 == 0 && _sp_peak > 0.0)
 			{
-				host.log(Gd.fmt("SPRINGT ex=%.2f peak=%.2f w=%.2f vw_r=%.2f relR=%.2f land=%.0f", ex, _sp_peak, _sp_w, vw_r, relR, _sp_land));
+				host.log(Gd.fmt("SPRINGT ex=%.2f peak=%.2f w=%.2f vw_r=%.2f relR=%.2f land=%.0f lean=%.2f", ex, _sp_peak, _sp_w, vw_r, relR, _sp_land, spring_lean));
 			}
-			bool crest = relR < -0.1 && (vw_r < 0.2 || ex < 0.6 * _sp_peak);   // (or the shock has given most of it back already)
 			bool back_out = _sp_land > 0.0 && relR < -0.15 && ex < _sp_peak - maxf(0.03, 0.2 * _sp_peak);
-			if (_sp_peak > 0.06 && _sp_w > 0.2 && _sp_cool <= 0.0 && (crest || back_out))
+			if (_sp_peak > 0.06 && _sp_w > 0.2 && _sp_cool <= 0.0 && back_out)
 			{
-				_spring_throw("rebound");
+				_spring_throw("landing");   // (the landing's bounce: by itself)
 			}
+			else if (let_go && _sp_peak > 0.06 && _sp_w > 0.2)
+			{
+				_spring_throw("letgo");
+			}
+			else if (let_go && _sp_push_hi > 0.3 && ex > 0.04 && !(hop_t > 0.0) && kick_t <= 0.0)
+			{
+				// (on flat ground: the squat let go = a hop: the legs push and the springs give back what they pressed in (_sp_hop))
+				_sp_peak = 0.0;
+				_sp_w = 0.0;
+				_sp_back = 0.0;
+				_hop_begin(0.5 + 0.5 * _sp_push_hi, 0.5 + 0.4 * _sp_push_hi);
+				if (_SPRING_PROBE)
+				{
+					host.log(Gd.fmt("SPRING squat hop push=%.2f squat=%.2f", _sp_push_hi, ex));
+				}
+			}
+			_sp_lean_prev = spring_lean;
 		}
 
 		private void _spring_throw(string why)
@@ -6091,10 +6136,25 @@ namespace Runout.Sim
 			{
 				return;
 			}
-			_sp_vert = !(why == "takeoff" && lip_state == 2 && absf(v) > 0.5 && vy > 0.0);
+			// (let go late, past the crest: less; SPRING_HOLD_T after it nothing)
+			if (why == "letgo" || why == "late")
+			{
+				dv *= 1.0 - 0.6 * smooth01((_sp_age - 0.08) / maxf(0.05, SPRING_HOLD_T - 0.08));
+			}
+			double nk = (land ? 0.0 : T.get("springNose", 0.45) * back * dv * (1.0 - smooth01(man_a / 0.3)));   // (in a manual the front is up already)
+			_spring_kick(dv, nk, why);
+		}
+
+		private void _spring_kick(double dv, double nk, string why)
+		{
+			if (dv < 0.15)
+			{
+				return;
+			}
+			_sp_vert = !(lip_state == 2 && air && absf(v) > 0.5 && vy > 0.0);
 			if (!_sp_vert)
 			{
-				// (off a built / spotted lip: the springs extend the push along the take-off line - same arc, further - not straight up)
+				// (just off a built / spotted lip: the springs extend the push along the take-off line - same arc, further)
 				double sp = sqrt(v * v + vy * vy);
 				double kk = (sp + 0.8 * dv) / sp;
 				v *= kk;
@@ -6108,7 +6168,6 @@ namespace Runout.Sim
 				vw_f += dv;
 				vw_r += dv;
 			}
-			double nk = (land ? 0.0 : T.get("springNose", 0.45) * back * dv * (1.0 - smooth01(man_a / 0.3)));   // (in a manual the front is up already)
 			if (nk > 0.0)
 			{
 				pitch_v += nk;
@@ -6119,13 +6178,14 @@ namespace Runout.Sim
 			spring_fx = clampf(0.35 + dv / 2.5, 0.0, 1.0);
 			_sp_cool = 0.35;
 			spring_push = 0.0;
-			if (!land && dv > 2.0 && host.msg_idle())
+			_sp_push_hi = 0.0;
+			if (why != "landing" && dv > 2.0 && host.msg_idle())
 			{
 				host.flash("SPRUNG!");
 			}
 			if (_SPRING_PROBE)
 			{
-				host.log(Gd.fmt("SPRING %s dv=%.2f peak=%.2f back=%.2f nose=%.2f land=%s v=%.1f vy=%.2f", why, dv, peak, back, nk, land, v, vy));
+				host.log(Gd.fmt("SPRING %s dv=%.2f nose=%.2f v=%.1f vy=%.2f age=%.2f", why, dv, nk, v, vy, _sp_age));
 			}
 		}
 
