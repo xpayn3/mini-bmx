@@ -112,6 +112,7 @@ namespace Runout.Game
             public GrassView.TilePrep tufts;   // worker -> stage 2: the grass tufts + bushes (GrassScatter), ready to draw
             public MarkBake mark;           // worker -> stage 2: the tape, stakes, fences and flags on it (near tiles)
             public GameObject markGo;       // their mesh while the tile lives
+            public bool dropped;            // left the ring before its worker started it (skipped)
         }
 
         Ring _near, _far;
@@ -225,9 +226,55 @@ namespace Runout.Game
             if (r.tiles.TryGetValue(k, out var t)) return t;
             t = new Tile { ring = r, key = k };
             r.tiles[k] = t;
-            if (queue) Task.Run(() => { Fill(t); r.done.Enqueue(t); });
+            if (queue) { Interlocked.Increment(ref _fillsWaiting); _fillQ.Add((t, r)); StartWorkers(); }
             return t;
         }
+
+        // Tiles are built by a few low-priority threads of our own, not Task.Run: crossing a tile edge at speed asks for
+        // 7+ near tiles (+ far ones) at once, each ~0.2-0.5 s of work (road bake, rocks, grass, marking) allocating a lot;
+        // on the shared thread pool they all ran together at normal priority and the main thread's frame went 15 -> 50-90
+        // ms for several frames in a row while no main-thread stage ran (HitchLog, ride_2026-11-30_00-22-15). Requests
+        // come nearest first, so the queue keeps that order.
+        readonly BlockingCollection<(Tile t, Ring r)> _fillQ = new BlockingCollection<(Tile, Ring)>();
+        Thread[] _workers;
+        int _fillsWaiting, _fillsBusy;
+        /// (HitchLog) tiles queued / being built on the workers right now
+        public int FillsWaiting => _fillsWaiting;
+        public int FillsBusy => _fillsBusy;
+        [Tooltip("threads building tiles (low priority; more = tiles arrive sooner but the frame has fewer cores)")] public int workerThreads = 3;
+
+        void StartWorkers()
+        {
+            if (_workers != null) return;
+            int n = Mathf.Clamp(workerThreads, 1, System.Math.Max(1, System.Environment.ProcessorCount - 2));
+            _workers = new Thread[n];
+            for (int i = 0; i < n; i++)
+            {
+                _workers[i] = new Thread(WorkLoop) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal, Name = $"WorldStreamer fill {i}" };
+                _workers[i].Start();
+            }
+        }
+
+        void WorkLoop()
+        {
+            try
+            {
+                foreach (var (t, r) in _fillQ.GetConsumingEnumerable())
+                {
+                    Interlocked.Decrement(ref _fillsWaiting);
+                    // dropped while it waited (rode on past): don't build it at all
+                    var c = TileOf(r, new Vector3(_followX, 0f, _followZ));
+                    if (Mathf.Max(Mathf.Abs(t.key.x - c.x), Mathf.Abs(t.key.y - c.y)) > r.radius + 1) { t.dropped = true; r.done.Enqueue(t); continue; }
+                    Interlocked.Increment(ref _fillsBusy);
+                    try { Fill(t); }
+                    catch (System.Exception e) { t.dropped = true; if (!_fillQ.IsAddingCompleted) Debug.LogException(e); }   // (asked again next frame)
+                    finally { Interlocked.Decrement(ref _fillsBusy); }
+                    r.done.Enqueue(t);
+                }
+            }
+            catch (System.InvalidOperationException) { }   // (queue closed: OnDestroy)
+        }
+        volatile float _followX, _followZ;   // (workers) where the camera is, absolute: skip tiles already left behind
 
         // ------------------------------------------------------------------ workers
         float[,] TakeH(int n) => _hPool.GetOrAdd(n, _ => new ConcurrentBag<float[,]>()).TryTake(out var a) ? a : new float[n, n];
@@ -599,6 +646,7 @@ namespace Runout.Game
         {
             if (_farGap > 0) _farGap--;
             var abs = FollowAbs();
+            _followX = abs.x; _followZ = abs.z;
             Request(_near, abs);
             Request(_far, abs);
             // one main-thread stage a frame: near before far, a tile's splat before a new tile
@@ -662,6 +710,7 @@ namespace Runout.Game
             while (r.done.TryDequeue(out var t))
             {
                 if (!r.tiles.TryGetValue(t.key, out var cur) || cur != t) { Recycle(t); continue; }   // dropped meanwhile
+                if (t.dropped) { r.tiles.Remove(t.key); Recycle(t); continue; }   // left behind before it was built
                 r.uploading = t;
                 UploadStep(t);
                 What(r.far ? "far heights" : "near heights", t.key);
@@ -755,6 +804,7 @@ namespace Runout.Game
                         if (t.terrain != null) Destroy(t.terrain.terrainData);
                         DropRoad(t);
                     }
+            _fillQ.CompleteAdding();
             _forks?.Dispose();
         }
     }

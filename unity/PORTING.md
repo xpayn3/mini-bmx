@@ -385,6 +385,12 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       `FPS avg / 1% low / worst / hitches` line every 30 s; the ride csv has `frame_ms`. Ride pop-ups (`RideHost.flash`:
       BERM, CARVE, WHIP... ~200 a session) went to the console with a stack trace each: now only the F8 notes
       (`RideHost.consoleFlashes` = back); the streamer's progress line is off (`log`).
+      **Streaming hitches** (2026-11-30, user: drops near water were there before the water fix; F8 ride_2026-11-30_00-22-15:
+      50-130 ms frames in runs, water on AND off, no main-thread stream stage in them, CPU climbing 15 -> 90 ms): tiles were
+      built with `Task.Run`, so crossing a tile edge at speed started 7+ tile builds (road bake, rocks, grass, marking, ~0.2-0.5 s
+      each) at once on the shared pool at normal priority. Now `workerThreads` 3 own threads at BelowNormal priority, nearest
+      tile first, a tile already left behind before its turn is skipped. HITCH lines add `building n queued m`. Not measured
+      in the editor yet.
 - [x] **Verge grass + bushes** (2026-11-29): Megascans Wild Grass (Fab `wild_grass_vlkhcbxia`, the "High" FBX: 8 variants
       with LODs; Raw = 10-100k tris a tuft, Low starts at LOD2), Rough Meadow Grass (`skfjj`, tall with seed heads, rare:
       `tallGrass` 0.12 = its share next to a short tuft) and Blackberry bushes (`vkmofctha`, 8 shapes).
