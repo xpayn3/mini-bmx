@@ -2293,6 +2293,7 @@ namespace Runout.Sim
 		// a crossed-up landing sort itself out over 0.15-0.3 s with the tyres scrubbing, Supercross was panned for snapping it).
 		// The landing carve / sideways catch used to turn the travel onto the heading in ONE step; now they hand the turn to
 		// _lc_left and the travel follows over `landEase` s (eased exponentially) while the bike slides on its tyres. BMX_OLD_LANDEASE=1 = the snap.
+		public static bool _OLD_HANDSSPIN = Env.raw("BMX_OLD_HANDSSPIN") != "";   // (hands-off flights stop the lip's spin at airSpinStop)
 		public static bool _OLD_WHIPSNAP = Env.raw("BMX_OLD_WHIPSNAP") != "";   // (a let-go whip cut to the new limit in one step)
 		public static bool _OLD_LANDSOFT = Env.raw("BMX_OLD_LANDSOFT") != "";   // (legs braced x5 after touch-down, 20 cm)
 		public static bool _OLD_LANDLEVEL = Env.raw("BMX_OLD_LANDLEVEL") != "";   // (the landing help off whenever the stick is touched)
@@ -4389,7 +4390,15 @@ namespace Runout.Sim
 							}
 							else
 							{
-								air_w *= 1.0 - minf(1.0, T.f("airSpinStop") * h) * arc;
+								// (lock audit 3: hands off / steering only, the lip's spin was stopped at airSpinStop 3 /s (gone in ~0.3 s) and the
+								// springs alone moved the bike - "on rails". It carries now like the stick's own spin (airHandsCarry, 0 = the
+								// old stop); the landing aim allows for it (it reads air_w x the time to the ground). BMX_OLD_HANDSSPIN=1 = stop.)
+								double stop = T.f("airSpinStop");
+								if (!_OLD_HANDSSPIN)
+								{
+									stop = lerpf(stop, T.get("airPitchCarry", 1.0), clampf(T.get("airHandsCarry", 1.0), 0.0, 1.0));
+								}
+								air_w *= 1.0 - minf(1.0, stop * h) * arc;
 							}
 						}
 						// momentum air control (see _air_touch): the stick spins the bike up / down, it carries on when let go

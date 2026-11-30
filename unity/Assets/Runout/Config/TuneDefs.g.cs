@@ -383,6 +383,7 @@ namespace Runout.Config
             new TuneRow("Springs", "springMax", "Spring launch: the most one throw adds", 2.6, 0.5, 6.0, 0.1, "m/s"),
             new TuneRow("Springs", "springPush", "Rider pushes the bike down into its springs (weight back on the ground, a crouch)", 0.9, 0.0, 2.0, 0.05, "g"),
             new TuneRow("Springs", "springNose", "Weight back: the throw lifts the front (nose-up spin per m/s of throw)", 0.45, 0.0, 1.5, 0.05, "rad/s"),
+            new TuneRow("Air control", "airHandsCarry", "Hands off / steering only: the lip's spin carries like the stick's (1) or is stopped at airSpinStop (0)", 1.0, 0.0, 1.0, 0.05, "×"),
             new TuneRow("Landing", "landBrace", "Legs braced just after touch-down (x the leg spring; was 4)", 1.5, 0.0, 6.0, 0.1, "×"),
             new TuneRow("Landing", "landLegs", "Extra leg bend (m) the rider can use soaking a landing, past legComp", 0.08, 0.0, 0.3, 0.01, "m"),
             new TuneRow("Landing", "landRise", "Coming back up out of a landing: x the leg damping (higher = slower, softer rise)", 2.5, 1.0, 6.0, 0.1, "×"),
