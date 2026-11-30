@@ -385,6 +385,7 @@ namespace Runout.Config
             new TuneRow("Springs", "springNose", "Weight back: the throw lifts the front (nose-up spin per m/s of throw)", 0.45, 0.0, 1.5, 0.05, "rad/s"),
             new TuneRow("Springs", "springLand", "Landing: share of the throw a landing with weight back gives (the springy rear-wheel bounce)", 0.35, 0.0, 1.0, 0.05, "×"),
             new TuneRow("Springs", "springLip", "Built jumps: share of the throw a push-up at the lip adds on top of the pop (the closer to the edge, the more)", 0.6, 0.0, 1.0, 0.05, "×"),
+            new TuneRow("Springs", "springLegs", "Push-up: the legs' pop that comes with the springs' throw (one move; 0 = springs only)", 0.5, 0.0, 1.0, 0.05, ""),
             new TuneRow("Springs", "springRebound", "Rebound damping x (lower = livelier, springier suspension everywhere)", 0.8, 0.2, 1.5, 0.05, "×"),
             new TuneRow("Springs", "springRebLand", "Rebound damping x just after a landing (the bounce back up)", 0.6, 0.2, 1.5, 0.05, "×"),
             new TuneRow("Balance & pump", "cornerPump", "Leg press / corner pump: the legs' pump counts the turn's load (× the extra g)", 1.0, 0.0, 3.0, 0.05, "×"),

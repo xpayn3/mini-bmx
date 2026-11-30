@@ -633,6 +633,18 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       `JUMP_MODE=spring JUMP_PUSH=<m before the lip>`: dtable_36 @10 m/s pop 7.1 m -> pushed at the edge 8.2 m, early 4.1; dtable_43 @12
       7.6 -> 9.3 (still on the landing); dj_video @8 hands off / pop case the landing's face, pushed on time 6.0 m (past the landing),
       just after the lip 4.4 m on it. No crashes.
+      **Fitting it in** (same day, user: "do 1-6"): (1) a quick pull back with a bump / roller / lip just ahead (`_bump_ahead`: the
+      ground 0.6-1.2 m + 0.15-0.6 s ahead rises past 6-14 cm, or a lip within 0.8 s) loads the springs instead of arming the manual
+      (quick pull 0.8 s before a 30 cm roller: manual 11 deg -> 0). (2) HUD `Game/SpringBar.cs` (OnGUI, above the balance bar):
+      SPRINGS, fill = what a push-up throws now (`spring_ready`, from `_spring_est`), green + "PUSH" when it's the moment
+      (`spring_cue`: the crest / within ~0.1 s of a built lip's edge), "SPRUNG" on a throw. (3) One move: the push-up = the springs'
+      throw + the legs' pop (`springLegs` 0.5 via `_pop_now`, once, unless the stick hop already popped that step); a throw counts as
+      the hop gesture (`gest_hop`: no flip throw from the push). (4) A lean held from the ground doesn't tip the nose up in the air
+      until the stick moves (`_lean_lock`), and a held lean throws no back flip on lips under `FLIP_LIP_MIN` 0.6 m (rollers / bumps:
+      it's the preload; built jumps still flip): held back through a 35 / 50 cm roller flight was LOOPED OUT / HEAD HIT, now rides
+      out. The built-lip share (`springLip`) only on lips >= 0.6 m. (5) Feel macros: Air x springKick^0.6 / springLip^0.5, Flow x
+      springKick^0.4, Plush x springRebound / springRebLand^-0.4. (6) No test rider in Unity yet: `SpringCheck` now runs in the full
+      SimTests (`SPRING PASS`). Not ridden yet; SpringBar not compiled / seen in Unity yet.
       **Wheelies saved, not looped** (same day, F8 ride_2026-11-30_03-36-48: 4 x LOOPED OUT!, full stick back 0.6-1 s from a stop on a
       15 deg descent, the front still rising after letting go; old code the same): the momentum manual past the balance point fades the
       stick's lift toward the loop-out (`manEdgeFade` 0.5), eased off / let go the rider catches it (`manCatch` 9), held full back at the

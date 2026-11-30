@@ -53,6 +53,7 @@ namespace Runout.Sim.Tests
             _fail += PlaygroundCheck.Run(RefDir());
             // the 3D rigid-body ride (BikeSim.Body.cs): real physics checks
             _fail += BodyCheck.Run();
+            _fail += SpringCheck.Run();   // (the springs: push-up throws, let-go doesn't, wheelies caught, no manual before a bump)
             Console.WriteLine(_fail == 0 ? "SIMTESTS PASS" : $"SIMTESTS FAIL {_fail}");
             return _fail;
         }

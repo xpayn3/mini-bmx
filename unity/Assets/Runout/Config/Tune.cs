@@ -49,10 +49,10 @@ namespace Runout.Config
             ["feelSlide"] = new Dictionary<string, double> { ["oversteer"] = 1.2, ["gripRearLock"] = 1.0, ["gripBumps"] = 1.0, ["gripPower"] = 1.0, ["slipRecover"] = -0.8, ["whipDrift"] = 0.6 },
             ["feelReal"] = new Dictionary<string, double> { ["balanceSim"] = 1.2, ["balanceFall"] = 1.2, ["camberPull"] = 1.2, ["groundKnock"] = 1.2, ["cornerLoad"] = 1.0, ["weightInside"] = 1.0, ["airArcade"] = -1.5, ["frontWashAt"] = -0.4 },
             ["feelSpeed"] = new Dictionary<string, double> { ["topSpeed"] = 0.5, ["pedalPower"] = 0.6, ["pedalTop"] = 0.5, ["sprintTop"] = 0.6, ["airDrag"] = -0.4 },
-            ["feelFlow"] = new Dictionary<string, double> { ["flowCarry"] = 1.0, ["carveBoost"] = 1.0, ["pumpLegs"] = 0.8, ["flowTime"] = 0.8, ["rollRes"] = -0.8 },
-            ["feelAir"] = new Dictionary<string, double> { ["popKick"] = 0.6, ["popPower"] = 0.5, ["airSpinRate"] = 0.8, ["airTilt"] = 0.6, ["airTwist"] = 0.6, ["flipRate"] = 0.6, ["flipAccel"] = 0.6, ["stickAirEase"] = 0.5, ["slamJolt"] = 0.6 },
+            ["feelFlow"] = new Dictionary<string, double> { ["flowCarry"] = 1.0, ["carveBoost"] = 1.0, ["pumpLegs"] = 0.8, ["flowTime"] = 0.8, ["rollRes"] = -0.8, ["springKick"] = 0.4 },
+            ["feelAir"] = new Dictionary<string, double> { ["popKick"] = 0.6, ["popPower"] = 0.5, ["airSpinRate"] = 0.8, ["airTilt"] = 0.6, ["airTwist"] = 0.6, ["flipRate"] = 0.6, ["flipAccel"] = 0.6, ["stickAirEase"] = 0.5, ["slamJolt"] = 0.6, ["springKick"] = 0.6, ["springLip"] = 0.5 },
             ["feelAirFlow"] = new Dictionary<string, double> { ["airSteer"] = 0.8, ["airAim"] = 0.8, ["airPrelean"] = 0.5, ["landCarve"] = 0.4, ["landSwapRate"] = 0.8, ["camHeadingRate"] = 0.3 },
-            ["feelPlush"] = new Dictionary<string, double> { ["tyreHz"] = -0.6, ["travel"] = 0.6, ["damperKnee"] = -0.5, ["damperBlow"] = -0.6, ["legStiff"] = -0.5, ["tyreDamp"] = 0.3 },
+            ["feelPlush"] = new Dictionary<string, double> { ["tyreHz"] = -0.6, ["travel"] = 0.6, ["damperKnee"] = -0.5, ["damperBlow"] = -0.6, ["legStiff"] = -0.5, ["tyreDamp"] = 0.3, ["springRebound"] = -0.4, ["springRebLand"] = -0.4 },
         };
         static Dictionary<string, List<(string m, double e)>> _macro_of;
 

@@ -697,12 +697,15 @@ namespace Runout.Sim
 		public double spring_push = 0.0;   // 0..1: the rider pressing the bike into its springs (eased; drawn as the squat)
 		public double spring_w = 0.0;   // 0..1: how much the rider is into it now (weight back / crouch)
 		public double spring_fx = 0.0;   // 1 at a throw, fading: the drawn stretch up out of it
+		public double spring_ready = 0.0;   // HUD: what a push-up now throws (share of springMax)
+		public double spring_cue = 0.0;   // HUD: 1 = now is the moment (the crest / the lip's edge)
 		public double spring_lean = 0.0;   // 0..1: weight back HELD (the stick back past SPRING_LEAN_T): riding the springs, not loading a jump
 		public const double SPRING_LEAN_T = 0.3;   // s the stick is held back before it is a lean, not a crouch for a pop
 		public double spring_last = 0.0;
 		public double _sp_cool_pub => _sp_cool;   // (tests)   // m/s of the last throw (the take-off cap leaves room for it for a moment)
-		double _sp_peak = 0.0, _sp_w = 0.0, _sp_cool = 0.0, _sp_age = 9.0, _sp_back = 0.0, _sp_land = 0.0, _sp_squat = 0.0, _sp_hop = 0.0, _sp_lean_ago = 9.0, _sp_lean_prev = 0.0, _sp_push_hi = 0.0; bool _sp_vert = true, _sp_fwd_was = false;
+		double _sp_peak = 0.0, _sp_w = 0.0, _sp_cool = 0.0, _sp_age = 9.0, _sp_back = 0.0, _sp_land = 0.0, _sp_squat = 0.0, _sp_hop = 0.0, _sp_lean_ago = 9.0, _sp_lean_prev = 0.0, _lean_b0 = 0.0, _sp_push_hi = 0.0; bool _sp_vert = true, _sp_fwd_was = false, _lean_lock = false, _sp_legs = false;
 		public const double SPRING_FWD = 0.65, SPRING_FWD_T = 0.3;
+		public const double FLIP_LIP_MIN = 0.6;   // m: lips under this take no flip throw from a held lean (the springs' preload)
 		public const double SPRING_LIP_ON = 0.08, SPRING_LIP_EARLY = 0.3;   // s before a lip a push counts in full / fades out over   // the stick pushed forward past this within this many s of the lean = the throw
 		public const double SPRING_HOLD_T = 0.6;   // s after the bump pressed the springs in that letting go still throws (less the later)
 		public static bool _PULL_PROBE = Env.raw("BMX_PULL_PROBE") != "";   // tests: the air tilt / pull-up each 0.05 s
@@ -1521,6 +1524,27 @@ namespace Runout.Sim
 					body_in = 0.0;
 				}
 			}
+			if (!_OLD_SPRING)
+			{
+				// SPRINGS: a lean held back from the ground (spring_lean) doesn't tip the nose up in the air until the stick moves -
+				// else holding it over a bump noses the landing up and loops out. A back flip thrown at the lip keeps it (it's the flip)
+				if (!air)
+				{
+					_lean_lock = spring_lean > 0.3;
+					_lean_b0 = body_in;
+				}
+				else if (_lean_lock)
+				{
+					if (_flip_in > 0.05 || body_in > -0.15 || absf(body_in - _lean_b0) > 0.25)
+					{
+						_lean_lock = false;
+					}
+					else
+					{
+						body_in = 0.0;
+					}
+				}
+			}
 			left_back = inp.get("left_back", 0.0);
 			double press_t = (_OLD_CORNERPRESS ? 0.0 : clampf(inp.get("press", 0.0), 0.0, 1.0) * T.get("cornerPress", 1.0));
 			press_k = move_toward(press_k, press_t, dt / maxf(0.02, PUMP_STROKE_T));
@@ -1728,6 +1752,10 @@ namespace Runout.Sim
 				lock_sf = true;
 			}
 			double yb = ((lock_sb || !lip_win) ? 0.0 : clampf((-body_in - 0.5) / 0.4, 0.0, 1.0));
+			if (!_OLD_SPRING && spring_lean > 0.3 && lip_h < FLIP_LIP_MIN)
+			{
+				yb = 0.0;   // SPRINGS: a lean held into a roller / bump is the preload, not a back flip (built jumps still flip)
+			}
 			double yf = ((lock_sf || !lip_win) ? 0.0 : clampf((body_in - 0.5) / 0.4, 0.0, 1.0));
 			throw_in = clampf(throw_in + yb - yf, -1.0, 1.0);
 			if (!air)
@@ -5185,6 +5213,14 @@ namespace Runout.Sim
 			}
 			bool snapped = _bh_back > 0.04 && body_in > STICK_POP_FWD && _bh_since < 0.22 && T.get("stickHop", 1.0) > 0.0;
 			bool can_hop = !air && !rear_air && !_nosing() && !(hop_t > 0) && kick_t <= 0.0;
+			if (_sp_legs)   // SPRINGS: the push-up's legs (the springs threw this step), once, as one move with them
+			{
+				_sp_legs = false;
+				if (!snapped && can_hop && v > 1.0)
+				{
+					_pop_now(T.get("springLegs", 0.5));
+				}
+			}
 			if (snapped && can_hop && v > 1.0)
 			{
 				// (a slow snap is a weaker one; even a bare tap of the stick hops a little)
@@ -5695,7 +5731,7 @@ namespace Runout.Sim
 			}
 			bool gate_ok = absf(lean) < T.get("manGate", 0.2);
 			bool straight = gate_ok || man_a > 0.05;
-			if (!_man_armed && gate_ok && lip_state != 2 && !air && -body_in >= 0.5 && _pull_age <= pull_t && (!pad || T.get("manBothSticks", 0.0) < 0.5 || left_back >= 0.5))
+			if (!_man_armed && gate_ok && lip_state != 2 && !_bump_ahead() && !air && -body_in >= 0.5 && _pull_age <= pull_t && (!pad || T.get("manBothSticks", 0.0) < 0.5 || left_back >= 0.5))
 			{
 				_man_armed = true;
 				if (Env.s("BMX_MAN_PROBE") != "")
@@ -5719,7 +5755,7 @@ namespace Runout.Sim
 			{
 				double p_cap = b / (b + T.get("manLoop", 0.42) + 0.08);
 				bool deep = pull >= T.get("manPullDeep", 0.75) && gate_ok;
-				if (deep && !air && lip_state != 2) _man_armed = true;
+				if (deep && !air && lip_state != 2 && !_bump_ahead()) _man_armed = true;
 				pull = maxf((_man_armed ? pull : 0.0), minf(pull, p_cap) * minf(1.0, _man_pw));
 			}
 			else if (T.get("manDirect", 1.0) >= 0.5 && pull_t > 0.0)
@@ -6034,6 +6070,35 @@ namespace Runout.Sim
 			}
 		}
 
+		// SPRINGS: a bump / roller / lip just ahead (the ground under where the bike will be in ~0.15-0.6 s rises over 6 cm): a quick
+		// pull back there loads the springs for it, it doesn't start a manual (user: "a quick pull back starts a manual"). Read once a step.
+		bool _bump_ahead()
+		{
+			if (_OLD_SPRING || air)
+			{
+				return false;
+			}
+			if (_ba_step == _steps_n)
+			{
+				return _ba_val;
+			}
+			_ba_step = _steps_n;
+			bool b = lip_state == 2 && lip_last < 0.8;
+			if (!b && _terrain != null && absf(v) > 2.0)
+			{
+				double hx = cos(heading), hz = -sin(heading);
+				double h0 = _terrain.deck_height(x, z);
+				for (int i = 1; i <= 4 && !b; i++)
+				{
+					double d = absf(v) * 0.15 * i + 0.6;
+					b = _terrain.deck_height(x + hx * d, z + hz * d) - h0 > 0.06 + 0.02 * i;
+				}
+			}
+			_ba_val = b;
+			return b;
+		}
+		long _ba_step = -1, _steps_n = 0; bool _ba_val = false;
+
 		private void _spring_step(double dt, double ex, double relR, bool ground)
 		{
 			// SPRINGS (see the fields): push, charge, release. ex = the rear pressed in past its rest (share of its travel).
@@ -6046,6 +6111,7 @@ namespace Runout.Sim
 				spring_w = 0.0;
 				return;
 			}
+			_steps_n++;
 			_sp_cool = maxf(0.0, _sp_cool - dt);
 			_sp_age += dt;
 			spring_fx = maxf(0.0, spring_fx - dt * 2.5);
@@ -6069,6 +6135,8 @@ namespace Runout.Sim
 					_spring_throw("late");
 				}
 				spring_push = 0.0;
+				spring_ready = 0.0;
+				spring_cue = 0.0;
 				_sp_lean_prev = spring_lean;
 				return;
 			}
@@ -6103,6 +6171,7 @@ namespace Runout.Sim
 			else if (let_go && _sp_peak > 0.06 && _sp_w > 0.2)
 			{
 				_spring_throw("letgo");
+				_sp_legs = true;   // (one move: the legs push too - _step_hop pops it, unless the stick hop already does this step)
 			}
 			else if (let_go && _sp_push_hi > 0.3 && ex > 0.04 && !(hop_t > 0.0) && kick_t <= 0.0)
 			{
@@ -6116,7 +6185,37 @@ namespace Runout.Sim
 					host.log(Gd.fmt("SPRING squat hop push=%.2f squat=%.2f", _sp_push_hi, ex));
 				}
 			}
+			// the HUD's cue: what a push-up now would throw (share of springMax) and how good the moment is (1 = on the crest / edge)
+			spring_ready = 0.0;
+			spring_cue = 0.0;
+			if (_sp_peak > 0.06 && _sp_w > 0.2 && _sp_land <= 0.0)
+			{
+				spring_ready = clampf(_spring_est("letgo") / maxf(0.1, T.get("springMax", 2.6)), 0.0, 1.0);
+				spring_cue = (lip_state == 2 && lip_h >= FLIP_LIP_MIN ? 1.0 - smooth01((lip_last - SPRING_LIP_ON) / 0.15) : (relR <= 0.05 ? 1.0 - smooth01((_sp_age - 0.05) / 0.25) : 0.3));
+			}
+			else if (spring_lean > 0.3 && ex > 0.04)
+			{
+				spring_ready = clampf(T.get("springKick", 3.5) * 0.6 * spring_push * clampf(ex / 0.3, 0.0, 1.0) / maxf(0.1, T.get("springMax", 2.6)), 0.0, 1.0);
+				spring_cue = 0.6;
+			}
 			_sp_lean_prev = spring_lean;
+		}
+
+		// (what _spring_throw would give now, without throwing: the HUD reads it)
+		double _spring_est(string why)
+		{
+			double k = clampf((_sp_peak - 0.05) / 0.8, 0.0, 1.0);
+			double dv = minf(T.get("springMax", 2.6), T.get("springKick", 3.5) * clampf(_sp_w, 0.0, 1.0) * pow(k, 0.8));
+			dv *= 1.0 - 0.6 * smooth01((_sp_age - 0.08) / maxf(0.05, SPRING_HOLD_T - 0.08));
+			if (((lip_state == 2 && !air) || _lip_ago < 0.4) && lip_h >= FLIP_LIP_MIN)
+			{
+				dv *= T.get("springLip", 0.6);
+			}
+			if (lip_state == 2 && !air && lip_h >= FLIP_LIP_MIN)
+			{
+				dv *= 1.0 - 0.7 * smooth01((lip_last - SPRING_LIP_ON) / SPRING_LIP_EARLY);
+			}
+			return dv;
 		}
 
 		private void _spring_throw(string why)
@@ -6142,13 +6241,13 @@ namespace Runout.Sim
 			if (why == "letgo" || why == "late")
 			{
 				dv *= 1.0 - 0.6 * smooth01((_sp_age - 0.08) / maxf(0.05, SPRING_HOLD_T - 0.08));
-				bool on_lip = (lip_state == 2 && !air) || why == "late" || _lip_ago < 0.4;   // (+ the front just over the edge)
+				bool on_lip = ((lip_state == 2 && !air) || why == "late" || _lip_ago < 0.4) && lip_h >= FLIP_LIP_MIN;   // (+ the front just over the edge; rollers / bumps under FLIP_LIP_MIN are bumps)
 				if (on_lip)
 				{
 					// (a built jump: the springs come on top of the pop it is built for - a share, and the lip tips the nose up already)
 					dv *= T.get("springLip", 0.6);
 				}
-				if (lip_state == 2 && !air)
+				if (lip_state == 2 && !air && lip_h >= FLIP_LIP_MIN)
 				{
 					// (a jump's lip ahead: like the pop, the closer to the edge the push, the more - pushed early on the face it is
 					// mostly spent before the lip; just after the wheels left ("late") counts as on time)
@@ -6156,7 +6255,7 @@ namespace Runout.Sim
 				}
 			}
 			double nk = (land ? 0.0 : T.get("springNose", 0.45) * back * dv * (1.0 - smooth01(man_a / 0.3)));   // (in a manual the front is up already)
-			if ((lip_state == 2 && !air) || why == "late" || _lip_ago < 0.4)
+			if (((lip_state == 2 && !air) || why == "late" || _lip_ago < 0.4) && lip_h >= FLIP_LIP_MIN)
 			{
 				nk *= 0.3;
 			}
@@ -6197,6 +6296,11 @@ namespace Runout.Sim
 			_sp_cool = 0.35;
 			spring_push = 0.0;
 			_sp_push_hi = 0.0;
+			if (why != "landing")
+			{
+				gest_hop = maxf(gest_hop, 0.4);   // (a hop gesture, like the stick hop: the push-up is no front flip throw)
+				throw_v = 0.0;
+			}
 			if (why != "landing" && dv > 2.0 && host.msg_idle())
 			{
 				host.flash("SPRUNG!");

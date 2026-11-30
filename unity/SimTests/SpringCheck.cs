@@ -18,9 +18,9 @@ namespace Runout.Sim.Tests
             foreach (var (a, b, v) in new[] { (0.25, 2.5, 7.0), (0.35, 3.0, 9.0), (0.5, 4.0, 11.0), (0.15, 2.0, 12.0) })
                 foreach (string mode in new[] { "hands", "hold", "release", "crest", "late", "crest_old" })
                 {
-                    BikeSim._OLD_SPRING = mode.EndsWith("old");
+                    BikeSim._OLD_SPRING = mode.EndsWith("_old");
                     var (h, p) = Make("bump", a, b, 15.0, tune);
-                    double top = 0, at = 0, pitchTo = 0; bool wasAir = false, flown = false; int nThrow = 0; double lastSpring = 0; string at_x = ""; bool popAt = false; double leanAt = 0, crAt = 0;
+                    double top = 0, at = 0, pitchTo = 0; bool wasAir = false, flown = false; int nThrow = 0; double lastSpring = 0; string at_x = "", thrAt = ""; bool popAt = false; double leanAt = 0, crAt = 0, flipAt = 0;
                     for (int i = 0; i < 480; i++)
                     {
                         double t = i / 120.0;
@@ -34,13 +34,15 @@ namespace Runout.Sim.Tests
                         if (mode != "hands") inp.set("body_fwd", sv);
                         p.step(1.0 / 120.0, inp);
                         if (p.air) { at += 1 / 120.0; top = Math.Max(top, p.y - h.g.height(p.x, p.z)); }
-                        if (p.air && !wasAir && !flown) { pitchTo = p.pitch; flown = true; popAt = p.pop_q > 0.05 && p.pop_fx > 0.5; leanAt = p.spring_lean; crAt = p.crouch; }
+                        if (p.air && !wasAir && !flown) { pitchTo = p.pitch; flown = true; popAt = p.pop_q > 0.05 && p.pop_fx > 0.5; leanAt = p.spring_lean; crAt = p.crouch; flipAt = p._flip_in; }
                         wasAir = p.air;
+                        if (Environment.GetEnvironmentVariable("SPDBG") == "1" && mode == "hold" && i % 12 == 0 && a < 0.3) Console.WriteLine($"   t{t:0.00} x{p.x - 15:0.0} body {p.body_in:0.00} hold {p._stick_hold:0.00} lean {p.spring_lean:0.00} air {p.air} thr {p.throw_v:0.00}");
+                        if (mode == "hold" && p.throw_v > 0.05 && thrAt == "") thrAt = $" [throw at x{p.x - 15.0:0.0} lip_h {p.lip_h:0.00} lean {p.spring_lean:0.00} hold {p._stick_hold:0.00} body {p.body_in:0.00} lip {p.lip_state}]";
                         if (p._sp_cool_pub > 0.345) { nThrow++; lastSpring = p.spring_last; at_x += $" x{p.x - 15.0:0.0}"; }
                         if (p.crash_on) break;
                     }
-                    Console.WriteLine($"SPRING bump {a:0.00}m/{b:0.0}m @{v * 3.6:0} km/h {mode,-8}: top {top:0.00} m, air {at:0.00} s, nose at take-off {pitchTo * 57.3:0} deg, throws {nThrow} ({lastSpring:0.00} m/s at{at_x}), jump pop {popAt} lean {leanAt:0.0} crouch {crAt:0.0}, crash={h.crash}");
-                    if (p.crash_on && mode != "hands" && !mode.EndsWith("old")) bad++;
+                    Console.WriteLine($"SPRING bump {a:0.00}m/{b:0.0}m @{v * 3.6:0} km/h {mode,-8}: top {top:0.00} m, air {at:0.00} s, nose at take-off {pitchTo * 57.3:0} deg, throws {nThrow} ({lastSpring:0.00} m/s at{at_x}), jump pop {popAt} lean {leanAt:0.0} crouch {crAt:0.0} flip {flipAt:0.00}{thrAt}, crash={h.crash}");
+                    if (p.crash_on && mode != "hands" && !mode.EndsWith("_old")) { bad++; Console.WriteLine("  ^ crash"); }
                 }
             foreach (bool old in new[] { false, true })
             {
@@ -126,6 +128,26 @@ namespace Runout.Sim.Tests
                         }
                         Console.WriteLine($"SPRING wheelie grade {grade * 57.3:0} deg hold {hold:0.0} s {(old ? "old" : "new")}: nose up vs ground max {pmax * 57.3:0} deg, man_a max {mmax:0.00}, air {wAir:0.00} s, crash={h.crash}");
                     }
+            // (5) a quick pull back just before a roller (0.1 s to full): loads the springs, no manual / wheelie before the bump
+            foreach (bool old in new[] { false, true })
+            {
+                BikeSim._OLD_SPRING = old;
+                var (h, p) = Make("bump", 0.3, 3.0, 15.0, tune);
+                double manBefore = 0;
+                for (int i = 0; i < 360; i++)
+                {
+                    double t = i / 120.0;
+                    var inp = new RideInput(); inp.set("pad", 1.0);
+                    if (t < 1.0) p.v = 8.0;
+                    double toBump = 15.0 - p.x;
+                    inp.set("body_fwd", toBump < 4.0 && toBump > -1.5 ? -Math.Min(1.0, (4.0 - toBump) / 0.8) * 0.9 : 0.0);
+                    p.step(1.0 / 120.0, inp);
+                    if (toBump > 0.0) manBefore = Math.Max(manBefore, p.man_a);
+                    if (p.crash_on) break;
+                }
+                Console.WriteLine($"SPRING quick pull before a roller {(old ? "old" : "new")}: manual before it {manBefore * 57.3:0} deg, crash={h.crash}");
+                if (!old && manBefore > 0.05) bad++;
+            }
             BikeSim._OLD_SPRING = false; BikeSim._OLD_MANCATCH = false;
             Console.WriteLine(bad == 0 ? "SPRING PASS" : $"SPRING FAIL {bad}");
             return bad;

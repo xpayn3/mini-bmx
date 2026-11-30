@@ -189,6 +189,8 @@ namespace Runout.Game
             gameObject.AddComponent<RideGears>().Init(Sim, rig, sh.drawer != null ? sh.drawer.rider : null, sh.input);
             // the manual / nose-manual balance bar (Godot's BalanceMeter)
             gameObject.AddComponent<BalanceBar>().sim = Sim;
+            // the springs' charge + when to push up (BikeSim spring_ready / spring_cue)
+            gameObject.AddComponent<SpringBar>().sim = Sim;
         }
 
         /// bail (Godot: the bail key held BAIL_HOLD_MS = a crash on purpose): hold F / pad B
