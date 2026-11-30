@@ -66,6 +66,7 @@ namespace Runout.Sim.Tests
 
             var host = new Host { g = ground };
             var p = new BikeSim(host) { T = new Tune().fill(new RideParams()) };
+            foreach (var kv in (Environment.GetEnvironmentVariable("WALL_TUNE") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)) { var q = kv.Split('='); p.T.v[q[0]] = double.Parse(q[1], ci); }   // (WALL_TUNE=k=v,...: ride values for the sweep)
             host.phys = p;
             var mods = new GdDict(); mods.set("cogs", new List<double> { 10, 11, 12, 14, 16, 20, 24 }); mods["ring_k"] = 1.0;
             mods.set("susp", SuspSetup.resolve(null, SuspSetup.DEFAULT_SHOCK, "air", null).to_sim());

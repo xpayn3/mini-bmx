@@ -322,6 +322,19 @@ namespace Runout.Sim
 		// kept pulling 1 s after letting go. Now the assist grows with the steer (bermAssistFrom), the hold is bankLockHold and a steer
 		// out of the berm lets go at once. BMX_OLD_BERMFREE=1 = before)
 		public static bool _OLD_BERMFREE = Env.raw("BMX_OLD_BERMFREE") != "";
+		// (2026-11-30, user: "on narrow parts their narrow berms should lock us in more"): the trail's half-width under the bike
+		// (ITrailWidth) makes bankLock stronger (x 1 + narrowLock) and its hold longer (x 1 + narrowLockHold) from NARROW_WIDE
+		// down to NARROW_FULL (the forest singletrack). BMX_OLD_NARROWLOCK=1 = off.
+		public static bool _OLD_NARROWLOCK = Env.raw("BMX_OLD_NARROWLOCK") != "";
+		public const double NARROW_WIDE = 1.35, NARROW_FULL = 0.45;
+		public double narrow_k = 0.0;   // 0 wide trail / off it .. 1 singletrack (eased)
+		// (2026-11-30, user: "shouldn't our bike have a little steer based on the lean of the terrain, like in real life"): the
+		// front tyre on ground tilted across the bike needs side grip up the slope; that force on a contact patch trailing the
+		// steering axis swings the front wheel DOWN the tilt (the bars flop to the low side, into a berm). `self_steer` = the
+		// bars' turn from it (rad, + left like steer), added to the steer the bike rides: a little turn down the slope that the
+		// rider holds against, plain to see slow, mostly hidden at speed (the lean / balance carries it). BMX_OLD_SELFSTEER=1 = off.
+		public static bool _OLD_SELFSTEER = Env.raw("BMX_OLD_SELFSTEER") != "";
+		public double self_steer = 0.0;
 		public static bool _OLD_SLIDEFREE = Env.raw("BMX_OLD_SLIDEFREE") != "";
 		// (2026-11-29, user: the rider's reflexes "take control": in trouble the rider stood the bike up, eased off the brakes and
 		// threw weight on the front, also in a slide the player made on purpose. _own_trouble (last step's: a slide he steers
@@ -2363,7 +2376,28 @@ namespace Runout.Sim
 				bal_s *= 1.0 - clampf(T.get("overcook", 1.0), 0.0, 1.0) * smooth01((a_cmd / g_lim - 1.05) / 0.2);
 			}
 			double steer_target = lerpf(cmd, steer_lean, bal_s) - ctr;
-			steer += (steer_target - steer) * (1 - exp(-dt * T.f("barSpeed")));
+			if (!_OLD_SELFSTEER)
+			{
+				// (the bars flop down the tilt: as much as the front is loaded, out of a small dead band so flat ground's ripples
+				// don't twitch them, full slow, selfSteerFast of it from ~10 m/s; eased like a wheel swinging on its trail)
+				double ss_t = 0.0;
+				if (!air && !front_air && va > 0.3)
+				{
+					double fl = clampf(nF / maxf(0.1, G * (1.0 - SH_R)), 0.0, 1.2);
+					// (the side grip the tyre needs on its own surface: the tilt the bike is NOT leaned into. Across a slope upright =
+					// all of it; leaned with a berm's face = none, the face carries it (flopping there threw riders off wall berms
+					// at 16 m/s in the sweep))
+					double d_un = bk - (lean + _fr_dl);
+					d_un = signf(bk) * clampf(d_un * signf(bk), 0.0, absf(bk));
+					double sb = sin(d_un);
+					sb = signf(sb) * maxf(0.0, absf(sb) - 0.03);
+					double sp = lerpf(1.0, T.get("selfSteerFast", 0.0), smooth01((va - 3.0) / 7.0));
+					ss_t = clampf(T.get("selfSteer", 0.15) * sb * fl * sp, -0.12, 0.12);
+				}
+				self_steer += (ss_t - self_steer) * (1 - exp(-dt * 8.0));
+				steer_target += self_steer;
+			}
+			steer +=(steer_target - steer) * (1 - exp(-dt * T.f("barSpeed")));
 			double load_raw = clampf(pow(maxf(0.0, n_tot / G), 0.7), 0.25, 1.5);
 			_load_s = ((air || is_nan(_load_s)) ? load_raw : _load_s + (load_raw - _load_s) * minf(1.0, dt / _relax_t(T.get("tyreRelax", 0.04), va)));
 			double load_k = _load_s;
@@ -2524,9 +2558,17 @@ namespace Runout.Sim
 					// leaned more -> over the fall line -> the other way), F8 2026-11-26: "if I just let it roll down the hill we slide
 					// left and right")
 					double hold_t = _OLD_BERMFREE ? LOCK_HOLD : maxf(0.01, T.get("bankLockHold", 0.5));
+					double nk_t = 0.0;
+					if (!_OLD_NARROWLOCK && _terrain is ITrailWidth tw)
+					{
+						double hw = tw.trail_half_width(x, z);
+						nk_t = is_nan(hw) ? 0.0 : smooth01((NARROW_WIDE - hw) / (NARROW_WIDE - NARROW_FULL));
+					}
+					narrow_k += (nk_t - narrow_k) * minf(1.0, dt * 3.0);
+					hold_t *= 1.0 + T.get("narrowLockHold", 1.0) * narrow_k;
 					_lock_hold = maxf(smooth01((b_in - 0.05) / 0.2), _lock_hold - dt / hold_t);
 					if (!_OLD_BERMFREE && b_in < -0.05) _lock_hold = 0.0;   // (steering out of it lets go at once)
-					c_pull += T.get("bankLock", 0.6) * smooth01((signf(bk) * (lean + _fr_dl) - 0.05) / 0.3) * _lock_hold;
+					c_pull += T.get("bankLock", 0.6) * (1.0 + T.get("narrowLock", 2.0) * narrow_k) * smooth01((signf(bk) * (lean + _fr_dl) - 0.05) / 0.3) * _lock_hold;
 					course_rate += c_pull * G * sin(bk) / maxf(va, 3.0) * smooth01((v - 0.5) / 2.0);
 				}
 				double kn = T.get("groundKnock", 0.6);
