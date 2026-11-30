@@ -104,7 +104,10 @@ namespace Runout.Sim.Tests
                     double val = D("in_" + k);
                     if (k == "hop" || k == "sprint" || k == "pad") inp.set(k, val > 0.5); else inp.set(k, val);
                 }
+                var swp = System.Diagnostics.Stopwatch.StartNew();
                 p.step(1.0 / 120.0, inp);
+                double stepMs = swp.Elapsed.TotalMilliseconds;
+                if (Environment.GetEnvironmentVariable("WALL_TIME") == "1") { Console.WriteLine($"  STEPMS t {t:0.000} {stepMs:0.00} ms tilt {p.frame_tilt:0.00} air {p.air}"); step++; continue; }
                 if (step % 3 == 0) Console.WriteLine($"  t {t:0.000} sim: y {p.y:0.00} gnd {ground.height(p.x, p.z):0.00} bank {p.bank:0.00} lean {p.bike_lean:0.00} v {p.v:0.0} vy {p.vy:0.0} tilt {p.frame_tilt:0.00} air {p.air} hd {p.heading:0.00} | log: y {D("y"):0.00} v {D("v"):0.0} vy {D("vy"):0.0} tilt {D("frame_tilt"):0.00} air {D("air")} | steer {D("in_steer"):0.00}");
                 step++;
             }
@@ -114,6 +117,7 @@ namespace Runout.Sim.Tests
         /// every wall of the world ridden into: from the trail 18 m before it, turned `ang` towards it, at `spd`, a pilot
         /// steering for a line `out` m outside the trail's centreline 6 m ahead (up onto the wall berm); per run the
         /// longest flight, the highest point above the trail's centre, the speed's biggest jump in one step, crashes
+        static double _tMs, _tMax, _lMs; static int _tN, _lN;
         static int Sweep(WorldSetup.World world, WorldGround ground, BikeSim p, Host host, CultureInfo ci)
         {
             var T = world.tables; int bad = 0;
@@ -142,7 +146,10 @@ namespace Runout.Sim.Tests
                                 inp.v.Clear();
                                 inp.set("steer", Math.Clamp(err * 2.5, -1.0, 1.0));
                                 inp.set("throttle", p.v < spd ? 0.6 : 0.0);
+                                var swq = System.Diagnostics.Stopwatch.StartNew();
                                 p.step(1.0 / 120.0, inp);
+                                double ms = swq.Elapsed.TotalMilliseconds;
+                                if (p.frame_tilt > 0) { _tMs += ms; _tN++; _tMax = Math.Max(_tMax, ms); } else { _lMs += ms; _lN++; }
                                 if (p.crash_on) { crash = true; break; }
                                 if (p.air) { air += 1.0 / 120.0; airMax = Math.Max(airMax, air); } else air = 0;
                                 double cy = world.field.height(T.cX[bi], T.cZ[bi]);
@@ -156,6 +163,7 @@ namespace Runout.Sim.Tests
                             Console.WriteLine($"  {d.kind} s{d.s0:0} v {spd:0} ang {ang:0} out {lineOut:0.0}: air max {airMax:0.00} s, top {top:0.00} m, speed jump {jump:0.00}, crash {crash}{(flag ? "  <--" : "")}");
                         }
             Console.WriteLine($"WALLSWEEP {bad} flagged");
+            Console.WriteLine($"STEPTIME tilted {_tN} steps avg {_tMs / Math.Max(1, _tN):0.000} ms max {_tMax:0.00}  | level {_lN} avg {_lMs / Math.Max(1, _lN):0.000} ms");
             return 0;
         }
     }
