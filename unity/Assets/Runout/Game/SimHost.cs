@@ -20,6 +20,8 @@ namespace Runout.Game
         public SimPose Pose { get; private set; }
         /// tests / replays / the demo rider: when set, used instead of the player's controls
         public RideInput overrideInput;
+        /// the instant replay: the ride stands still (no steps, no drawing) while the replay draws the recording
+        [System.NonSerialized] public bool hold;
         readonly RideInput _none = new RideInput();
 
         /// Called by whoever builds the ride (the sim objects are plain C#, made from code, not components).
@@ -34,7 +36,7 @@ namespace Runout.Game
 
         void Update()
         {
-            if (_stepper == null) return;
+            if (_stepper == null || hold) return;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             // F8 / pad right stick click: save the ride log (the last 60 s, every physics step) to Logs/ridelogs
             bool save = (UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.f8Key.wasPressedThisFrame)

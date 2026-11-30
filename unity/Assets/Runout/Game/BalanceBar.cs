@@ -41,7 +41,7 @@ namespace Runout.Game
 
         void OnGUI()
         {
-            if (!show || sim == null || _a < 0.01f || Event.current.type != EventType.Repaint) return;
+            if (!show || sim == null || ReplayMode.Active || _a < 0.01f || Event.current.type != EventType.Repaint) return;
             float k = Screen.height / 900f;   // (sized like the Godot HUD's 1600 x 900 canvas)
             float a = _a;
             var T = sim.T;

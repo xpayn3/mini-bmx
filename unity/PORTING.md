@@ -605,6 +605,31 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       rear first ~4 deg off the slope, tyres 0-3 mm from the ground, rolls out, no bounce (was 38 deg nose-high, a bounce off
       the knuckle, tyres floating). SimTests: same failures; traces `crest_jump` 0.93 -> 0.09 m, `rollers` 0.21 -> 0.31,
       `drop` 1.90 -> 1.86. Not done: the rider pose (torso still upright where the real one folds ~80 deg over the bars).
+- [x] **Instant replay** (2026-11-29, user: "all that the big boys have", "bulletproof"; `Game/Replay/`). Always recording
+      WHAT IS DRAWN (`ReplayTrack`): the bike's and the rider's whole hierarchies at 60 Hz, the last 5 minutes (~8 MB a minute):
+      roots in absolute sim coordinates (floating-origin safe), the rest as locals, per segment only the nodes that moved off
+      their base (append-only), scale for the few that scale, on / off masks on change, a new segment whenever the hierarchy
+      changes (never a part on another's track); per sample a sound row (what RideAudio reads off the sim) + RideAudio's
+      one-shots as events (`RideAudio.Rec`); the physics' whole state 4 times a second (`SimState`: every BikeSim field by
+      reflection, containers copied INTO the sim's own objects). **I / pause menu > REPLAY** opens it on the last 10 s: the
+      ride holds (`SimHost.hold`, Time.timeScale 0: dust / grass / water freeze), the recording is drawn on the real bike +
+      rider, `ReplayCam` looks at it: DIRECTOR (cuts by itself), TV (trackside cameras placed where the rider WILL be, zoomed
+      on him, cut when he has gone by or the view is blocked), CHASE, SIDE, ORBIT, DRONE, HELMET, FORK CAM, FREE (editor-style
+      fly, 600 m leash); HDRP depth of field on the rider (F). Space play / pause, ← → tap = a frame (paused) / 5 s, held =
+      rewind / forward 3x..32x, ↑ ↓ slow motion 0.05..2x, Home / End, timeline click / drag (airs gold, crashes red, hard
+      landings white, highlights blue), G highlights (airs + crashes, slowed through the air / into a crash, DIRECTOR cams),
+      L letterbox, H UI full / minimal / none, Z X field of view, mouse right drag / wheel turn + zoom, R reset the view,
+      **Enter = ride from here** (the nearest physics state at or before the playhead put back, what came after dropped),
+      K save (`<persistentDataPath>/replays/*.replay`: gzip, versioned, end marker, every count range-checked; parts found
+      again by path), F12 photo (2x), I / Esc back. Pad: A, D-pad, LB RB, Y, right stick, triggers, R3, X, L3, View, B.
+      Main menu > REPLAYS lists the saved ones (newest 8): picking one builds its world (seed / biome / route style from the
+      file) and plays it; back = the menu. Sound: forwards at 0.6..1.6x RideAudio runs on the recorded state
+      (`RideAudio.replayDt`) + its one-shots again; otherwise quiet. Closing puts back exactly what was there (the live pose
+      = the last sample, the physics' state restored: the replay wrote the sound state into it); an exception anywhere in
+      the replay closes it cleanly. Busy guard: the key that closes it doesn't also pause / reset the ride. Test
+      `ReplayTests` (Logs/replay_cams.png: every camera). Not done: video export, world state in a replay (torn tape,
+      ruts, dust stay as now), the crashed bike + ragdoll from "ride from here" inside a crash (it rides on from the last
+      moment before), replays of other bikes (paths must match the scene's bike).
 - Note: keep the project on a short path (D:\Runout): deep paths hit Windows' 260-character limit in HDRP's import.
 
 ## Commands

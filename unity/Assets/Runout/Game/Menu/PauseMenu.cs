@@ -48,6 +48,7 @@ namespace Runout.Game
             _panel.Add(_column);
             NewPage(_column);
             Button("RESUME", () => SetOpen(false));
+            Button("REPLAY", () => { SetOpen(false); GetComponent<ReplayMode>()?.Open(); });
             Button("RESTART", () => Ride(false));
             Button("NEW WORLD", () => Ride(true));
             Button("MAIN MENU", () => Leave(menuScene));
@@ -57,7 +58,7 @@ namespace Runout.Game
 
         void Update()
         {
-            if (doc == null) return;
+            if (doc == null || ReplayMode.Busy) return;
             var kb = Keyboard.current;
             var pad = Gamepad.current;
             bool toggle = (kb != null && kb.escapeKey.wasPressedThisFrame) || (pad != null && pad.startButton.wasPressedThisFrame);

@@ -187,12 +187,30 @@ namespace Runout.Game
 
         void AddShot(Shot s) { lock (_shots) _shots.Add(s); }
 
-        public void Thud(double power) => AddShot(new Shot { kind = 0, amp = Math.Clamp(power * 0.5, 0.2, 1.0) });
-        public void Crunch() => AddShot(new Shot { kind = 1, amp = 0.8 });
-        public void Crash() { AddShot(new Shot { kind = 0, amp = 0.7 }); AddShot(new Shot { kind = 1, amp = 0.32 }); }
+        /// the instant replay: every one-shot is told to the recorder (kind, a, b) and played again in the replay; replayDt
+        /// = the replay's own time step (the ride's time stands still in a replay), -1 = Time.deltaTime
+        public static System.Action<int, double, double> Rec;
+        public static double replayDt = -1.0;
+        public const int EV_THUD = 1, EV_CRUNCH = 2, EV_CRASH = 3, EV_WOOD = 4, EV_LAND = 5;
+        public void Play(int kind, double a, double b)
+        {
+            switch (kind)
+            {
+                case EV_THUD: Thud(a); break;
+                case EV_CRUNCH: Crunch(); break;
+                case EV_CRASH: Crash(); break;
+                case EV_WOOD: WoodCrash(a); break;
+                case EV_LAND: Landing(a, b); break;
+            }
+        }
+
+        public void Thud(double power) { Rec?.Invoke(EV_THUD, power, 0); AddShot(new Shot { kind = 0, amp = Math.Clamp(power * 0.5, 0.2, 1.0) }); }
+        public void Crunch() { Rec?.Invoke(EV_CRUNCH, 0, 0); AddShot(new Shot { kind = 1, amp = 0.8 }); }
+        public void Crash() { Rec?.Invoke(EV_CRASH, 0, 0); AddShot(new Shot { kind = 0, amp = 0.7 }); AddShot(new Shot { kind = 1, amp = 0.32 }); }
 
         public void WoodCrash(double power = 1.0)
         {
+            Rec?.Invoke(EV_WOOD, power, 0);
             var r = new System.Random(Environment.TickCount);
             var hits = new List<double>();
             double t = 0.012, g = 1.0;
@@ -247,6 +265,7 @@ namespace Runout.Game
         /// touch-down of a jump: impact = the speed lost into the ground (m/s), yaw = the sideways speed the tyres caught
         public void Landing(double impact, double yaw)
         {
+            Rec?.Invoke(EV_LAND, impact, yaw);
             if (impact < SLAM_MIN) return;
             double k = Math.Clamp((impact - SLAM_MIN) / (SLAM_FULL - SLAM_MIN), 0.0, 1.0);
             double db = SLAM_DB_SOFT + (SLAM_DB_HARD - SLAM_DB_SOFT) * Math.Pow(k, 0.75);
@@ -269,7 +288,7 @@ namespace Runout.Game
         void Update()
         {
             if (sim == null) return;
-            double dt = Time.deltaTime;
+            double dt = replayDt >= 0.0 ? replayDt : Time.deltaTime;
             double va = Math.Abs(sim.v);
             bool onGround = !sim.air && !sim.crash_on;
             int surf = (int)Math.Clamp(sim.surf, 0, 3);

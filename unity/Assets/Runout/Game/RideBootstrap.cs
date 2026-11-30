@@ -205,6 +205,7 @@ namespace Runout.Game
         void Update()
         {
             if (Sim == null) return;
+            if (ReplayMode.Busy) { _bHeld = false; _bailHeld = -999f; return; }   // (the replay has the keys)
             var kb = UnityEngine.InputSystem.Keyboard.current;
             var gp = UnityEngine.InputSystem.Gamepad.current;
             if (!Sim.crash_on) { _rideX = Sim.x; _rideZ = Sim.z; }

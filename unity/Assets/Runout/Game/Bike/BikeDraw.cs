@@ -40,6 +40,14 @@ namespace Runout.Game
             if (rider != null) rider.SnapPrev();   // (the rider's pose inputs are blended the same way)
         }
 
+        /// after the sim's state was put back (replay: ride from here): the interpolation and the eased offsets start fresh
+        public void Resync()
+        {
+            if (st == null) return;
+            Snap();
+            _lift_s = 0f; _piv_c = 0f; _mc.Clear();
+        }
+
         double L(double prev, double cur, double a) => prev + (cur - prev) * a;
         [System.NonSerialized] public double AlphaNow;
 

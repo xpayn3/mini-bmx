@@ -86,6 +86,14 @@ namespace Runout.Config
             return n;
         }
 
+        /// after the sim's state was put back (the replay's ride from here): no interpolation from the old state, no time owed
+        public void Resync()
+        {
+            _acc = 0;
+            _sim.Capture(ref _cur);
+            _prev = _cur;
+        }
+
         /// around every step (a drawing that interpolates its own values keeps the previous state; per-tick effects)
         public event Action BeforeStep, AfterStep;
         /// how far between the last two steps this frame is drawn (0..1; Godot: get_physics_interpolation_fraction)

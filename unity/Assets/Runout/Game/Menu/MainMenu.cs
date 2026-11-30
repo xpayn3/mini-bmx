@@ -13,7 +13,7 @@ namespace Runout.Game
     {
         public string rideScene = "World", garageScene = "Garage", shopScene = "Shop";
 
-        enum Page { Title, Setup }
+        enum Page { Title, Setup, Replays }
         Page _page;
         VisualElement _column;
         Label _hint;
@@ -71,6 +71,7 @@ namespace Runout.Game
             Button("RIDE", Setup);
             Button("GARAGE", OpenGarage);
             Button("SHOP", OpenShop);
+            Button("REPLAYS", Replays);
             Button("QUIT", Quit);
             _hint.text = "↑ ↓  CHOOSE     ENTER / A  SELECT     ESC / B  QUIT";
             Refresh();
@@ -94,6 +95,52 @@ namespace Runout.Game
             Refresh();
         }
 
+        /// the saved replays (ReplayMode: K in a replay), newest first: pick one = its world is built and it plays
+        void Replays()
+        {
+            _page = Page.Replays;
+            NewPage(_column);
+            var files = new System.Collections.Generic.List<System.IO.FileInfo>();
+            try
+            {
+                var d = new System.IO.DirectoryInfo(ReplayMode.Folder);
+                if (d.Exists) files.AddRange(d.GetFiles("*.replay"));
+            }
+            catch (System.Exception e) { Debug.LogException(e); }
+            files.Sort((a, b) => b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc));
+            int shown = 0;
+            foreach (var f in files)
+            {
+                if (shown >= 8) break;
+                ReplayInfo info;
+                try { info = ReplayTrack.ReadInfo(f.FullName); }
+                catch (System.Exception) { continue; }   // (not a replay of this version: left out)
+                string biome = info.biome >= 0 && info.biome < RideSetup.BIOMES.Length ? RideSetup.BIOMES[info.biome] : "";
+                string label = info.date + "   " + ReplayHud.Clock(info.length) + "   " + Mathf.RoundToInt(info.topSpeed * 3.6f) + " KM/H   SEED " + info.seed + (biome != "" && info.biome > 0 ? "   " + biome : "");
+                string path = f.FullName;
+                var it = Button(label, () => Watch(path, info));
+                it.name.style.fontSize = 26;
+                shown++;
+            }
+            if (shown == 0) Text(page, "NO SAVED REPLAYS YET  (IN A RIDE: I = REPLAY, K = SAVE)", bold, 22, DIM).style.marginBottom = 24;
+            Button("OPEN FOLDER", () => { System.IO.Directory.CreateDirectory(ReplayMode.Folder); Application.OpenURL("file:///" + ReplayMode.Folder.Replace(System.IO.Path.DirectorySeparatorChar, '/')); });
+            Button("BACK", Title);
+            focus = 0;
+            _hint.text = "↑ ↓  CHOOSE     ENTER / A  WATCH     ESC / B  BACK";
+            Refresh();
+        }
+
+        void Watch(string path, ReplayInfo info)
+        {
+            RideSetup.has = true;
+            RideSetup.seed = info.seed; RideSetup.biome = info.biome;
+            RideSetup.jumps = info.jumps; RideSetup.twist = info.twist; RideSetup.rolling = info.rolling; RideSetup.grade = info.grade;
+            ReplayMode.PendingFile = path;
+            string scene = string.IsNullOrEmpty(info.scene) ? rideScene : info.scene;
+            if (!Application.CanStreamedLevelBeLoaded(scene)) scene = rideScene;
+            SceneManager.LoadScene(scene);
+        }
+
         static string Pct(float v) => Mathf.RoundToInt(v * 100f) + " %";
         static float Step(float v, int d, float s, float lo, float hi) => Mathf.Clamp(Mathf.Round((v + d * s) / s) * s, lo, hi);
 
@@ -109,7 +156,7 @@ namespace Runout.Game
         void Update()
         {
             if (doc == null) return;
-            if (BackPressed()) { if (_page == Page.Setup) Title(); else Quit(); return; }
+            if (BackPressed()) { if (_page != Page.Title) Title(); else Quit(); return; }
             if (_page == Page.Setup && focus == 0) TypeSeed();
             Navigate();
         }

@@ -51,7 +51,7 @@ namespace Runout.Game
 
         void Update()
         {
-            if (sim == null) return;
+            if (sim == null || ReplayMode.Active) return;
             long a0 = AllocProbe.Mark();
             Tick();
             AllocProbe.Add("gears + effort", a0);
@@ -112,7 +112,7 @@ namespace Runout.Game
         GUIStyle _st, _big, _rich;
         void OnGUI()
         {
-            if (!showReadout || sim == null) return;
+            if (!showReadout || sim == null || ReplayMode.Active) return;
             if (_st == null)
             {
                 _st = new GUIStyle(GUI.skin.label) { fontSize = 14 };

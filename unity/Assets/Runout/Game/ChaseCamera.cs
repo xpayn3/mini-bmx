@@ -99,6 +99,9 @@ namespace Runout.Game
         }
         void OnDisable() { if (_dirty) SaveAngles(); }
 
+        /// jump straight to the view (no easing from wherever the camera was: after the replay)
+        public void Snap() => SetMode(mode);
+
         void SetMode(Mode m)
         {
             mode = m;
