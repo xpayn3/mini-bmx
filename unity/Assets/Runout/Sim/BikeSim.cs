@@ -673,7 +673,7 @@ namespace Runout.Sim
 		{
 			if (_OLD_AIRRATE || !_air_touch) return 1.0;
 			double ar = _touch_ar();
-			double mine = absf(_air_raw_x) > 0.1 ? 0.0 : T.get("airLandStraight", 0.8);
+			double mine = absf(_air_raw_x) > 0.1 ? 0.0 : (_OLD_LANDUPRIGHT ? 0.8 : T.get("airLandStraight", 0.6));
 			return lerpf(1.0, mine, ar);
 		}
 		double _air_raw_y = 0.0;
@@ -2293,6 +2293,7 @@ namespace Runout.Sim
 		// a crossed-up landing sort itself out over 0.15-0.3 s with the tyres scrubbing, Supercross was panned for snapping it).
 		// The landing carve / sideways catch used to turn the travel onto the heading in ONE step; now they hand the turn to
 		// _lc_left and the travel follows over `landEase` s (eased exponentially) while the bike slides on its tyres. BMX_OLD_LANDEASE=1 = the snap.
+		public static bool _OLD_LANDUPRIGHT = Env.raw("BMX_OLD_LANDUPRIGHT") != "";   // (the landing upright uncapped, airLandStraight 0.8)
 		public static bool _OLD_HANDSSPIN = Env.raw("BMX_OLD_HANDSSPIN") != "";   // (hands-off flights stop the lip's spin at airSpinStop)
 		public static bool _OLD_WHIPSNAP = Env.raw("BMX_OLD_WHIPSNAP") != "";   // (a let-go whip cut to the new limit in one step)
 		public static bool _OLD_LANDSOFT = Env.raw("BMX_OLD_LANDSOFT") != "";   // (legs braced x5 after touch-down, 20 cm)
@@ -3000,6 +3001,13 @@ namespace Runout.Sim
 			{
 				double rm = lerpf(T.get("airRollRate", 3.5), 6.0, land_st);
 				lean_v = rm * tanh(lean_v / rm);
+			}
+			if (roll_rate && land_st > 0.0 && !_OLD_LANDUPRIGHT && lean_v * lean < 0.0)
+			{
+				// (lock audit 4: standing it up for the landing ran at up to 90 rad/s2 with no speed cap in momentum mode - a let-go
+				// lay-over snapped upright in the last half second. Now no faster than the player can roll it (airRollRate).)
+				double rmu = T.get("airRollRate", 3.5);
+				lean_v = rmu * tanh(lean_v / rmu);
 			}
 			if (roll_rate)   // (laid flat is as far as it goes: no barrel rolls on a bike)
 			{

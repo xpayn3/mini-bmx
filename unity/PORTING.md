@@ -722,7 +722,11 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       ~10-15 % less (back0.5 max 76 -> 67 deg, yaw0.4 46 -> 38). **3 hands-off spin** (done): flights without the right stick stopped
       the lip's spin at airSpinStop 3 /s; now it carries at airPitchCarry like the stick's (`airHandsCarry` 1, `BMX_OLD_HANDSSPIN=1`).
       Measured: almost no change (JumpCheck hands off: the spin left at touch-down <= 0.2 rad/s either way, same landings) - the
-      hands-off "rails" are the float spring (item 11: airFloatK x1.8 hands off), not the spin. To do: 3b hands-off / keys flights
+      hands-off "rails" are the float spring (item 11: airFloatK x1.8 hands off), not the spin. **4 landing upright** (done): in
+      momentum mode standing the bike up for the landing ran at up to 90 rad/s2 with no speed cap and took 0.8 of a let-go lay-over;
+      now it rolls back no faster than `airRollRate` and `airLandStraight` 0.8 -> 0.6 (`BMX_OLD_LANDUPRIGHT=1`). AirCheck: lean0.4
+      rollStop 65 -> 46 rad/s2, lean at touch-down 26 -> 44 deg; whiplip 65 -> 44, 20 -> 39 deg; no crashes. (0.8 + the cap alone: the
+      jolt stayed 65.) To do: 3b hands-off / keys flights
       keep the lip's spin (airSpinStop), 4 the landing upright (land_st) not overriding a lay-over / rate-capped, 5 the landing help
       stopping only spin away from the landing, 6 RiderView air pose (airPull, _awhip_s, _atilt_s) easing off at touch-down; then
       7 held steer from the ground, 8 popped lip's nose-up spin, 9 carry drag 1 /s, 10 ground steering lag / narrowLock / camera.
