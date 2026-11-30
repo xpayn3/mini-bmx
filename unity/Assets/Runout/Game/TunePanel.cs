@@ -82,8 +82,16 @@ namespace Runout.Game
             s.backgroundColor = BG; s.paddingLeft = 12; s.paddingRight = 12; s.paddingTop = 10; s.paddingBottom = 10;
             s.borderTopLeftRadius = s.borderTopRightRadius = s.borderBottomLeftRadius = s.borderBottomRightRadius = 4;
             _box.RegisterCallback<PointerEnterEvent>(_ => UiPointer.over = true);
-            _box.RegisterCallback<PointerLeaveEvent>(_ => UiPointer.over = false);
+            _box.RegisterCallback<PointerLeaveEvent>(_ =>
+            {
+                UiPointer.over = false;
+                _box.focusController?.focusedElement?.Blur();   // nothing keeps focus while you ride: keys / pad go to the bike
+            });
             root.Add(_box);
+            // mouse + keyboard only: no controller input ever reaches the panel (sticks, D-pad, A / B: while riding they're the bike's)
+            root.RegisterCallback<NavigationMoveEvent>(e => { if (!FromKeyboard()) e.StopImmediatePropagation(); }, TrickleDown.TrickleDown);
+            root.RegisterCallback<NavigationSubmitEvent>(e => { if (!FromKeyboard()) e.StopImmediatePropagation(); }, TrickleDown.TrickleDown);
+            root.RegisterCallback<NavigationCancelEvent>(e => { if (!FromKeyboard()) e.StopImmediatePropagation(); }, TrickleDown.TrickleDown);
 
             var head = Hbox();
             var title = new Label("RIDE FEEL") { style = { color = FG, fontSize = 20, unityFontStyleAndWeight = FontStyle.Bold, flexGrow = 1 } };
@@ -239,6 +247,9 @@ namespace Runout.Game
         }
 
         void SetStatus(string s) { if (_status != null) _status.text = s; }
+
+        /// navigation events don't say which device sent them (internal in UI Toolkit): from the keyboard only while a key is held
+        static bool FromKeyboard() => Keyboard.current != null && Keyboard.current.anyKey.isPressed;
 
         static VisualElement Hbox() => new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center } };
         static Button Btn(string text, System.Action a)
