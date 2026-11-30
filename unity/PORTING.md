@@ -609,6 +609,12 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       35 cm @32 0.71 -> 1.35, 50 cm @40 1.34 -> 2.3 (half back 3.2), 15 cm @43 0.17 -> 0.55; hop from flat 0.37 -> 0.52 m (rear squats
       15 % of its travel first); 1 m ledge weight back: up speed after touch-down 1.3 -> 1.8 m/s, no crash. Every Godot reference trace
       now differs a little (the rebound: 2-7 mm on flat runs), `washboard` too. Not ridden yet; Unity compile of RiderView not checked.
+      **Leaning back is a lean, not a jump** (same day, user: "why does he do the jump anim when I hold the right stick back over
+      rollers"): the stick held back was a crouch for its first 0.9 s, so riding into a roller with it back armed the lip pop (and its
+      jump poses). Now it is a crouch only for `SPRING_LEAN_T` 0.3 s (a quick pull = the stick hop's load, as before); held longer it is
+      `spring_lean`: no wind-up (`prep`), no rider's own pop, drawn in the weight-back pose with no squat / stretch, the springs throw.
+      The throw also fires once the shock gave back 40 % of the charge (slow rollers sprang back before the crest). SpringCheck holds
+      0.7 / 0.5 of the stick (past 0.75 the slow manual starts and loops out, as before): 25 cm @25 km/h 0.30 -> 0.78 m, crouch 0 / no pop.
 - [x] **Video reference skeleton + dj_video re-measured** (2026-11-30). `tools/video_pose.py` (MediaPipe Pose, Apache 2.0;
       venv + `pose_landmarker_heavy.task` under `%LOCALAPPDATA%\RunoutTools`): video stretch or a contact sheet (`--grid c,r`)
       -> joints.csv, angles.csv (torso from upright, hip / knee / elbow, leg extension, head, feet->hands line), sheet.png,

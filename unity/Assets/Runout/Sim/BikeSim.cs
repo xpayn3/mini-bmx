@@ -695,6 +695,8 @@ namespace Runout.Sim
 		public double spring_push = 0.0;   // 0..1: the rider pressing the bike into its springs (eased; drawn as the squat)
 		public double spring_w = 0.0;   // 0..1: how much the rider is into it now (weight back / crouch)
 		public double spring_fx = 0.0;   // 1 at a throw, fading: the drawn stretch up out of it
+		public double spring_lean = 0.0;   // 0..1: weight back HELD (the stick back past SPRING_LEAN_T): riding the springs, not loading a jump
+		public const double SPRING_LEAN_T = 0.3;   // s the stick is held back before it is a lean, not a crouch for a pop
 		public double spring_last = 0.0;
 		public double _sp_cool_pub => _sp_cool;   // (tests)   // m/s of the last throw (the take-off cap leaves room for it for a moment)
 		double _sp_peak = 0.0, _sp_w = 0.0, _sp_cool = 0.0, _sp_age = 9.0, _sp_back = 0.0, _sp_land = 0.0, _sp_squat = 0.0, _sp_hop = 0.0; bool _sp_vert = true;
@@ -5107,7 +5109,8 @@ namespace Runout.Sim
 			bool space = inp.b("hop") && !hop_block;
 			double back_in = clampf((-body_in - 0.25) / 0.45, 0.0, 1.0);
 			_stick_hold = (back_in > 0.05 ? _stick_hold + dt : 0.0);
-			double pre_in = maxf((space ? 1.0 : 0.0), back_in * (1.0 - smooth01((_stick_hold - 0.9) / 0.6)));
+			double st_fade = (_OLD_SPRING ? 1.0 - smooth01((_stick_hold - 0.9) / 0.6) : 1.0 - smooth01((_stick_hold - SPRING_LEAN_T) / 0.25));   // (held: a lean back, see SPRINGS)
+			double pre_in = maxf((space ? 1.0 : 0.0), back_in * st_fade);
 			if (air)
 			{
 				pre_in = 0.0;
@@ -5421,7 +5424,7 @@ namespace Runout.Sim
 			{
 				host.log(Gd.fmt("ABSORB v=%.1f lip_h=%.2f lip_t=%.2f ab_t=%.2f absorb=%.2f prep=%.2f", v, lip_h, lip_last, ab_t, auto_absorb, prep));
 			}
-			double prep_t = (lip_t < T.f("prepTime") ? smooth01(1 - lip_t / T.f("prepTime")) : 0.0);
+			double prep_t = (lip_t < T.f("prepTime") ? smooth01(1 - lip_t / T.f("prepTime")) : 0.0) * (1.0 - spring_lean);   // (leaning back: he rides it, no wind-up)
 			prep = (air ? maxf(0.0, prep - dt * 4) : prep + (prep_t - prep) * minf(1.0, dt * 8));
 			bool popping = lip_t < 0.10;
 			if (popping && !pop_fired)
@@ -5429,7 +5432,7 @@ namespace Runout.Sim
 				// hands off, the rider gives the lip a push of his own (autoPump of a full one). A crouch still held
 				// into the lip (hop / stick held, never let go) is timed for the player, at popAssist of what letting go on
 				// time gives. A lip being squashed gets no push
-				double p_auto = T.f("autoPump") * prep * (1.0 - auto_absorb);
+				double p_auto = T.f("autoPump") * prep * (1.0 - auto_absorb) * (1.0 - spring_lean);
 				if (crouch > 0.1)
 				{
 					p_auto = maxf(p_auto, _crouch_power() * T.get("popAssist", 0.6));
@@ -6029,6 +6032,7 @@ namespace Runout.Sim
 				w *= 1.0 - smooth01((lip_h - 0.6) / 0.3);
 			}
 			spring_w = w;
+			spring_lean = back_k * smooth01((_stick_hold - SPRING_LEAN_T) / 0.2);   // (kept through a flight: the stick is still back)
 			spring_push += (w - spring_push) * minf(1.0, dt * ((w > spring_push ? 14.0 : 9.0)));
 			if (!ground || air)
 			{
@@ -6060,7 +6064,7 @@ namespace Runout.Sim
 			{
 				host.log(Gd.fmt("SPRINGT ex=%.2f peak=%.2f w=%.2f vw_r=%.2f relR=%.2f land=%.0f", ex, _sp_peak, _sp_w, vw_r, relR, _sp_land));
 			}
-			bool crest = vw_r < 0.2 && relR < -0.1;
+			bool crest = relR < -0.1 && (vw_r < 0.2 || ex < 0.6 * _sp_peak);   // (or the shock has given most of it back already)
 			bool back_out = _sp_land > 0.0 && relR < -0.15 && ex < _sp_peak - maxf(0.03, 0.2 * _sp_peak);
 			if (_sp_peak > 0.06 && _sp_w > 0.2 && _sp_cool <= 0.0 && (crest || back_out))
 			{

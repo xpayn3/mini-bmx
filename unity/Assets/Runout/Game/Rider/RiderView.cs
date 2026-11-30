@@ -576,12 +576,13 @@ namespace Runout.Game
             pi["air"] = I_air_k;
             pi["compress"] = Math.Max(0.0, -I_compress);
             // SPRINGS (BikeSim spring_*): the rider pressing the bike down into its springs is drawn as the squat, the throw that
-            // comes back out as the stretch up (+ the pop's stand-tall, softer)
-            pi["extend"] = Math.Max(Math.Max(0.0, I_compress), 0.1 * st.spring_fx);
+            // comes back out as the stretch up (+ the pop's stand-tall, softer). Not while he leans back (spring_lean): then he rides
+            // it in the weight-back pose and only the bike springs under him (user: "why a jump anim when I hold the stick back")
+            pi["extend"] = Math.Max(Math.Max(0.0, I_compress), 0.1 * st.spring_fx * (1.0 - st.spring_lean));
             pi["press"] = st.press_k;
             double auto_pre = I_squash > 0.2 ? 0.0 : I_prep * T.f("autoPump") * (1.0 - I_auto_absorb);
-            pi["preload"] = Math.Max(Math.Max(I_crouch, auto_pre), 0.85 * st.spring_push) * (1.0 - ak);
-            pi["popFx"] = Math.Max(I_pop_fx * Math.Min(1.0, st.pop_q) * (st.pro_flight ? 1.0 : 0.35), 0.6 * st.spring_fx);
+            pi["preload"] = Math.Max(Math.Max(I_crouch, auto_pre), 0.85 * st.spring_push * (1.0 - st.spring_lean)) * (1.0 - ak);
+            pi["popFx"] = Math.Max(I_pop_fx * Math.Min(1.0, st.pop_q) * (st.pro_flight ? 1.0 : 0.35), 0.6 * st.spring_fx * (1.0 - st.spring_lean));
             pi["airPull"] = st.air ? I_air_pull : 0.0;
             pi["squash"] = Math.Max(Math.Max(I_squash, I_auto_absorb) * I_prep, I_squash_fx);
             pi["lipK"] = Math.Max(I_prep, (st.pop_wait > 0.0 || st.hop_t > 0.0) ? 1.0 : 0.0);

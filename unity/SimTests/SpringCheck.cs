@@ -19,22 +19,22 @@ namespace Runout.Sim.Tests
                 foreach (string mode in new[] { "hands", "back", "half", "back_old" })
                 {
                     BikeSim._OLD_SPRING = mode == "back_old";
-                    var (h, p) = Make("bump", a, b, 6.0, tune);
-                    double top = 0, at = 0, pitchTo = 0; bool wasAir = false, flown = false; int nThrow = 0; double lastSpring = 0; string at_x = "";
-                    for (int i = 0; i < 360; i++)
+                    var (h, p) = Make("bump", a, b, 15.0, tune);
+                    double top = 0, at = 0, pitchTo = 0; bool wasAir = false, flown = false; int nThrow = 0; double lastSpring = 0; string at_x = ""; bool popAt = false; double leanAt = 0, crAt = 0;
+                    for (int i = 0; i < 480; i++)
                     {
                         double t = i / 120.0;
                         var inp = new RideInput(); inp.set("pad", 1.0);
-                        if (t < 0.3) p.v = v;
-                        if (mode != "hands") inp.set("body_fwd", -Math.Min(1.0, Math.Max(0.0, (t - 0.1) / 0.5)) * (p.air || flown ? 0.0 : (mode == "half" ? 0.6 : 0.95)));
+                        if (t < 1.0) p.v = v;
+                        if (mode != "hands") inp.set("body_fwd", -Math.Min(1.0, Math.Max(0.0, (t - 0.1) / 0.5)) * (p.air || flown ? 0.0 : (mode == "half" ? 0.5 : 0.7)));
                         p.step(1.0 / 120.0, inp);
                         if (p.air) { at += 1 / 120.0; top = Math.Max(top, p.y - h.g.height(p.x, p.z)); }
-                        if (p.air && !wasAir && !flown) { pitchTo = p.pitch; flown = true; }
+                        if (p.air && !wasAir && !flown) { pitchTo = p.pitch; flown = true; popAt = p.pop_q > 0.05 && p.pop_fx > 0.5; leanAt = p.spring_lean; crAt = p.crouch; }
                         wasAir = p.air;
-                        if (p._sp_cool_pub > 0.345) { nThrow++; lastSpring = p.spring_last; at_x += $" x{p.x - 6.0:0.0}"; }
+                        if (p._sp_cool_pub > 0.345) { nThrow++; lastSpring = p.spring_last; at_x += $" x{p.x - 15.0:0.0}"; }
                         if (p.crash_on) break;
                     }
-                    Console.WriteLine($"SPRING bump {a:0.00}m/{b:0.0}m @{v * 3.6:0} km/h {mode,-8}: top {top:0.00} m, air {at:0.00} s, nose at take-off {pitchTo * 57.3:0} deg, throws {nThrow} ({lastSpring:0.00} m/s at{at_x}), crash={h.crash}");
+                    Console.WriteLine($"SPRING bump {a:0.00}m/{b:0.0}m @{v * 3.6:0} km/h {mode,-8}: top {top:0.00} m, air {at:0.00} s, nose at take-off {pitchTo * 57.3:0} deg, throws {nThrow} ({lastSpring:0.00} m/s at{at_x}), jump pop {popAt} lean {leanAt:0.0} crouch {crAt:0.0}, crash={h.crash}");
                     if (p.crash_on && (mode == "back" || mode == "half")) bad++;
                 }
             foreach (bool old in new[] { false, true })
