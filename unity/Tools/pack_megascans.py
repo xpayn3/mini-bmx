@@ -5,7 +5,8 @@
 unity/MegascansSrc/<asset>/ = one unzipped download (outside Assets: Unity never imports the raw maps). For each,
 Assets/Runout/Art/Megascans/<asset>/ gets the meshes (see copy_meshes) and:
     col.png    base colour (sRGB) + opacity in A (255 when the asset has none)
-    nrm.png    normal map, OpenGL convention (Unity's); UE packages are DirectX, their green is flipped
+    nrm.png    normal map, OpenGL convention (Unity's); the UE (T_*_N) and classic packs already are, the 3D-asset
+               glTF downloads (lowercase _normal) are DirectX: their green is flipped
     mask.png   HDRP mask map: R metallic, G ambient occlusion, B detail mask (1), A smoothness (1 - roughness)
     thick.png  HDRP thickness (1 - translucency), only for assets with a translucency map (leaves, grass)
     bcol.png / bnrm.png / bthick.png   the same for the billboard LOD, when the download has billboard maps
@@ -111,6 +112,10 @@ def pack(folder, bill):
     n = find(folder, r"^T_.*_\d+K_%sN(-T)?\.png$" % pre)
     ue_n = bool(n)
     n = n or find(folder, r"_\d+K_%sNormal\.(jpg|png)$" % pre) or (None if bill else find(folder, r"_\d+K_normal\.(jpe?g|png)$"))
+    # the 3D-asset glTF downloads (boulders, the stumps' glb: lowercase "_normal") carry DirectX-style normals (green
+    # down), measured: their slopes only add up to a surface with green flipped; the UE (T_*_N) and classic ("_Normal")
+    # packs are already OpenGL (Unity's). (find() ignores case: tell them apart by the name as written)
+    gl_dx = bool(n) and not ue_n and not bill and "_normal." in os.path.basename(n)
     ort = None if bill else find(folder, r"^T_.*_\d+K_OR[TM]\.png$")
     orm = None if bill else find(folder, r"_\d+K_orm\.png$")
     rough = None if bill else find(folder, r"_\d+K_Roughness\.(jpg|png)$")
@@ -133,7 +138,7 @@ def pack(folder, bill):
 
     if n:
         nr = np.asarray(load(n, size, "RGB"), dtype=np.float32) / 255.0
-        if ue_n:
+        if gl_dx:
             nr[..., 1] = 1.0 - nr[..., 1]
         save(nr, os.path.join(out, tag + "nrm.png"))
 
@@ -169,7 +174,7 @@ def pack(folder, bill):
         t = 1.0 - trans
         save(np.dstack([t, t, t]), os.path.join(out, tag + "thick.png"))
     print("PACK", os.path.basename(folder), "billboard" if bill else "main", size,
-          "opacity" if (bo or op) else "", "translucent" if trans is not None else "", "flipG" if ue_n else "",
+          "opacity" if (bo or op) else "", "translucent" if trans is not None else "", "flipG" if gl_dx else "",
           "lift x%.1f" % gain if gain != 1.0 else "")
     return True
 
