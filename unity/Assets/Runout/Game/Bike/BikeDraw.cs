@@ -157,6 +157,9 @@ namespace Runout.Game
                         if (!st.air) dlt.y = Mathf.Max(0f, dlt.y);
                     }
                 }
+                // on the ground it only eases out: worked out from the body there, the rider soaking a landing (hips down)
+                // pushed the drawn bike UP, both tyres 10-30 cm over the ground the physics had them on (AirTests gapF / gapR)
+                if (!st.air && !OldAirOffset) dlt = Vector3.zero;
                 if (st.air) _air_dlt = dlt;
                 else _air_dlt = dlt + (_air_dlt - dlt) * Mathf.Exp(-mdt / AIR_SHARE_EASE);
                 rig.position += _air_dlt;
@@ -267,6 +270,12 @@ namespace Runout.Game
         [System.NonSerialized] public CrashView crash;
         float _frame_y;
         const float AIR_SHARE = 0.8f, AIR_SHARE_EASE = 0.08f;
+        /// (tests: true = the air offset still follows the body on the ground, as before 2026-11-30)
+        public static bool OldAirOffset;
+        /// (tests: the drawn bike's eased tyre lift, air offset and wheel-pivot fix this frame)
+        public float LiftS => _lift_s;
+        public Vector3 AirDlt => _air_dlt;
+        public float PivC => _piv_c;
         Vector3 _air_dlt;
 
         // ---- motion cap (Godot: _mcap / MCAP) ----

@@ -15,6 +15,10 @@ namespace Runout.Levels
 		public double lip_deg = 26.0;
 		public double lip_g = 1.5;
 		public double lip_t = 0.25;
+		/// take-off face: "clothoid" = curves in from flat (trail jumps, the default) | "arc" = starts already at base_deg
+		/// (a kink at the foot) and bends at one radius up to lip_deg (dirt jumps: short, steep, curved all the way)
+		public string face = "clothoid";
+		public double base_deg = 0.0;
 		public double height = 0.0;      // 0 = what the curve + lip give
 		public double deck = 0.0;        // table: lip -> knuckle; 0 = auto
 		public double gap = 0.0;         // gap: lip -> landing knuckle; 0 = auto
@@ -106,7 +110,11 @@ namespace Runout.Levels
 			double th = deg_to_rad(clampf(p.lip_deg, 5.0, 60.0));
 			double v = maxf(2.0, p.v);
 			double R = v * v / (maxf(0.3, p.lip_g) * G);
+			bool arc_face = p.face == "arc";
+			double th0 = arc_face ? deg_to_rad(clampf(p.base_deg, 0.0, rad_to_deg(th) - 1.0)) : 0.0;
+			// height a face of tightest radius R climbs before the straight lip
 			double rise = _clo_rise(th);
+			double rise_k = arc_face ? cos(th0) - cos(th) : 2.0 * th * rise;
 			double H = 0.0;
 			double Ls = 0.0;
 			double vl = v;
@@ -116,14 +124,14 @@ namespace Runout.Levels
 				if (p.height > 0.0)
 				{
 					H = p.height;
-					R = maxf(1.0, (H - Ls * sin(th)) / maxf(1e-4, 2.0 * th * rise));
+					R = maxf(1.0, (H - Ls * sin(th)) / maxf(1e-4, rise_k));
 					if (H - Ls * sin(th) < 0.05)
 					{
-						Ls = maxf(0.0, (H - 0.05) / sin(th)); R = maxf(1.0, 0.05 / (2.0 * th * rise));
+						Ls = maxf(0.0, (H - 0.05) / sin(th)); R = maxf(1.0, 0.05 / rise_k);
 					}
 				}
 				else
-					H = 2.0 * th * R * rise + Ls * sin(th);
+					H = rise_k * R + Ls * sin(th);
 				vl = sqrt(maxf(1.0, v * v - 2.0 * G * H - FACE_LOSS * H * v));
 			}
 			bool gap_kind = p.kind == "gap";
@@ -164,10 +172,7 @@ namespace Runout.Levels
 			var t = new Turtle();
 			t.flat(RUN_IN);
 			double face_u = t.u();
-			t.knot();
-			t.clothoid(th, R);
-			t.knot();
-			t.straight_to(H);
+			_face(t, arc_face, th0, th, R, H);
 			double lip_u = t.u();
 			t.knot_kink(!gap_kind ? 0.0 : -deg_to_rad(50.0));
 			double land0 = 0.0;
@@ -217,15 +222,29 @@ namespace Runout.Levels
 			return o;
 		}
 
+		/// the take-off face up to the lip: clothoid from flat, or a kink to th0 + one arc; then the straight lip
+		static void _face(Turtle t, bool arc_face, double th0, double th, double R, double H)
+		{
+			if (arc_face)
+			{
+				t.knot_kink(th0);
+				t.arc(th, R);
+			}
+			else
+			{
+				t.knot();
+				t.clothoid(th, R);
+			}
+			t.knot();
+			t.straight_to(H);
+		}
+
 		static JumpDesignResult _kicker(JumpParams p, double th, double R, double H, double Ls, double vl, double v)
 		{
 			var t = new Turtle();
 			t.flat(RUN_IN);
 			double face_u = t.u();
-			t.knot();
-			t.clothoid(th, R);
-			t.knot();
-			t.straight_to(H);
+			_face(t, p.face == "arc", p.face == "arc" ? deg_to_rad(clampf(p.base_deg, 0.0, rad_to_deg(th) - 1.0)) : 0.0, th, R, H);
 			double lip_u = t.u();
 			t.knot_kink(0.0);
 			t.y = 0.0; t._push();

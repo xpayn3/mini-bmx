@@ -503,6 +503,35 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       (elbow swung in / out 1.4 cm, forearm twist 2.2 deg). Camera: rotation-only buzz from the same roughness. P panel group
       **Vibration**: vibe (master), vibeFrame, vibeBars, vibeArms, camBuzz (0.3; 0 = off). `BikeDraw.NoBuzz` = off.
       Not seen in the editor yet; amounts are first guesses.
+- [x] **Video reference skeleton + dj_video re-measured** (2026-11-30). `tools/video_pose.py` (MediaPipe Pose, Apache 2.0;
+      venv + `pose_landmarker_heavy.task` under `%LOCALAPPDATA%\RunoutTools`): video stretch or a contact sheet (`--grid c,r`)
+      -> joints.csv, angles.csv (torso from upright, hip / knee / elbow, leg extension, head, feet->hands line), sheet.png,
+      overlay.mp4; restarts tracking at camera cuts, flags frames whose body proportions jump (`ok`). Our grey mannequin
+      only tracks in tight crops (no face). Pop jump of hLL72gTTkqI (13:59) vs AirTests dj_video pop (sheet of 2026-11-29
+      00:36): take-off matches (upright behind the steep bike), but the real rider folds forward + tucks (knees ~90-100)
+      and levels the bike from ~30 % of the flight, ours stays tall on a 55-67 deg bike until ~60 % and does it all in the
+      last third; landing torso real ~80 deg, ours ~68. Not retuned yet. The jump itself, measured off a fixed side
+      camera (wheel 0.73 m = 211 px): face curved all the way from ~20 deg at its foot to 42 at a short plank lip 1.3 m up,
+      2.1 m long; lip -> knuckle 2.1 m; landing mound 1.6 m, face ~28 deg; run-out at run-in level. `JumpDesign` gained
+      `face = "arc"` + `base_deg` (a kink at the foot, then one radius to the lip; default "clothoid" = every other jump
+      unchanged) and dj_video uses it (was: clothoid from flat, R 1.5 m, then 1.4 m dead straight, 1.45 m lip, 35 deg
+      landing). SimTests: only the PLAYGROUND reference check now flags dj_video (Godot has the old shape, expected).
+      **Flight matched + three fixes (same day).** Video time scale from the hips' parabola: shot ~127 fps, played x4.2
+      slower; the real take-off (rear wheel off the lip) is ~1.3 s of video after the front leaves (the first pitch numbers
+      mixed the wheels up): real flight 0.78 s, 4.2 m/s across, hips leave at 35 deg; the bike turns nose-down at once
+      (39 -> 13 deg in 0.23 s) to the 28 deg landing slope. The sim loses more on that face than JumpDesign assumes: the DH
+      matches the real flight at run-in 9.3 m/s (AirTests `v=9.3`; default rider 9.4 in SimTests `JUMP_ONLY=1`, `JumpCheck.cs`:
+      a playground jump ridden headless on the course ground, pitch through the flight + PULLP). Fixed: (1) `air_tilt_v`'s
+      speed cap was `rate x tanh(v / rate)` every 480 Hz substep: it acted as drag, the bike never turned against the body
+      faster than ~0.9 of `airTiltRate` 2.2 rad/s; now the push fades as it nears the cap (`BMX_OLD_TILTCAP=1`). The air roll /
+      whip-yaw caps have the same pattern at 120 Hz (top out ~2/3 of their sliders): left as tuned. (2) A popped lip
+      (`pro_flight`) kept the face's nose-up spin and soaked the nose-down; now the other way round (`BMX_OLD_PROSPIN=1`).
+      (3) BikeDraw's air offset kept following the rider's body after touch-down: soaking the landing pushed the drawn bike
+      up, both tyres 10-30 cm over the ground; now it only eases out on the ground (`BikeDraw.OldAirOffset`). AirTests LANDLOG
+      prints `gapF` / `gapR` (each drawn tyre's least clearance to the course, m), `lift`, `airDy`, `piv`. dj_video at 9.3:
+      rear first ~4 deg off the slope, tyres 0-3 mm from the ground, rolls out, no bounce (was 38 deg nose-high, a bounce off
+      the knuckle, tyres floating). SimTests: same failures; traces `crest_jump` 0.93 -> 0.09 m, `rollers` 0.21 -> 0.31,
+      `drop` 1.90 -> 1.86. Not done: the rider pose (torso still upright where the real one folds ~80 deg over the bars).
 - Note: keep the project on a short path (D:\Runout): deep paths hit Windows' 260-character limit in HDRP's import.
 
 ## Commands

@@ -18,6 +18,7 @@ namespace Runout.Sim.Tests
             if (Environment.GetEnvironmentVariable("ROAD_BAKE") == "1") return RoadBakeCheck.Run();
             if (Environment.GetEnvironmentVariable("BODY_ONLY") == "1") return BodyCheck.Run();
             if (Environment.GetEnvironmentVariable("AIR_ONLY") == "1") return AirCheck.Run();
+            if (Environment.GetEnvironmentVariable("JUMP_ONLY") == "1") return JumpCheck.Run();
             if (Environment.GetEnvironmentVariable("BERM_ONLY") == "1") return BermCheck.Run();
             if (Environment.GetEnvironmentVariable("MANUAL_ONLY") == "1") return ManualCheck.Run();
             if (Environment.GetEnvironmentVariable("SLIDE_ONLY") == "1") return SlideCheck.Run();
