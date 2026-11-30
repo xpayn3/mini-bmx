@@ -704,7 +704,7 @@ namespace Runout.Sim
 		public const double SPRING_LEAN_T = 0.3;   // s the stick is held back before it is a lean, not a crouch for a pop
 		public double spring_last = 0.0;
 		public double _sp_cool_pub => _sp_cool;   // (tests)   // m/s of the last throw (the take-off cap leaves room for it for a moment)
-		double _sp_peak = 0.0, _sp_w = 0.0, _sp_cool = 0.0, _sp_age = 9.0, _sp_back = 0.0, _sp_land = 0.0, _sp_squat = 0.0, _sp_hop = 0.0, _sp_lean_ago = 9.0, _sp_lean_prev = 0.0, _lean_b0 = 0.0, _sp_push_hi = 0.0; bool _tk_built = false, _sp_auto = false, _sp_vert = true, _sp_fwd_was = false, _lean_lock = false, _sp_legs = false;
+		double _sp_peak = 0.0, _sp_w = 0.0, _sp_cool = 0.0, _sp_age = 9.0, _sp_back = 0.0, _sp_land = 0.0, _sp_squat = 0.0, _sp_hop = 0.0, _sp_lean_ago = 9.0, _sp_lean_prev = 0.0, _lean_b0 = 0.0, _sp_push_hi = 0.0; double _sp_player_t = 9.0; bool _tk_built = false, _sp_auto = false, _sp_vert = true, _sp_fwd_was = false, _lean_lock = false, _sp_legs = false;
 		public const double SPRING_FWD = 0.65, SPRING_FWD_T = 0.3;
 		public const double FLIP_LIP_MIN = 0.6;   // m: lips under this take no flip throw from a held lean (the springs' preload)
 		public const double SPRING_LIP_ON = 0.08, SPRING_LIP_EARLY = 0.3;   // s before a lip a push counts in full / fades out over   // the stick pushed forward past this within this many s of the lean = the throw
@@ -1683,16 +1683,16 @@ namespace Runout.Sim
 				{
 					// (user: "he pulls the bike frame up at the highest point" riding bumps hands off: a rider skims a bump hop on
 					// straight-ish legs and only tucks a real jump - the tuck comes in with the whole flight, full from tuckFlight)
-					// (off a built jump's lip he tucks as before; off a natural bump / roller only on a long flight)
+					// (user: "he must tuck only when preloading": only a flight the player loaded - his own pop / pump at the lip
+					// (pro_flight) or his spring push-up - tucks by itself; hands off he flies on straight-ish legs, built jumps too.
+					// The stick / hop still tuck any flight.)
 					if (air_time < 0.05)
 					{
-						_tk_built = (lip_state == 2 || _lip_ago < 0.4) && lip_h >= FLIP_LIP_MIN;
+						_tk_built = pro_flight || _sp_player_t < 0.4;
 					}
 					if (!_tk_built)
 					{
-						double fl = air_time + maxf(0.0, _land_t);
-						double tf = T.get("tuckFlight", 1.0);
-						auto_t *= smooth01((fl - tf) / 0.3);
+						auto_t = 0.0;
 					}
 				}
 				auto_t = lerpf(auto_t, 1.0, smooth01((sy - 0.3) / 0.5));
@@ -6130,6 +6130,7 @@ namespace Runout.Sim
 			}
 			_steps_n++;
 			_sp_cool = maxf(0.0, _sp_cool - dt);
+			_sp_player_t += dt;
 			_sp_age += dt;
 			spring_fx = maxf(0.0, spring_fx - dt * 2.5);
 			double back_k = clampf((-body_in - 0.15) / 0.5, 0.0, 1.0);
@@ -6324,6 +6325,10 @@ namespace Runout.Sim
 				vw_f += (L - BB_REAR) * cos(pitch) * nk;
 			}
 			spring_last = dv;
+			if (why == "letgo" || why == "late")
+			{
+				_sp_player_t = 0.0;
+			}
 			spring_fx = (why == "auto" ? 0.0 : clampf(0.35 + dv / 2.5, 0.0, 1.0));   // (the bike springs by itself: the rider doesn't stand tall for it)
 			_sp_cool = 0.35;
 			spring_push = 0.0;

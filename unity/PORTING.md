@@ -675,6 +675,11 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       Now off a built jump's lip (lip_h >= FLIP_LIP_MIN at take-off, `_tk_built`) the tuck is as it always was; off natural bumps /
       rollers none unless the flight is longer than `tuckFlight` 1.0 s (full 0.3 s later). SpringCheck hands off: tuck 0 on every
       roller; dtable_36 / dtable_43 / dj_video fly exactly as before this work.
+      Then (user: "he must tuck only when preloading, why allowed on built jumps?"; MX vs ATV / Descenders / Riders Republic
+      hold a neutral stance in the air, the pull-up is the player's move): the automatic tuck (`autoTuck`) only on a flight the
+      player loaded - his own pop / pump at the lip (`pro_flight`) or his spring push-up (`_sp_player_t` < 0.4 s at take-off);
+      hands off nowhere, built jumps too (`tuckFlight` removed). The stick back / hop still tuck any flight. Hands off dtable_36
+      0.72 -> 0.68 s air, lands 4.9 m out (on its landing); popped 1.08 s, tucked as before.
 - [x] **Video reference skeleton + dj_video re-measured** (2026-11-30). `tools/video_pose.py` (MediaPipe Pose, Apache 2.0;
       venv + `pose_landmarker_heavy.task` under `%LOCALAPPDATA%\RunoutTools`): video stretch or a contact sheet (`--grid c,r`)
       -> joints.csv, angles.csv (torso from upright, hip / knee / elbow, leg extension, head, feet->hands line), sheet.png,
