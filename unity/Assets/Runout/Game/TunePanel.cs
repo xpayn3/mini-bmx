@@ -41,7 +41,7 @@ namespace Runout.Game
             {
                 if (_live == null || _live._doc == null || _live._box == null || _live._box.style.display == DisplayStyle.None) return false;
                 var f = _live._doc.rootVisualElement?.panel?.focusController?.focusedElement as VisualElement;
-                if (f == null) return false;
+                if (f == null || !UiPointer.over) return false;
                 return f is TextField || f is FloatField || f.GetFirstAncestorOfType<TextField>() != null || f.GetFirstAncestorOfType<FloatField>() != null;
             }
         }
@@ -103,7 +103,10 @@ namespace Runout.Game
             });
             root.Add(_box);
             // mouse + keyboard only: no controller input ever reaches the panel (sticks, D-pad, A / B: while riding they're the bike's)
-            root.RegisterCallback<NavigationMoveEvent>(e => { if (!FromKeyboard()) e.StopImmediatePropagation(); }, TrickleDown.TrickleDown);
+            root.RegisterCallback<NavigationMoveEvent>(e => { if (!FromKeyboard() || !UiPointer.over) e.StopImmediatePropagation(); }, TrickleDown.TrickleDown);
+            // (riding with the arrows / Tab moved the focus into the search box and the keys typed into it: nothing in the panel
+            // takes the keyboard unless the mouse is over it)
+            root.RegisterCallback<FocusInEvent>(e => { if (!UiPointer.over && e.target is Focusable fe) fe.Blur(); }, TrickleDown.TrickleDown);
             root.RegisterCallback<NavigationSubmitEvent>(e => { if (!FromKeyboard()) e.StopImmediatePropagation(); }, TrickleDown.TrickleDown);
             root.RegisterCallback<NavigationCancelEvent>(e => { if (!FromKeyboard()) e.StopImmediatePropagation(); }, TrickleDown.TrickleDown);
 
