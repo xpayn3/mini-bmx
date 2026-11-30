@@ -701,7 +701,8 @@ namespace Runout.Sim
 		public const double SPRING_LEAN_T = 0.3;   // s the stick is held back before it is a lean, not a crouch for a pop
 		public double spring_last = 0.0;
 		public double _sp_cool_pub => _sp_cool;   // (tests)   // m/s of the last throw (the take-off cap leaves room for it for a moment)
-		double _sp_peak = 0.0, _sp_w = 0.0, _sp_cool = 0.0, _sp_age = 9.0, _sp_back = 0.0, _sp_land = 0.0, _sp_squat = 0.0, _sp_hop = 0.0, _sp_bk_hi = 0.0, _sp_lean_prev = 0.0, _sp_push_hi = 0.0; bool _sp_vert = true;
+		double _sp_peak = 0.0, _sp_w = 0.0, _sp_cool = 0.0, _sp_age = 9.0, _sp_back = 0.0, _sp_land = 0.0, _sp_squat = 0.0, _sp_hop = 0.0, _sp_lean_ago = 9.0, _sp_lean_prev = 0.0, _sp_push_hi = 0.0; bool _sp_vert = true, _sp_fwd_was = false;
+		public const double SPRING_FWD = 0.65, SPRING_FWD_T = 0.3;   // the stick pushed forward past this within this many s of the lean = the throw
 		public const double SPRING_HOLD_T = 0.6;   // s after the bump pressed the springs in that letting go still throws (less the later)
 		public static bool _PULL_PROBE = Env.raw("BMX_PULL_PROBE") != "";   // tests: the air tilt / pull-up each 0.05 s
 		public const double AIR_PULL_UP = 0.4;   // rad of nose-up the rider pulls the bike to off a full pop (air_tilt, within airTilt)
@@ -6048,8 +6049,12 @@ namespace Runout.Sim
 			_sp_age += dt;
 			spring_fx = maxf(0.0, spring_fx - dt * 2.5);
 			double back_k = clampf((-body_in - 0.15) / 0.5, 0.0, 1.0);
-			_sp_bk_hi = maxf(back_k, _sp_bk_hi - dt * 3.0);
-			bool let_go = _sp_lean_prev > 0.3 && _sp_bk_hi - back_k > 0.45 && _sp_cool <= 0.0;
+			// (user: "it still jumps when I release the pull back": a plain let-go does nothing - the stick PUSHED UP (forward,
+			// past SPRING_FWD) within SPRING_FWD_T of holding it back fires it, like MX vs ATV's preload)
+			_sp_lean_ago = (_sp_lean_prev > 0.3 ? 0.0 : _sp_lean_ago + dt);
+			bool fwd = body_in > SPRING_FWD;
+			bool let_go = fwd && !_sp_fwd_was && _sp_lean_ago < SPRING_FWD_T && _sp_cool <= 0.0 && man_a < 0.08;   // (pushing forward in a wheelie sets the front down: no jump)
+			_sp_fwd_was = fwd;
 			bool can = ground && !air && absf(v) > 1.0 && nose_a <= 0.0;   // (a manual too: leaning right back over a bump is the move)
 			double w = (can ? maxf(back_k, clampf(crouch, 0.0, 1.0)) : 0.0);
 			if (lip_state == 2)   // (a built jump ahead: sized for the designed pop. Bumps, rollers, small kickers spring)

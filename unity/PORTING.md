@@ -622,6 +622,10 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       (`_hop_begin` + the springs' share). Landings still bounce by themselves. SpringCheck: 35 cm roller @32 km/h hands off 0.70 m, held
       through 0.73, let go on the crest 1.70, late 1.59; lean 1 s on flat + let go 0.59 m (nothing before). Holding back right through
       the flight still noses up into the landing and loops out (air control, unchanged).
+      **Push up, not let go** (same day, user: "it still jumps when I release the pull back", "and when I'm wheelieing and releasing"):
+      the throw needs the stick PUSHED forward past `SPRING_FWD` 0.65 within `SPRING_FWD_T` 0.3 s of the lean (a let-go springs back to
+      ~+0.35: nothing), and never in a wheelie (`man_a` >= 0.08: pushing forward sets the front down). SpringCheck: let go 0 throws on
+      every bump / flat / wheelie, pushed up on the crest 35 cm @32 km/h 1.67 m, flat lean + push up 0.36 m.
       **Wheelies saved, not looped** (same day, F8 ride_2026-11-30_03-36-48: 4 x LOOPED OUT!, full stick back 0.6-1 s from a stop on a
       15 deg descent, the front still rising after letting go; old code the same): the momentum manual past the balance point fades the
       stick's lift toward the loop-out (`manEdgeFade` 0.5), eased off / let go the rider catches it (`manCatch` 9), held full back at the
