@@ -102,6 +102,7 @@ namespace Runout.Game
                 var st = _world.LastStage;
                 if (st.frame >= Time.frameCount - 1) sb.Append(" | stream ").Append(st.kind).Append(' ').Append(st.ms.ToString("0.0", ci)).Append(" ms");
                 sb.Append(" | tiles near ").Append(_world.NearTiles).Append(" far ").Append(_world.FarTiles);
+                sb.Append(" | building ").Append(_world.FillsBusy).Append(" queued ").Append(_world.FillsWaiting);
             }
             if (_water != null) sb.Append(" | water ").Append(_water.Wet ? "on" : "off");
             var s = _ride != null ? _ride.Sim : null;
