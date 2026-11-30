@@ -88,7 +88,7 @@ namespace Runout.Game
             }
             // the same lettering as the garage's bike (tyre walls, rims, down tube), put on while the bike is still in
             // its rest pose: the projectors are children of the wheels / frame, so they ride along from here
-            if (bikeObj != null && logos) BikeLogos.Apply(bikeObj, BikeLogos.Default("RUNOUT", Color.white));
+            if (bikeObj != null && logos) BikeLogos.Apply(bikeObj, BikeLogos.Default("RUNOUT", Color.white), bake: true);
             var extras = new GdDict();
             extras["wheelbase"] = bx.f("wheelbase", 1.2557); extras["wheelRadius"] = bx.f("wheelRadius", 0.374);
             extras["wheelRadiusRear"] = bx.f("wheelRadiusRear", 0.355); extras["bbToRearAxle"] = bx.f("bbToRearAxle", 0.4423);

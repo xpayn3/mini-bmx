@@ -35,8 +35,12 @@ namespace Runout.Game
         static Font _font;
         static readonly Dictionary<string, Texture> _cache = new Dictionary<string, Texture>();
 
-        /// adds the decals under bike (a BikeView with its model): call after the model + wheels are in place
-        public static void Apply(Transform bike, Spec s)
+        /// adds the decals under bike (a BikeView with its model): call after the model + wheels are in place.
+        /// bake = the lettering cut into its own thin mesh on the part it belongs to (tyre / rim / down tube) instead of a
+        /// projector: a projector paints whatever passes through its box (the fork, shock, swingarm, rider moving through
+        /// it while riding); a baked one is only ever on its own part and moves with it. The ride bakes; garage + shop
+        /// (a bike standing still) keep the projectors.
+        public static void Apply(Transform bike, Spec s, bool bake = false)
         {
             var view = bike.GetComponent<BikeView>();
             Vector3 lateral = bike.forward;   // the sim's z: across the bike (BikeView: forward = its +x)
@@ -54,9 +58,10 @@ namespace Runout.Game
                 for (int side = -1; side <= 1; side += 2)
                 {
                     // the box: from the wheel's middle plane out past the sidewall (not as far as the stays / rotor)
-                    var p = Projector(node, "Lettering " + w + (side > 0 ? " L" : " R"), tex, Color.white,
-                        c + lateral * side * 0.03f, -lateral * side, Vector3.up, new Vector3(2f * R, 2f * R, 0.06f));
-                    p.drawDistance = 60f;
+                    string nm = "Lettering " + w + (side > 0 ? " L" : " R");
+                    Vector3 at = c + lateral * side * 0.03f, size = new Vector3(2f * R, 2f * R, 0.06f);
+                    if (bake) Bake(node, nm, tex, Color.white, at, -lateral * side, Vector3.up, size);
+                    else Projector(node, nm, tex, Color.white, at, -lateral * side, Vector3.up, size).drawDistance = 60f;
                 }
             }
             // the down tube: from the bottom bracket to the bottom of the head tube (the steering pivot down its axis,
@@ -79,8 +84,11 @@ namespace Runout.Game
                     Vector3 up = Vector3.Cross(f, along.normalized);   // in the side plane, square to the tube
                     if (up.y < 0f) up = -up;                         // letters upright on both sides
                     // (the tube meets the BB shell above its centre: its centre line runs a few cm above BB -> head)
-                    Projector(BikeRig.Find(bike, "frame") ?? bike, "Logo down tube" + (side > 0 ? " L" : " R"), tex, s.frameColor,
-                        mid + up * 0.045f + lateral * side * 0.06f, f, up, new Vector3(len * 0.62f, len * 0.62f * 320f / 1024f, 0.12f));
+                    string nm = "Logo down tube" + (side > 0 ? " L" : " R");
+                    Vector3 at = mid + up * 0.045f + lateral * side * 0.06f, size = new Vector3(len * 0.62f, len * 0.62f * 320f / 1024f, 0.12f);
+                    Transform frame = BikeRig.Find(bike, "frame") ?? bike;
+                    if (bake) Bake(frame, nm, tex, s.frameColor, at, f, up, size);
+                    else Projector(frame, nm, tex, s.frameColor, at, f, up, size);
                 }
             }
             // the bike's parts take its lettering; anything else in a box (the rider's legs and shoes, the ground) doesn't
@@ -114,6 +122,113 @@ namespace Runout.Game
             p.scaleMode = DecalScaleMode.InheritFromHierarchy;
             p.decalLayerMask = (UnityEngine.Rendering.HighDefinition.RenderingLayerMask)BIKE_LAYER;
             return p;
+        }
+
+        // ------------------------------------------------------------------------------------- baked lettering
+
+        /// the bike's moving parts: a part's lettering is baked only onto meshes that move with that part
+        static readonly HashSet<string> PARTS = new HashSet<string> {
+            "frame", "steer", "fork_lower", "wheel_front", "wheel_rear", "swing", "seatstay", "rocker",
+            "shock_body", "shock_spring", "shock_shaft", "crank" };
+        const float BAKE_LIFT = 0.0006f;   // m off the surface (no z-fighting, too thin to see)
+        const float BAKE_FACING = 0.25f;   // the surface must face the projector at least this much (no back sides)
+
+        /// the projector's box as a mesh: every triangle of part's own meshes that touches the box and faces the
+        /// projector, copied, lifted a hair along its normals, UV'd by the same projection a DecalProjector uses; a
+        /// child of the mesh it was cut from, so it moves / spins / bends with it and nothing else ever gets it
+        static void Bake(Transform part, string name, Texture tex, Color c, Vector3 at, Vector3 forward, Vector3 up, Vector3 size)
+        {
+            Matrix4x4 toProj = Matrix4x4.TRS(at, Quaternion.LookRotation(forward, up), Vector3.one).inverse;
+            Vector3 h = size * 0.5f;
+            Material mat = LitMaterial(tex, c);
+            foreach (var mr in part.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (!Owned(mr.transform, part) || mr.GetComponentInParent<Animator>() != null) continue;
+                var mf = mr.GetComponent<MeshFilter>();
+                if (mf == null || mf.sharedMesh == null || !mf.sharedMesh.isReadable) continue;
+                Mesh src = mf.sharedMesh;
+                Vector3[] v = src.vertices, n = src.normals;
+                if (n == null || n.Length != v.Length) continue;
+                Matrix4x4 l2w = mr.transform.localToWorldMatrix, w2l = mr.transform.worldToLocalMatrix;
+                Matrix4x4 nrm = l2w.inverse.transpose;
+                var pp = new Vector3[v.Length];   // in the projector's space
+                var nz = new float[v.Length];     // normal . projector forward (< 0 = facing it)
+                for (int i = 0; i < v.Length; i++)
+                {
+                    pp[i] = toProj.MultiplyPoint3x4(l2w.MultiplyPoint3x4(v[i]));
+                    Vector3 nw = nrm.MultiplyVector(n[i]).normalized;
+                    nz[i] = toProj.MultiplyVector(nw).z;
+                }
+                var map = new Dictionary<int, int>();
+                var ov = new List<Vector3>(); var on = new List<Vector3>(); var ouv = new List<Vector2>(); var ot = new List<int>();
+                for (int sm = 0; sm < src.subMeshCount; sm++)
+                {
+                    int[] tri = src.GetTriangles(sm);
+                    for (int t = 0; t + 2 < tri.Length; t += 3)
+                    {
+                        int a = tri[t], b = tri[t + 1], d = tri[t + 2];
+                        if ((nz[a] + nz[b] + nz[d]) / 3f > -BAKE_FACING) continue;
+                        Vector3 pa = pp[a], pb = pp[b], pd = pp[d];
+                        if (Mathf.Max(pa.x, Mathf.Max(pb.x, pd.x)) < -h.x || Mathf.Min(pa.x, Mathf.Min(pb.x, pd.x)) > h.x) continue;
+                        if (Mathf.Max(pa.y, Mathf.Max(pb.y, pd.y)) < -h.y || Mathf.Min(pa.y, Mathf.Min(pb.y, pd.y)) > h.y) continue;
+                        if (Mathf.Max(pa.z, Mathf.Max(pb.z, pd.z)) < -h.z || Mathf.Min(pa.z, Mathf.Min(pb.z, pd.z)) > h.z) continue;
+                        foreach (int k in new[] { a, b, d })
+                        {
+                            if (!map.TryGetValue(k, out int o))
+                            {
+                                o = ov.Count;
+                                map[k] = o;
+                                Vector3 nw = nrm.MultiplyVector(n[k]).normalized;
+                                ov.Add(v[k] + w2l.MultiplyVector(nw * BAKE_LIFT));
+                                on.Add(n[k]);
+                                ouv.Add(new Vector2(pp[k].x / size.x + 0.5f, pp[k].y / size.y + 0.5f));
+                            }
+                            ot.Add(o);
+                        }
+                    }
+                }
+                if (ot.Count == 0) continue;
+                var m = new Mesh { name = name + " (" + src.name + ")" };
+                if (ov.Count > 65000) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+                m.SetVertices(ov); m.SetNormals(on); m.SetUVs(0, ouv); m.SetTriangles(ot, 0);
+                m.RecalculateTangents();
+                m.RecalculateBounds();
+                m.UploadMeshData(true);   // (not readable: BikeGrime leaves it alone)
+                var go = new GameObject(name);
+                go.transform.SetParent(mr.transform, false);
+                go.AddComponent<MeshFilter>().sharedMesh = m;
+                var r = go.AddComponent<MeshRenderer>();
+                r.sharedMaterial = mat;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.renderingLayerMask = mr.renderingLayerMask;
+            }
+        }
+
+        /// mr belongs to part (not to another part node hanging under it)
+        static bool Owned(Transform t, Transform part)
+        {
+            for (; t != null && t != part; t = t.parent)
+                if (PARTS.Contains(t.name)) return false;
+            return t == part;
+        }
+
+        static readonly Dictionary<(Texture, Color), Material> _lit = new Dictionary<(Texture, Color), Material>();
+        /// HDRP/Lit, see-through by the lettering's alpha, a satin print over whatever it sits on
+        static Material LitMaterial(Texture tex, Color c)
+        {
+            if (_lit.TryGetValue((tex, c), out var m) && m != null) return m;
+            m = new Material(Shader.Find("HDRP/Lit")) { name = "Bike lettering " + tex.name, hideFlags = HideFlags.DontSave };
+            m.SetTexture("_BaseColorMap", tex);
+            m.SetColor("_BaseColor", c);
+            m.SetFloat("_Metallic", 0f);
+            m.SetFloat("_Smoothness", 0.55f);
+            m.SetFloat("_SurfaceType", 1f);   // transparent
+            m.SetFloat("_BlendMode", 0f);     // alpha
+            m.SetFloat("_AlphaCutoffEnable", 0f);
+            m.enableInstancing = true;
+            HDMaterial.ValidateMaterial(m);
+            _lit[(tex, c)] = m;
+            return m;
         }
 
         static readonly Dictionary<(Texture, Color), Material> _mats = new Dictionary<(Texture, Color), Material>();
