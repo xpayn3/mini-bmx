@@ -667,6 +667,10 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       hands off: 25 cm @25 km/h 0.30 -> 0.36 m, 35 cm @32 0.70 -> 0.89, 50 cm @40 1.30 -> 1.64, 15 cm @43 0.17 -> 0.22; pushed
       on the crest unchanged (0.90 / 1.67 / 1.59 / 1.19: on the 50 cm roller at 40 km/h hands off and pushed are now about the
       same, the push there was always weak). `BMX_OLD_SPRINGAUTO=1` = none. Full SimTests: same failures as before.
+      **No tuck on bump hops** (same day, user: "he pulls the bike frame up at the highest point" riding bumps hands off): the
+      hands-off throw no longer plays the pop's stand-tall (`spring_fx` 0 for "auto", no hop gesture), and the automatic air
+      tuck (`autoTuck`) comes in with the whole predicted flight (air_time + _land_t): none under 0.6 x `tuckFlight` 0.75 s,
+      full from it (bump hops skimmed on straight-ish legs, real jumps tucked as before). dtable_36 0.72 -> 0.71 s air.
 - [x] **Video reference skeleton + dj_video re-measured** (2026-11-30). `tools/video_pose.py` (MediaPipe Pose, Apache 2.0;
       venv + `pose_landmarker_heavy.task` under `%LOCALAPPDATA%\RunoutTools`): video stretch or a contact sheet (`--grid c,r`)
       -> joints.csv, angles.csv (torso from upright, hip / knee / elbow, leg extension, head, feet->hands line), sheet.png,

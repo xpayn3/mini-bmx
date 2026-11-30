@@ -1679,6 +1679,14 @@ namespace Runout.Sim
 				pull_t = maxf(pull_t, squash_fx * (1.0 - land_prep));
 				double sy = air_stick.y;
 				double auto_t = T.get("autoTuck", 0.7) * smooth01((air_time - 0.04) / 0.14) * air_k;
+				if (!_OLD_SPRINGAUTO)
+				{
+					// (user: "he pulls the bike frame up at the highest point" riding bumps hands off: a rider skims a bump hop on
+					// straight-ish legs and only tucks a real jump - the tuck comes in with the whole flight, full from tuckFlight)
+					double fl = air_time + maxf(0.0, _land_t);
+					double tf = T.get("tuckFlight", 0.75);
+					auto_t *= smooth01((fl - 0.6 * tf) / maxf(0.05, 0.4 * tf));
+				}
 				auto_t = lerpf(auto_t, 1.0, smooth01((sy - 0.3) / 0.5));
 				auto_t *= 1.0 - smooth01((-sy - 0.2) / 0.5);
 				pull_t = maxf(pull_t, auto_t * (1.0 - land_prep));
@@ -6308,11 +6316,11 @@ namespace Runout.Sim
 				vw_f += (L - BB_REAR) * cos(pitch) * nk;
 			}
 			spring_last = dv;
-			spring_fx = clampf(0.35 + dv / 2.5, 0.0, 1.0);
+			spring_fx = (why == "auto" ? 0.0 : clampf(0.35 + dv / 2.5, 0.0, 1.0));   // (the bike springs by itself: the rider doesn't stand tall for it)
 			_sp_cool = 0.35;
 			spring_push = 0.0;
 			_sp_push_hi = 0.0;
-			if (why != "landing")
+			if (why != "landing" && why != "auto")
 			{
 				gest_hop = maxf(gest_hop, 0.4);   // (a hop gesture, like the stick hop: the push-up is no front flip throw)
 				throw_v = 0.0;
