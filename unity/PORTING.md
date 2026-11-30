@@ -726,7 +726,9 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       momentum mode standing the bike up for the landing ran at up to 90 rad/s2 with no speed cap and took 0.8 of a let-go lay-over;
       now it rolls back no faster than `airRollRate` and `airLandStraight` 0.8 -> 0.6 (`BMX_OLD_LANDUPRIGHT=1`). AirCheck: lean0.4
       rollStop 65 -> 46 rad/s2, lean at touch-down 26 -> 44 deg; whiplip 65 -> 44, 20 -> 39 deg; no crashes. (0.8 + the cap alone: the
-      jolt stayed 65.) To do: 3b hands-off / keys flights
+      jolt stayed 65.) **5 landing help vs carried spin** (done): it stopped all of air_w in its window; now only the spin turning
+      the bike away from the landing slope, or past it by touch-down (`BMX_OLD_LANDSPINSTOP=1`). AirCheck unchanged (no case there
+      carries a spin onto the landing). To do: 3b hands-off / keys flights
       keep the lip's spin (airSpinStop), 4 the landing upright (land_st) not overriding a lay-over / rate-capped, 5 the landing help
       stopping only spin away from the landing, 6 RiderView air pose (airPull, _awhip_s, _atilt_s) easing off at touch-down; then
       7 held steer from the ground, 8 popped lip's nose-up spin, 9 carry drag 1 /s, 10 ground steering lag / narrowLock / camera.

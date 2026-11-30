@@ -2293,6 +2293,7 @@ namespace Runout.Sim
 		// a crossed-up landing sort itself out over 0.15-0.3 s with the tyres scrubbing, Supercross was panned for snapping it).
 		// The landing carve / sideways catch used to turn the travel onto the heading in ONE step; now they hand the turn to
 		// _lc_left and the travel follows over `landEase` s (eased exponentially) while the bike slides on its tyres. BMX_OLD_LANDEASE=1 = the snap.
+		public static bool _OLD_LANDSPINSTOP = Env.raw("BMX_OLD_LANDSPINSTOP") != "";   // (the landing help stopped all of the spin)
 		public static bool _OLD_LANDUPRIGHT = Env.raw("BMX_OLD_LANDUPRIGHT") != "";   // (the landing upright uncapped, airLandStraight 0.8)
 		public static bool _OLD_HANDSSPIN = Env.raw("BMX_OLD_HANDSSPIN") != "";   // (hands-off flights stop the lip's spin at airSpinStop)
 		public static bool _OLD_WHIPSNAP = Env.raw("BMX_OLD_WHIPSNAP") != "";   // (a let-go whip cut to the new limit in one step)
@@ -4533,7 +4534,23 @@ namespace Runout.Sim
 								ak = win * lerpf(T.get("airLandAssist", 0.5), T.get("airLandHigh", 0.9), big) * hold_free;
 							}
 							tgt = lerpf(tgt, lerpf(air_tilt, need2, ak), ar);
-							if (ak > 0.01) air_w *= 1.0 - minf(1.0, 4.0 * ak * h);   // (the assist also stops the turn it puts right)
+							if (ak > 0.01)
+							{
+								if (_OLD_LANDSPINSTOP)
+								{
+									air_w *= 1.0 - minf(1.0, 4.0 * ak * h);   // (the assist also stops the turn it puts right)
+								}
+								else
+								{
+									// (lock audit 5: it stopped ALL of the turn, also a spin the player let carry that was taking the bike onto the
+									// landing. Now only what turns it away, or past the slope by touch-down: a spin heading onto the landing is left.)
+									double err_now = wrapf(aim2 - pitch, -PI, PI);
+									double t_left = clampf(tg2, 0.1, 1.0);
+									double w_ok = err_now / t_left;   // (the spin that would just get it there)
+									double w_keep = (air_w * err_now > 0.0 ? signf(air_w) * minf(absf(air_w), absf(w_ok)) : 0.0);
+									air_w += (w_keep - air_w) * minf(1.0, 4.0 * ak * h);
+								}
+							}
 							kt_base = lerpf(kt_base, lerpf(6.0, 45.0, ak), ar);
 						}
 						tgt += air_stick.y * st_t;
