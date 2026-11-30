@@ -384,7 +384,7 @@ namespace Runout.Config
             new TuneRow("Springs", "springPush", "Rider pushes the bike down into its springs (weight back on the ground, a crouch)", 0.9, 0.0, 2.0, 0.05, "g"),
             new TuneRow("Springs", "springNose", "Weight back: the throw lifts the front (nose-up spin per m/s of throw)", 0.45, 0.0, 1.5, 0.05, "rad/s"),
             new TuneRow("Springs", "springAuto", "Hands off: share of the throw a bump gives back by itself as the rear springs out past the crest (the push-up gives all of it)", 0.25, 0.0, 1.0, 0.05, "×"),
-            new TuneRow("Springs", "tuckFlight", "Flights shorter than this (s) get little of the automatic air tuck (bump hops ridden on straight-ish legs); full from here", 0.75, 0.0, 2.0, 0.05, "s"),
+            new TuneRow("Springs", "tuckFlight", "Natural bumps / rollers: flights shorter than this (s) get no automatic air tuck (full 0.3 s later); built jumps always tuck", 1.0, 0.0, 3.0, 0.05, "s"),
             new TuneRow("Springs", "springLand", "Landing: share of the throw a landing with weight back gives (the springy rear-wheel bounce)", 0.35, 0.0, 1.0, 0.05, "×"),
             new TuneRow("Springs", "springLip", "Built jumps: share of the throw a push-up at the lip adds on top of the pop (the closer to the edge, the more)", 0.6, 0.0, 1.0, 0.05, "×"),
             new TuneRow("Springs", "springLegs", "Push-up: the legs' pop that comes with the springs' throw (one move; 0 = springs only)", 0.5, 0.0, 1.0, 0.05, ""),

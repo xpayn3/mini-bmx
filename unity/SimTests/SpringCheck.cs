@@ -36,6 +36,7 @@ namespace Runout.Sim.Tests
                         if (p.air) { at += 1 / 120.0; top = Math.Max(top, p.y - h.g.height(p.x, p.z)); }
                         if (p.air && !wasAir && !flown) { pitchTo = p.pitch; flown = true; popAt = p.pop_q > 0.05 && p.pop_fx > 0.5; leanAt = p.spring_lean; crAt = p.crouch; flipAt = p._flip_in; }
                         wasAir = p.air;
+                        if (Environment.GetEnvironmentVariable("SPDBG") == "2" && mode == "hands" && p.air && i % 6 == 0) Console.WriteLine($"   t{t:0.00} air {p.air_time:0.00} land_t {p._land_t:0.00} air_k {p.air_k:0.00} pull {p.air_pull:0.00} tilt {p.air_tilt * 57.3:0} pitch {p.pitch * 57.3:0} legs {p.body_y - p.y:0.00} gp {p._g_pitch * 57.3:0}");
                         if (Environment.GetEnvironmentVariable("SPDBG") == "1" && mode == "hold" && i % 12 == 0 && a < 0.3) Console.WriteLine($"   t{t:0.00} x{p.x - 15:0.0} body {p.body_in:0.00} hold {p._stick_hold:0.00} lean {p.spring_lean:0.00} air {p.air} thr {p.throw_v:0.00}");
                         if (mode == "hold" && p.throw_v > 0.05 && thrAt == "") thrAt = $" [throw at x{p.x - 15.0:0.0} lip_h {p.lip_h:0.00} lean {p.spring_lean:0.00} hold {p._stick_hold:0.00} body {p.body_in:0.00} lip {p.lip_state}]";
                         if (p._sp_cool_pub > 0.345) { nThrow++; lastSpring = p.spring_last; at_x += $" x{p.x - 15.0:0.0}"; }
