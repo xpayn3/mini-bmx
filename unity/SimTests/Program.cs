@@ -13,6 +13,7 @@ namespace Runout.Sim.Tests
 
         static int Main()
         {
+            Env.lookup = k => Environment.GetEnvironmentVariable(k);   // (the ride's BMX_OLD_* switches work here: BMX_OLD_SELFSTEER=1 ...)
             if (Environment.GetEnvironmentVariable("TUNE_CHECK") == "1") return TuneCheck.Run();
             if (Environment.GetEnvironmentVariable("ALLOC_PROFILE") == "1") { AllocProfile.Run(); return 0; }
             if (Environment.GetEnvironmentVariable("ROAD_BAKE") == "1") return RoadBakeCheck.Run();

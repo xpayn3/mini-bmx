@@ -104,6 +104,13 @@ namespace Runout.Sim
 		double land_height(double x, double z);
 	}
 
+	/// <summary>Optional, a ground with a trail may answer it (WorldGround): the trail's half-width near (x, z), NaN off
+	/// any trail. The ride reads it for the narrow-berm lock (narrowLock); a ground without it rides as a wide trail.</summary>
+	public interface ITrailWidth
+	{
+		double trail_half_width(double x, double z);
+	}
+
 	public struct RayHit
 	{
 		public bool hit;

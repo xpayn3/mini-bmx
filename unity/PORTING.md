@@ -542,6 +542,21 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       ever throws a rider, cap the wall face at 45 deg or keep the frame for cast surfaces only); the frame ride's mid-air
       speed jump itself (BikeSim.Frame.cs `_to_frame` back to the world) is not fixed (playground walls); the playground's
       walls still use Levels/WallRide.
+- [x] **Bars flop down tilted ground + narrow berms lock in harder** (2026-11-30, user: "shouldn't our bike steer a little by
+      the lean of the terrain like in real life", "narrow parts' narrow berms should lock us in more"). (1) `BikeSim.self_steer`
+      (in `_step_steer`, added to the steer target): the tilt the bike is NOT leaned into (bank - lean: upright across a side
+      slope = all of it, leaned with a berm's face = none) turns the bars down it by `selfSteer` 0.15 rad x sin(tilt) x the
+      front's load, full slow, x `selfSteerFast` 0 from ~36 km/h (at speed the lean carries it), eased 8 /s: the rider holds
+      against it. 10 deg side slope hands off for 2 s: bars 1.1 deg, turned 14 -> 19 deg at 10 km/h, 6 -> 12 at 25, none at 40.
+      `BMX_OLD_SELFSTEER=1` = off. (2) `narrow_k`: the trail's half-width under the bike (new optional contract `ITrailWidth`,
+      answered by `WorldGround` from `TerrainField.q_w`; other grounds ride as wide) from 1.35 m down to 0.45 m makes bankLock
+      x (1 + `narrowLock` 2) and its hold x (1 + `narrowLockHold` 1). 18 deg bank at 8 m/s, steer in then let go: 30 deg/s of
+      turn after (wide) -> 37 (0.9 m) -> 43 (singletrack); steering out still lets go at once. `BMX_OLD_NARROWLOCK=1` = off.
+      P panel group Ground. SimTests: `BERM_ONLY=1` prints `SELFSTEER` / `NARROW` lines; `Program.Main` now hands the BMX_*
+      env switches to the ride (`Env.lookup`: nothing set it, so BMX_OLD_* never worked in SimTests); `WALL_TUNE=k=v,...` sets
+      ride values for the wall sweep. Wall sweep (`WALLREPLAY_ONLY=1 WALL_SWEEP=1`): 0 crashes. Found doing it: the 16 m/s
+      high line on wall berm s3725 (seed 4242) is a knife edge: bankLock 0.60 -> 0.62 alone crashes it (a flop of 0.05 at
+      speed did too). Not ridden by the user yet; the Godot traces are unchanged by this (they ride no tilted ground).
 - Note: keep the project on a short path (D:\Runout): deep paths hit Windows' 260-character limit in HDRP's import.
 
 ## Commands

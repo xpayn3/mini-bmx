@@ -9,8 +9,16 @@ namespace Runout.World
     /// y up, the Unity side maps z -> -z). One instance per thread (the field has per-instance caches).
     /// Not yet: rope bridge decks, ruts, the scatter's colliders (trees: step 7), the drawn micro
     /// detail in top_height.
-    public sealed class WorldGround : IGround
+    public sealed class WorldGround : IGround, ITrailWidth
     {
+        /// the trail's half-width here (m), NaN when more than 2.5 m past its edge (ITrailWidth, the narrow-berm lock)
+        public double trail_half_width(double x, double z)
+        {
+            field.query(x, z);
+            double w = field.q_w;
+            return !double.IsNaN(w) && field.q_d < w + 2.5 ? w : double.NaN;
+        }
+
         public readonly TerrainField field;
         static readonly List<GdDict> NONE = new List<GdDict>();
 

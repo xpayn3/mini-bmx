@@ -17,8 +17,10 @@ namespace Runout.Sim.Tests
         const double POS_TOL = 0.02;   // m
 
         /// slope_stress's synthetic ground (godot/tools/slope_stress.gd Ground), the kinds the trace runs use
-        public sealed class Ground : IGround
+        public sealed class Ground : IGround, ITrailWidth
         {
+            public double halfWidth = double.NaN;   // (BERM_ONLY: a trail this wide, NaN = none)
+            public double trail_half_width(double x, double z) => halfWidth;
             public string kind = "flat"; public double a, b, x0 = 20.0; public long surf = 0;
             public double height(double x, double z)
             {
