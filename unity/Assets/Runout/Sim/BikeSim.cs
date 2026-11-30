@@ -112,6 +112,7 @@ namespace Runout.Sim
 		public bool _man_armed = false;
 		public double _pull_age = 0.0;
 		public double left_back = 0.0;
+		public double press_k = 0.0;   // 0..1: the press button (pad X) held, eased: legs pushed straight, held against the turn's load
 		public double _loop_saved = 0.0;   // a weight-back loop-out just caught (s)
 		public double _man_pw = 0.0;   // power wheelie: weight back + pedalling lifts the front (0..1, eased)
 		public double _man_over = 0.0;   // s the front has been held past the loop-out angle (direct manual: then he falls off the back)
@@ -334,6 +335,11 @@ namespace Runout.Sim
 		// bars' turn from it (rad, + left like steer), added to the steer the bike rides: a little turn down the slope that the
 		// rider holds against, plain to see slow, mostly hidden at speed (the lean / balance carries it). BMX_OLD_SELFSTEER=1 = off.
 		public static bool _OLD_SELFSTEER = Env.raw("BMX_OLD_SELFSTEER") != "";
+		// Corner press (2026-11-30, user): the pad's X ("press", never a hop) pushes the legs straight and holds them against the
+		// turn's load instead of letting it fold them; the legs' pump counts the turn's load as well as the ground's curve, so pushing
+		// as the load builds and letting go as it eases pays a little, a press held through a steady turn pays nothing.
+		// BMX_OLD_CORNERPRESS=1 = off (press does nothing, the legs' pump reads only the ground's curve).
+		public static bool _OLD_CORNERPRESS = Env.raw("BMX_OLD_CORNERPRESS") != "";
 		public double self_steer = 0.0;
 		public static bool _OLD_SLIDEFREE = Env.raw("BMX_OLD_SLIDEFREE") != "";
 		// (2026-11-29, user: the rider's reflexes "take control": in trouble the rider stood the bike up, eased off the brakes and
@@ -959,6 +965,7 @@ namespace Runout.Sim
 			_bh_since = 9.0;
 			_bh_peak = 0.0;
 			gest_hop = 0.0;
+			press_k = 0.0;
 			crouch = 0.0;
 			crouch_t = 0.0;
 			rebound = 0.0;
@@ -1494,11 +1501,13 @@ namespace Runout.Sim
 				}
 			}
 			left_back = inp.get("left_back", 0.0);
+			double press_t = (_OLD_CORNERPRESS ? 0.0 : clampf(inp.get("press", 0.0), 0.0, 1.0) * T.get("cornerPress", 1.0));
+			press_k = move_toward(press_k, press_t, dt / maxf(0.02, PUMP_STROKE_T));
 			flick_in = clampf(inp.get("body_lean", 0.0), -1.0, 1.0);
 			body_in_s += (body_in - body_in_s) * minf(1.0, dt * 10);
 			if (!air)
 			{
-				air_lock_h = inp.b("hop");
+				air_lock_h = inp.b("hop") || press_k > 0.5;
 				air_lock_a = absf(steer_input) > 0.1;
 				_lock_a0 = steer_input;
 				_air_own = 0.0;
@@ -1506,7 +1515,7 @@ namespace Runout.Sim
 			}
 			else
 			{
-				if (!inp.b("hop"))
+				if (!inp.b("hop") && press_k <= 0.5)
 				{
 					air_lock_h = false;
 				}
@@ -1614,7 +1623,7 @@ namespace Runout.Sim
 				style_air += minf(air_stick.length(), 1.0) * dt;
 			}
 			air_lean += (lean_in - air_lean) * minf(1.0, dt * 6);
-			_tuck_in = air && inp.b("hop") && !air_lock_h;
+			_tuck_in = air && (inp.b("hop") || press_k > 0.5) && !air_lock_h;
 			double pull_t = maxf((_tuck_in ? 1.0 : 0.0), (air ? 0.7 * absf(flip_in) : 0.0));
 			if (air)
 			{
@@ -2006,12 +2015,12 @@ namespace Runout.Sim
 				bool btn = inp.b("hop") && !hop_block;
 				double p_fwd = clampf((body_in - 0.12) / 0.6, 0.0, 1.0);
 				double p_back = clampf((-body_in - 0.12) / maxf(0.05, 0.4 - 0.12), 0.0, 1.0);
-				double p_in = maxf((btn ? 1.0 : 0.0), p_fwd * T.get("pumpStick", 1.2));
+				double p_in = maxf(maxf((btn ? 1.0 : 0.0), press_k), p_fwd * T.get("pumpStick", 1.2));
 				bool ground_ok = !(front_air && rear_air) && hop_t <= 0.0 && v > T.get("pumpMinSpeed", 2.0) && man_a < 0.08;
-				pump_on = ground_ok && (btn || p_fwd > 0.0 || p_back > 0.0);
+				pump_on = ground_ok && (btn || p_fwd > 0.0 || p_back > 0.0 || press_k > 0.05);
 				IGround terrain_pump = _terrain;
 				double pl_prev = pleg;
-				double pl_t = clampf(p_fwd - _bend_in, -1.0, 1.0);
+				double pl_t = clampf(maxf(p_fwd, press_k) - _bend_in, -1.0, 1.0);
 				pleg = move_toward(pleg, pl_t, dt * 2.0 / PUMP_STROKE_T);
 				if (ground_ok && prep < 0.1 && pop_wait <= 0.0 && kick_t <= 0.0 && since_land > 0.1)
 				{
@@ -2023,7 +2032,8 @@ namespace Runout.Sim
 					double cz = -sin(_or(course, heading)) * PUMP_SPAN;
 					double h0 = terrain_pump.deck_height(x, z);
 					double kap = (terrain_pump.deck_height(x + cx, z + cz) + terrain_pump.deck_height(x - cx, z - cz) - 2.0 * h0) / (PUMP_SPAN * PUMP_SPAN);
-					double n_ex = clampf(v * v * kap / G, -1.0, 1.5);
+					double n_turn = (_OLD_CORNERPRESS ? 0.0 : T.get("cornerPump", 1.0) * (sqrt(G * G + lat_a * lat_a) - G));   // the turn's load on top (m/s², 0 straight)
+					double n_ex = clampf((v * v * kap + n_turn) / G, -1.0, 1.5);
 					double de = clampf(T.f("riderMass"), 0.0, 0.7) * n_ex * G * 0.5 * PUMP_STROKE * (pleg - pl_prev) * T.get("pumpLegs", 1.0);
 					pump_push = de / (maxf(2.0, v) * dt);
 					a += pump_push;
@@ -3688,6 +3698,11 @@ namespace Runout.Sim
 				else
 				{
 					_ab_bend = 0.0;
+				}
+				if (press_k > 0.0 && !air)   // pressing: legs pushed toward straight and stiff against the turn's load
+				{
+					rel_t += press_k * T.get("cornerPressExt", 0.08);
+					kB *= 1.0 + press_k * T.get("cornerPressStiff", 2.0);
 				}
 				dg_abs = rel_t;
 				double cB = 2 * sqrt(kB) * T.f("legDamp");
@@ -5511,7 +5526,13 @@ namespace Runout.Sim
 				double tgt = 0.0;
 				double period = TAU;
 				double cl = bike_lean * 0.65;
-				if (cl > 0.12)
+				bool lvl = press_k > 0.3;   // pressing: cranks level (the attack stance both feet push from), leaned or not
+				if (lvl)
+				{
+					tgt = aL;
+					period = PI;
+				}
+				else if (cl > 0.12)
 				{
 					tgt = aR + PI / 2;
 				}
@@ -5525,7 +5546,7 @@ namespace Runout.Sim
 					period = PI;
 				}
 				tgt += period * round((crank - tgt) / period);
-				crank += (tgt - crank) * minf(1.0, dt * 3.5);
+				crank += (tgt - crank) * minf(1.0, dt * (lvl ? 7.0 : 3.5));
 			}
 			if (air)
 			{
@@ -6389,6 +6410,7 @@ namespace Runout.Sim
 			nose_a = 0.0;
 			nose_w = 0.0;
 			gest_hop = 0.0;
+			press_k = 0.0;
 			_hop_buf = 0.0;
 			_pop_miss = 0.0;
 			slip_w = 0.0;

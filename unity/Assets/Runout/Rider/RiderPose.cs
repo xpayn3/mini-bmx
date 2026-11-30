@@ -364,6 +364,8 @@ namespace Runout.Rider
             ("cornerLatChest", 0.22),
             ("cornerLatDrop", 0.03),
             ("cornerHipSide", 0.22),
+            ("pressTall", 0.08),
+            ("pressBack", 0.03),
             ("cornerHipW", 8.0),
             ("cornerHipZ", 0.55),
             ("cornerChestW", 6.5),
@@ -836,9 +838,23 @@ namespace Runout.Rider
                 }
                 _roll_dp = pelvis - pel0; _roll_dc = chest - ch0;
                 double crk = sm(0.1, 0.7, absf(cr)) * (1.0 - air) * S("turnLow") * S("cornerCrouch", 1.0) * (1.0 - slow_up);
+                crk *= 1.0 - 0.8 * clampf(_num(p, "press"), 0.0, 1.0);   // (pressing: he stays up in his stance through the turn)
                 pelvis.y -= CORNER_HIP * crk;
                 chest.y -= CORNER_CHEST * crk;
                 chest.x += 0.04 * crk;
+            }
+            {
+                // leg press (pad X, BikeSim press_k): the standing ready stance trail riders take descending / cruising: up off the
+                // saddle on level cranks, legs nearly straight (soft knees), hips a touch back over the cranks, torso kept tipped
+                // forward (chest goes up with the hips, not more upright); the limits after this keep the arms on the bars
+                double pr = clampf(_num(p, "press"), 0.0, 1.0) * (1.0 - air);
+                if (pr > 0.0)
+                {
+                    pelvis.y += S("pressTall", 0.08) * pr;
+                    pelvis.x -= S("pressBack", 0.03) * pr;
+                    chest.y += S("pressTall", 0.08) * pr * 0.85;
+                    chest.x -= S("pressBack", 0.03) * pr * 0.5;
+                }
             }
             double awh_pos = clampf(_num(p, "airWhip"), -1.4, 1.4) * air * AIR_FACE;
             if (absf(awh_pos) > 1e-3)
