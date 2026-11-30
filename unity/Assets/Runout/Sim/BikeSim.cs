@@ -702,7 +702,8 @@ namespace Runout.Sim
 		public double spring_last = 0.0;
 		public double _sp_cool_pub => _sp_cool;   // (tests)   // m/s of the last throw (the take-off cap leaves room for it for a moment)
 		double _sp_peak = 0.0, _sp_w = 0.0, _sp_cool = 0.0, _sp_age = 9.0, _sp_back = 0.0, _sp_land = 0.0, _sp_squat = 0.0, _sp_hop = 0.0, _sp_lean_ago = 9.0, _sp_lean_prev = 0.0, _sp_push_hi = 0.0; bool _sp_vert = true, _sp_fwd_was = false;
-		public const double SPRING_FWD = 0.65, SPRING_FWD_T = 0.3;   // the stick pushed forward past this within this many s of the lean = the throw
+		public const double SPRING_FWD = 0.65, SPRING_FWD_T = 0.3;
+		public const double SPRING_LIP_ON = 0.08, SPRING_LIP_EARLY = 0.3;   // s before a lip a push counts in full / fades out over   // the stick pushed forward past this within this many s of the lean = the throw
 		public const double SPRING_HOLD_T = 0.6;   // s after the bump pressed the springs in that letting go still throws (less the later)
 		public static bool _PULL_PROBE = Env.raw("BMX_PULL_PROBE") != "";   // tests: the air tilt / pull-up each 0.05 s
 		public const double AIR_PULL_UP = 0.4;   // rad of nose-up the rider pulls the bike to off a full pop (air_tilt, within airTilt)
@@ -6053,14 +6054,10 @@ namespace Runout.Sim
 			// past SPRING_FWD) within SPRING_FWD_T of holding it back fires it, like MX vs ATV's preload)
 			_sp_lean_ago = (_sp_lean_prev > 0.3 ? 0.0 : _sp_lean_ago + dt);
 			bool fwd = body_in > SPRING_FWD;
-			bool let_go = fwd && !_sp_fwd_was && _sp_lean_ago < SPRING_FWD_T && _sp_cool <= 0.0 && man_a < 0.08;   // (pushing forward in a wheelie sets the front down: no jump)
+			bool let_go = fwd && !_sp_fwd_was && _sp_lean_ago < SPRING_FWD_T && _sp_cool <= 0.0 && (man_a < 0.08 || _sp_peak > 0.06);   // (pushing forward in a wheelie on flat ground sets the front down: no jump; over a bump it pops)
 			_sp_fwd_was = fwd;
 			bool can = ground && !air && absf(v) > 1.0 && nose_a <= 0.0;   // (a manual too: leaning right back over a bump is the move)
 			double w = (can ? maxf(back_k, clampf(crouch, 0.0, 1.0)) : 0.0);
-			if (lip_state == 2)   // (a built jump ahead: sized for the designed pop. Bumps, rollers, small kickers spring)
-			{
-				w *= 1.0 - smooth01((lip_h - 0.6) / 0.3);
-			}
 			spring_w = w;
 			spring_lean = back_k * smooth01((_stick_hold - SPRING_LEAN_T) / 0.2);   // (kept through a flight: the stick is still back)
 			spring_push += (w - spring_push) * minf(1.0, dt * ((w > spring_push ? 14.0 : 9.0)));
@@ -6145,8 +6142,24 @@ namespace Runout.Sim
 			if (why == "letgo" || why == "late")
 			{
 				dv *= 1.0 - 0.6 * smooth01((_sp_age - 0.08) / maxf(0.05, SPRING_HOLD_T - 0.08));
+				bool on_lip = (lip_state == 2 && !air) || why == "late" || _lip_ago < 0.4;   // (+ the front just over the edge)
+				if (on_lip)
+				{
+					// (a built jump: the springs come on top of the pop it is built for - a share, and the lip tips the nose up already)
+					dv *= T.get("springLip", 0.6);
+				}
+				if (lip_state == 2 && !air)
+				{
+					// (a jump's lip ahead: like the pop, the closer to the edge the push, the more - pushed early on the face it is
+					// mostly spent before the lip; just after the wheels left ("late") counts as on time)
+					dv *= 1.0 - 0.7 * smooth01((lip_last - SPRING_LIP_ON) / SPRING_LIP_EARLY);
+				}
 			}
 			double nk = (land ? 0.0 : T.get("springNose", 0.45) * back * dv * (1.0 - smooth01(man_a / 0.3)));   // (in a manual the front is up already)
+			if ((lip_state == 2 && !air) || why == "late" || _lip_ago < 0.4)
+			{
+				nk *= 0.3;
+			}
 			_spring_kick(dv, nk, why);
 		}
 
@@ -6156,7 +6169,7 @@ namespace Runout.Sim
 			{
 				return;
 			}
-			_sp_vert = !(lip_state == 2 && air && absf(v) > 0.5 && vy > 0.0);
+			_sp_vert = !((lip_state == 2 || why == "late") && air && absf(v) > 0.5 && vy > 0.0);
 			if (!_sp_vert)
 			{
 				// (just off a built / spotted lip: the springs extend the push along the take-off line - same arc, further)

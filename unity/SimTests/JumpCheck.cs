@@ -100,6 +100,9 @@ namespace Runout.Sim.Tests
                 double lipIn = lipX - p.x;
                 if (!p.air && !wasAir && p.v < v0 - 0.2 && lipIn > 8.0) inp.set("throttle", 1.0);
                 if (mode == "pop" && !p.air && !wasAir) inp.set("hop", lipIn > 0.4);
+                // (spring: stick back on the run-in / face, pushed up as the lip comes: early / on / late by JUMP_PUSH m before the lip)
+                double pushAt = double.Parse(E("JUMP_PUSH", "0.6"), System.Globalization.CultureInfo.InvariantCulture);
+                if (mode == "spring") inp.set("body_fwd", lipIn > pushAt && lipIn < 12.0 && !p.air && !flew ? -0.7 * Math.Min(1.0, (12.0 - lipIn) / 3.0) : (lipIn <= pushAt && lipIn > pushAt - 1.5 ? 0.9 : 0.0));
                 if (!p.air && !wasAir && lipIn < 3.0 && lipIn > 2.9) Console.WriteLine($"  at the face foot-ish: v {p.v:0.00}");
                 p.step(dt, inp);
                 t += dt;
@@ -117,7 +120,7 @@ namespace Runout.Sim.Tests
                 var r = rows[Math.Min(rows.Count - 1, (int)Math.Round(q * (rows.Count - 1)))];
                 Console.WriteLine($"  {q * 100,3:0}%  bike {rad_to_deg(r.pitch),6:0.0}  tilt {rad_to_deg(r.tilt),6:0.0}  spin {r.w,5:0.00}  y {r.y:0.00}");
             }
-            foreach (var l in h.logs) if (l.StartsWith("PULLP") || l.StartsWith("SPRING ")) Console.WriteLine("  " + l);
+            foreach (var l in h.logs) if (l.StartsWith("PULLP") || l.StartsWith("SPRING")) Console.WriteLine("  " + l);
             return 0;
         }
     }

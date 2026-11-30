@@ -626,6 +626,13 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       the throw needs the stick PUSHED forward past `SPRING_FWD` 0.65 within `SPRING_FWD_T` 0.3 s of the lean (a let-go springs back to
       ~+0.35: nothing), and never in a wheelie (`man_a` >= 0.08: pushing forward sets the front down). SpringCheck: let go 0 throws on
       every bump / flat / wheelie, pushed up on the crest 35 cm @32 km/h 1.67 m, flat lean + push up 0.36 m.
+      **On every jump, like MX vs ATV / Descenders** (same day, user: "is this how other games do it?"): the 0.6 m built-jump cut-off
+      (left from the automatic throw) is gone. At a spotted lip (or the front just over its edge, or 0.15 s after take-off) the push-up
+      gives `springLip` 0.6 of the throw, full within `SPRING_LIP_ON` 0.08 s of the edge, x0.3 pushed `SPRING_LIP_EARLY` 0.3 s earlier,
+      along the take-off line, nose lift x0.3. A wheelie over a bump / lip may pop (the block is only without a ground charge). JUMP_ONLY
+      `JUMP_MODE=spring JUMP_PUSH=<m before the lip>`: dtable_36 @10 m/s pop 7.1 m -> pushed at the edge 8.2 m, early 4.1; dtable_43 @12
+      7.6 -> 9.3 (still on the landing); dj_video @8 hands off / pop case the landing's face, pushed on time 6.0 m (past the landing),
+      just after the lip 4.4 m on it. No crashes.
       **Wheelies saved, not looped** (same day, F8 ride_2026-11-30_03-36-48: 4 x LOOPED OUT!, full stick back 0.6-1 s from a stop on a
       15 deg descent, the front still rising after letting go; old code the same): the momentum manual past the balance point fades the
       stick's lift toward the loop-out (`manEdgeFade` 0.5), eased off / let go the rider catches it (`manCatch` 9), held full back at the
