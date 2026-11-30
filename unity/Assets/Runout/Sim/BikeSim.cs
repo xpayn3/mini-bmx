@@ -704,7 +704,7 @@ namespace Runout.Sim
 		public const double SPRING_LEAN_T = 0.3;   // s the stick is held back before it is a lean, not a crouch for a pop
 		public double spring_last = 0.0;
 		public double _sp_cool_pub => _sp_cool;   // (tests)   // m/s of the last throw (the take-off cap leaves room for it for a moment)
-		double _sp_peak = 0.0, _sp_w = 0.0, _sp_cool = 0.0, _sp_age = 9.0, _sp_back = 0.0, _sp_land = 0.0, _sp_squat = 0.0, _sp_hop = 0.0, _sp_lean_ago = 9.0, _sp_lean_prev = 0.0, _lean_b0 = 0.0, _sp_push_hi = 0.0; bool _sp_auto = false, _sp_vert = true, _sp_fwd_was = false, _lean_lock = false, _sp_legs = false;
+		double _sp_peak = 0.0, _sp_w = 0.0, _sp_cool = 0.0, _sp_age = 9.0, _sp_back = 0.0, _sp_land = 0.0, _sp_squat = 0.0, _sp_hop = 0.0, _sp_lean_ago = 9.0, _sp_lean_prev = 0.0, _lean_b0 = 0.0, _sp_push_hi = 0.0; bool _tk_built = false, _sp_auto = false, _sp_vert = true, _sp_fwd_was = false, _lean_lock = false, _sp_legs = false;
 		public const double SPRING_FWD = 0.65, SPRING_FWD_T = 0.3;
 		public const double FLIP_LIP_MIN = 0.6;   // m: lips under this take no flip throw from a held lean (the springs' preload)
 		public const double SPRING_LIP_ON = 0.08, SPRING_LIP_EARLY = 0.3;   // s before a lip a push counts in full / fades out over   // the stick pushed forward past this within this many s of the lean = the throw
@@ -1683,9 +1683,17 @@ namespace Runout.Sim
 				{
 					// (user: "he pulls the bike frame up at the highest point" riding bumps hands off: a rider skims a bump hop on
 					// straight-ish legs and only tucks a real jump - the tuck comes in with the whole flight, full from tuckFlight)
-					double fl = air_time + maxf(0.0, _land_t);
-					double tf = T.get("tuckFlight", 0.75);
-					auto_t *= smooth01((fl - 0.6 * tf) / maxf(0.05, 0.4 * tf));
+					// (off a built jump's lip he tucks as before; off a natural bump / roller only on a long flight)
+					if (air_time < 0.05)
+					{
+						_tk_built = (lip_state == 2 || _lip_ago < 0.4) && lip_h >= FLIP_LIP_MIN;
+					}
+					if (!_tk_built)
+					{
+						double fl = air_time + maxf(0.0, _land_t);
+						double tf = T.get("tuckFlight", 1.0);
+						auto_t *= smooth01((fl - tf) / 0.3);
+					}
 				}
 				auto_t = lerpf(auto_t, 1.0, smooth01((sy - 0.3) / 0.5));
 				auto_t *= 1.0 - smooth01((-sy - 0.2) / 0.5);

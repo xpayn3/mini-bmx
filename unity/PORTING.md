@@ -671,6 +671,10 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       hands-off throw no longer plays the pop's stand-tall (`spring_fx` 0 for "auto", no hop gesture), and the automatic air
       tuck (`autoTuck`) comes in with the whole predicted flight (air_time + _land_t): none under 0.6 x `tuckFlight` 0.75 s,
       full from it (bump hops skimmed on straight-ish legs, real jumps tucked as before). dtable_36 0.72 -> 0.71 s air.
+      Then (user: "he still does some tuck"): a 35 cm roller flies 0.74 s, so flight length alone still tucked it (air_pull 0.49).
+      Now off a built jump's lip (lip_h >= FLIP_LIP_MIN at take-off, `_tk_built`) the tuck is as it always was; off natural bumps /
+      rollers none unless the flight is longer than `tuckFlight` 1.0 s (full 0.3 s later). SpringCheck hands off: tuck 0 on every
+      roller; dtable_36 / dtable_43 / dj_video fly exactly as before this work.
 - [x] **Video reference skeleton + dj_video re-measured** (2026-11-30). `tools/video_pose.py` (MediaPipe Pose, Apache 2.0;
       venv + `pose_landmarker_heavy.task` under `%LOCALAPPDATA%\RunoutTools`): video stretch or a contact sheet (`--grid c,r`)
       -> joints.csv, angles.csv (torso from upright, hip / knee / elbow, leg extension, head, feet->hands line), sheet.png,
