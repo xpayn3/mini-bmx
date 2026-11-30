@@ -33,8 +33,22 @@ namespace Runout.Game
             DIM = new Color(0.55f, 0.58f, 0.63f), CHANGED = new Color(1f, 0.62f, 0.2f), TAB = new Color(0.16f, 0.18f, 0.22f),
             TAB_ON = new Color(0.95f, 0.75f, 0.2f);
 
+        static TunePanel _live;
+        /// a text / number box of the panel has the keyboard: the game's own key shortcuts must leave it alone
+        public static bool Typing
+        {
+            get
+            {
+                if (_live == null || _live._doc == null || _live._box == null || _live._box.style.display == DisplayStyle.None) return false;
+                var f = _live._doc.rootVisualElement?.panel?.focusController?.focusedElement as VisualElement;
+                if (f == null) return false;
+                return f is TextField || f is FloatField || f.GetFirstAncestorOfType<TextField>() != null || f.GetFirstAncestorOfType<FloatField>() != null;
+            }
+        }
+
         public void Init(Tune t, BikeExtras ride)
         {
+            _live = this;
             _t = t; _ride = ride;
             foreach (var r in TuneDefs.Rows) if (!_groups.Contains(r.group)) _groups.Add(r.group);
             var go = new GameObject("TunePanel");

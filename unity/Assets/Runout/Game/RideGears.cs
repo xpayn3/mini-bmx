@@ -64,6 +64,7 @@ namespace Runout.Game
             effort.Update(sim, Time.deltaTime);
             if (_msgT > 0f) _msgT -= Time.unscaledDeltaTime;
             var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (UiPointer.typing) kb = null;   // (typing in the tuning panel)
             if (kb != null && kb.f7Key.wasPressedThisFrame) ToggleDrivetrainCam();
         }
 

@@ -4,5 +4,17 @@ namespace Runout.Game
     public static class UiPointer
     {
         public static bool over;
+        /// true while a text / number box of an in-ride panel has the keyboard: the game's key shortcuts leave it alone
+        public static bool typing
+        {
+            get
+            {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                return TunePanel.Typing;
+#else
+                return false;
+#endif
+            }
+        }
     }
 }

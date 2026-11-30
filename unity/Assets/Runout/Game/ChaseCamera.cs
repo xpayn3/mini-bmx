@@ -117,6 +117,7 @@ namespace Runout.Game
             if (!_loaded) LoadAngles();
             long a0 = AllocProbe.Mark();
             var kb = Keyboard.current; var gp = Time.timeScale > 0f ? Gamepad.current : null;   // (paused: the pad drives the menu)
+            if (UiPointer.typing) kb = null;   // (typing in the tuning panel)
             if ((kb != null && kb.cKey.wasPressedThisFrame) || (gp != null && gp.buttonNorth.wasPressedThisFrame))
                 SetMode((Mode)(((int)mode + 1) % MODES));
             SpeedFeel();
@@ -543,6 +544,7 @@ namespace Runout.Game
         {
             var m = Mouse.current;
             var kb = Keyboard.current;
+            if (UiPointer.typing) kb = null;   // (typing in the tuning panel)
             var gp = Time.timeScale > 0f ? Gamepad.current : null;
             float dt = Time.unscaledDeltaTime;
             if (kb != null && kb.vKey.wasPressedThisFrame) recentre = !recentre;
