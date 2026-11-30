@@ -680,6 +680,19 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       player loaded - his own pop / pump at the lip (`pro_flight`) or his spring push-up (`_sp_player_t` < 0.4 s at take-off);
       hands off nowhere, built jumps too (`tuckFlight` removed). The stick back / hop still tuck any flight. Hands off dtable_36
       0.72 -> 0.68 s air, lands 4.9 m out (on its landing); popped 1.08 s, tucked as before.
+- [x] **Rocks: the middle tier, like games** (2026-11-30, user F8 ride_2026-11-30_11-22-13: "why did it glitch over the rock so
+      much?"). Found (SimTests `WALLREPLAY_ONLY=1 WALL_ROCKS=simX,simZ` now bakes the game's RoadRocks domes into the replay,
+      `WALL_DBG=t0,t1` prints every step): a ~20 cm brink stone at 44 km/h pushed the front wheel up at 11 m/s, the fork went
+      17 -> 95 % of its travel in 1/60 s and threw the frame up, then the rear hit the same stone and the shock (91 %) threw the bike
+      up at 4.3 m/s, 0.76 s in the air (before the springs' livelier rebound: ~3 m/s, 0.62 s). Not the rim-strike rule, not the
+      springs. Games split rocks in tiers: pebbles nothing, stones you roll over a jolt, boulders real obstacles. Now stones under
+      `RockDomes.SOAK_MAX` 0.45 m (= BikeSim CLIMB x RWF, what the obstacle step already rolls over) are felt by the ride at
+      `RockDomes.Soak` 0.3 of their height (WorldGround.height / land_height; the drawn tyres / feet read `FullHeight`, the whole
+      stone), and `BikeSim._rock_jolts` gives each wheel crossing one the jolt: speed x(1 - `rockLoss` 0.03 x h/0.3, rear 0.6 of it),
+      a kick up that wheel `rockKick` 1 m/s x h/0.3 (the fork / shock soak it), shake + rock chips (`rock_jolt` for drawing).
+      Boulders unchanged (walls / BONK). P panel group **Rocks** (`rockJolt` 0 = no jolt). `BMX_OLD_ROCKSOAK=1` = before. The F8 hit
+      replayed: peak up 4.3 -> 0.5 m/s, no air, 44 -> 37 km/h over two stones in 0.5 s. Full SimTests: same failures as before. Not
+      ridden yet; the drawn tyre lift over the full stone (fit_wheels) not checked in the editor.
 - [x] **Video reference skeleton + dj_video re-measured** (2026-11-30). `tools/video_pose.py` (MediaPipe Pose, Apache 2.0;
       venv + `pose_landmarker_heavy.task` under `%LOCALAPPDATA%\RunoutTools`): video stretch or a contact sheet (`--grid c,r`)
       -> joints.csv, angles.csv (torso from upright, hip / knee / elbow, leg extension, head, feet->hands line), sheet.png,

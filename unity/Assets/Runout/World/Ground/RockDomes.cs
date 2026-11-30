@@ -19,6 +19,13 @@ namespace Runout.World
         static readonly double[] HZ = { 0.932, 0.470, 0.969, 0.725, 0.527, 0.799, 0.696, 0.769 };
         const double FOOTPRINT = 0.9;   // the dome a little inside the drawn outline (Godot: (sx + sc) x 0.45 of a radius-1 rock)
         const double CELL = 4.0;
+        /// The middle tier (user, 2026-11-30: "do the middle tier like games"): a stone the wheels roll over (under SOAK_MAX above
+        /// its ground, BikeSim's CLIMB x the wheel) is felt by the physics at Soak of its height - the suspension and the rider soak
+        /// it, BikeSim adds the jolt (speed, a wheel kick, shake: _rock_jolts) - instead of a 20 cm dome bottoming the fork and
+        /// throwing the bike 0.7 s into the air (F8 ride_2026-11-30_11-22-13). Drawn tyres / feet read FullHeight (the whole stone).
+        /// Boulders over SOAK_MAX stay as they were. BMX_OLD_ROCKSOAK=1 = 1.
+        public static double Soak = Env.raw("BMX_OLD_ROCKSOAK") != "" ? 1.0 : 0.3;
+        public const double SOAK_MAX = 0.45;
 
         sealed class Dome { public double x, z, r, top, b, sink; public long[] cells; public GdDict col; }
         static long _ids;
@@ -106,8 +113,12 @@ namespace Runout.World
                 }
         }
 
-        /// the highest rock surface over (x, z), -inf = no rock there
-        public double height(double x, double z)
+        /// the highest rock surface over (x, z) as the ride physics feels it (middle-tier stones soaked), -inf = no rock there
+        public double height(double x, double z) => Height(x, z, Soak);
+        /// the whole drawn stone (tyres' fit, feet, ragdoll)
+        public double FullHeight(double x, double z) => Height(x, z, 1.0);
+
+        double Height(double x, double z, double soak)
         {
             if (!_cells.TryGetValue(Key(Cell(x), Cell(z)), out var l)) return double.NegativeInfinity;
             double best = double.NegativeInfinity;
@@ -117,6 +128,7 @@ namespace Runout.World
                 double q = (dx * dx + dz * dz) / (d.r * d.r);
                 if (q >= 1.0) continue;
                 double h = dome_h(d.b, d.top, d.sink, q);
+                if (soak < 1.0 && d.top - d.b <= SOAK_MAX && h > d.b) h = d.b + (h - d.b) * soak;
                 if (h > best) best = h;
             }
             return best;
