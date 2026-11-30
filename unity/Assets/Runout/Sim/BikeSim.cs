@@ -692,6 +692,7 @@ namespace Runout.Sim
 		// the weight back). BMX_OLD_SPRING=1 = none of it.
 		public static bool _OLD_SPRING = Env.raw("BMX_OLD_SPRING") != "";
 		double _man_edge_t = 0.0;
+		public static bool _OLD_SPRINGAUTO = Env.raw("BMX_OLD_SPRINGAUTO") != "";   // (no hands-off spring: bumps only throw with the push-up)
 		public static bool _OLD_MANCATCH = Env.raw("BMX_OLD_MANCATCH") != "";   // (the manual without the rider saving it past the balance point)
 		public static bool _SPRING_PROBE = Env.raw("BMX_SPRING_PROBE") != "";
 		public double spring_push = 0.0;   // 0..1: the rider pressing the bike into its springs (eased; drawn as the squat)
@@ -703,7 +704,7 @@ namespace Runout.Sim
 		public const double SPRING_LEAN_T = 0.3;   // s the stick is held back before it is a lean, not a crouch for a pop
 		public double spring_last = 0.0;
 		public double _sp_cool_pub => _sp_cool;   // (tests)   // m/s of the last throw (the take-off cap leaves room for it for a moment)
-		double _sp_peak = 0.0, _sp_w = 0.0, _sp_cool = 0.0, _sp_age = 9.0, _sp_back = 0.0, _sp_land = 0.0, _sp_squat = 0.0, _sp_hop = 0.0, _sp_lean_ago = 9.0, _sp_lean_prev = 0.0, _lean_b0 = 0.0, _sp_push_hi = 0.0; bool _sp_vert = true, _sp_fwd_was = false, _lean_lock = false, _sp_legs = false;
+		double _sp_peak = 0.0, _sp_w = 0.0, _sp_cool = 0.0, _sp_age = 9.0, _sp_back = 0.0, _sp_land = 0.0, _sp_squat = 0.0, _sp_hop = 0.0, _sp_lean_ago = 9.0, _sp_lean_prev = 0.0, _lean_b0 = 0.0, _sp_push_hi = 0.0; bool _sp_auto = false, _sp_vert = true, _sp_fwd_was = false, _lean_lock = false, _sp_legs = false;
 		public const double SPRING_FWD = 0.65, SPRING_FWD_T = 0.3;
 		public const double FLIP_LIP_MIN = 0.6;   // m: lips under this take no flip throw from a held lean (the springs' preload)
 		public const double SPRING_LIP_ON = 0.08, SPRING_LIP_EARLY = 0.3;   // s before a lip a push counts in full / fades out over   // the stick pushed forward past this within this many s of the lean = the throw
@@ -6144,11 +6145,22 @@ namespace Runout.Sim
 			_sp_squat = ex;
 			bool landing = since_land < 0.15;
 			bool rising = vw_r > 0.35;
-			if (w > 0.15 && relR > 0.0 && (rising || landing))
+			// (hands off the bike springs too, like a real one with lively rebound and like MX vs ATV / Trials: a bump's face presses
+			// the rear in and it gives a share (springAuto) back by itself past the crest; your push-up gives the whole throw.
+			// Not on built jumps (sized for their own pop), not with the weight forward (that soaks it), not in a wheelie.)
+			double wc = w;
+			bool autoc = false;
+			if (w <= 0.15 && can && body_in < 0.3 && man_a < 0.08 && !(lip_state == 2 && lip_h >= FLIP_LIP_MIN) && !(_lip_ago < 0.4 && lip_h >= FLIP_LIP_MIN))
 			{
+				wc = clampf(T.get("springAuto", 0.25), 0.0, 1.0);
+				autoc = wc > 0.15;
+			}
+			if (wc > 0.15 && relR > 0.0 && (rising || landing))
+			{
+				_sp_auto = (_sp_peak <= 0.0 ? autoc : _sp_auto && autoc);   // (any lean while it loads makes it the player's)
 				_sp_peak = maxf(_sp_peak, ex);
 				_sp_age = 0.0;
-				_sp_w = maxf(_sp_w, w);
+				_sp_w = maxf(_sp_w, wc);
 				_sp_back = maxf(_sp_back, back_k);
 				_sp_land = (landing ? 1.0 : _sp_land);
 			}
@@ -6167,6 +6179,10 @@ namespace Runout.Sim
 			if (_sp_peak > 0.06 && _sp_w > 0.2 && _sp_cool <= 0.0 && back_out)
 			{
 				_spring_throw("landing");   // (the landing's bounce: by itself)
+			}
+			else if (_sp_auto && !_OLD_SPRINGAUTO && _sp_peak > 0.06 && _sp_w > 0.15 && _sp_cool <= 0.0 && relR < -0.15 && ex < _sp_peak - maxf(0.03, 0.2 * _sp_peak))
+			{
+				_spring_throw("auto");   // (hands off: the rear springing back out past the crest)
 			}
 			else if (let_go && _sp_peak > 0.06 && _sp_w > 0.2)
 			{
@@ -6188,7 +6204,7 @@ namespace Runout.Sim
 			// the HUD's cue: what a push-up now would throw (share of springMax) and how good the moment is (1 = on the crest / edge)
 			spring_ready = 0.0;
 			spring_cue = 0.0;
-			if (_sp_peak > 0.06 && _sp_w > 0.2 && _sp_land <= 0.0)
+			if (_sp_peak > 0.06 && _sp_w > 0.2 && _sp_land <= 0.0 && !_sp_auto)
 			{
 				spring_ready = clampf(_spring_est("letgo") / maxf(0.1, T.get("springMax", 2.6)), 0.0, 1.0);
 				spring_cue = (lip_state == 2 && lip_h >= FLIP_LIP_MIN ? 1.0 - smooth01((lip_last - SPRING_LIP_ON) / 0.15) : (relR <= 0.05 ? 1.0 - smooth01((_sp_age - 0.05) / 0.25) : 0.3));
