@@ -854,6 +854,7 @@ namespace Runout.Sim
 
 		private void _reset_motion()
 		{
+			_lc_left = 0.0;
 			_body_init = false;
 			crash_on = false;
 			crash_pending = "";
@@ -1419,6 +1420,7 @@ namespace Runout.Sim
 			{
 				_pt = _prof("drive", _pt);
 			}
+			_land_ease(dt);
 			double va = _step_steer(dt, f, brake_k, steer_input, roll_keys, a_long, n_rear, n_front);
 			if (_EPROBE)
 			{
@@ -2276,6 +2278,33 @@ namespace Runout.Sim
 			pedal += ((((!air && !spun_out) ? throttle : 0.0)) - pedal) * minf(1.0, dt * 6);
 			throttle_in = throttle;
 			return a_long;
+		}
+
+		// ---- landing at an angle (user, 2026-11-30: "landings at an angle look weird, impossible"; research: games and riders let
+		// a crossed-up landing sort itself out over 0.15-0.3 s with the tyres scrubbing, Supercross was panned for snapping it).
+		// The landing carve / sideways catch used to turn the travel onto the heading in ONE step; now they hand the turn to
+		// _lc_left and the travel follows over `landEase` s (eased exponentially) while the bike slides on its tyres. BMX_OLD_LANDEASE=1 = the snap.
+		public static bool _OLD_LANDSOFT = Env.raw("BMX_OLD_LANDSOFT") != "";   // (legs braced x5 after touch-down, 20 cm)
+		public static bool _OLD_LANDLEVEL = Env.raw("BMX_OLD_LANDLEVEL") != "";   // (the landing help off whenever the stick is touched)
+		public static bool _OLD_LANDEASE = Env.raw("BMX_OLD_LANDEASE") != "";
+		double _lc_left = 0.0;   // rad of the landing's carve / catch the travel has still to turn
+
+		private void _land_ease(double dt)
+		{
+			if (_lc_left == 0.0)
+			{
+				return;
+			}
+			if (crash_on || absf(_lc_left) < 1e-4)
+			{
+				_lc_left = 0.0;
+				return;
+			}
+			double tau = maxf(0.02, T.get("landEase", 0.22) / 3.0);
+			double d = _lc_left * (1.0 - exp(-dt / tau));
+			course += d;
+			slip -= d;
+			_lc_left -= d;
 		}
 
 		private double _step_steer(double dt, V3 f, double brake_k, double steer_input, double roll_keys, double a_long, double nR, double nF)
@@ -3826,6 +3855,17 @@ namespace Runout.Sim
 				double C = 2 * T.f("tyreDamp") * sqrt(Kb) * mB;
 				double brace = 1.0 - smooth01(since_land / 0.35);
 				double kB = T.f("legStiff") * (1 + 5 * prep + 4 * brace);
+				double land_soft = 0.0;
+				if (!_OLD_LANDSOFT)
+				{
+					// (user, 2026-11-30: "landings are still so stiff". The legs were braced x5 for 0.35 s after every touch-down: they
+					// stopped a 1.5 m drop in ~0.1 s at their 20 cm end and threw the hips 70 % back up in 0.03 s. Real legs (and games:
+					// soften over 80-200 ms, settle back with one bob): soft at first and firmer as they bend (progressive), the
+					// brace only landBrace of it, and coming back up out of a landing slowed by landRise.)
+					double bend = clampf((y - body_y) / maxf(0.05, T.f("legComp")), 0.0, 1.0);
+					kB = T.f("legStiff") * (1 + 5 * prep + T.get("landBrace", 1.5) * brace) * (1.0 + 3.0 * bend * bend);
+					land_soft = 1.0 - smooth01((since_land - 0.15) / 0.65);
+				}
 				double rel_t = 0.0;
 				double ab = T.get("autoAbsorb", 0.0);
 				bool ab_on = ab > 0.0 && !air && prep < 0.1 && natural && !(hop_t > 0) && kick_t <= 0.0 && man_a < 0.05 && nose_a < 0.05 && absf(pleg) < 0.1 && since_land > 0.3;
@@ -3865,6 +3905,10 @@ namespace Runout.Sim
 				}
 				dg_abs = rel_t;
 				double cB = 2 * sqrt(kB) * T.f("legDamp");
+				if (land_soft > 0.0 && body_v > vy)   // (rising back out of the landing: slower, one easy bob, not a snap)
+				{
+					cB *= 1.0 + (T.get("landRise", 2.5) - 1.0) * land_soft;
+				}
 				double press = ((natural && !(hop_t > 0) && !(lift_t > 0)) ? T.f("legPress") * G : 0.0);
 				if (!Gd.to_b(sus.is_empty()))
 				{
@@ -4163,7 +4207,7 @@ namespace Runout.Sim
 					double rb = T.get("springRebound", 0.8);
 					if (since_land < 0.6)
 					{
-						rb = lerpf(T.get("springRebLand", 0.6), rb, smooth01(since_land / 0.6));
+						rb = lerpf(T.get("springRebLand", 1.0), rb, smooth01(since_land / 0.6));
 					}
 					crF *= rb;
 					crR *= rb;
@@ -4425,14 +4469,31 @@ namespace Runout.Sim
 						{
 							// player's flight: no spring back to the body. In the last airAssistTime s, hands off, the rider
 							// puts it on the landing by airLandAssist (the aim from above with its full strength)
-							double win = (!is_nan(_land_pitch) && _land_t > 0.0 ? smooth01((T.get("airAssistTime", 0.4) - _land_t) / 0.2) : land_prep);
-							double hold_free = absf(_air_raw_y) > 0.1 ? 0.0 : 1.0;
-							double ak = win * T.get("airLandAssist", 0.5) * hold_free;
 							double hh2 = maxf(0.0, y - _g_y);
 							double tg2 = (vy + sqrt(vy * vy + 2 * G * hh2)) / G;
 							if (!_OLD_LANDT && !is_nan(_land_pitch) && _land_t > 0.0) tg2 = _land_t;
 							double aim2 = (is_nan(_land_pitch) ? _g_pitch : _land_pitch);
 							double need2 = wrapf(aim2 - (pitch - air_tilt + air_w * minf(tg2, 1.0)), -PI, PI);
+							double win, hold_free, ak;
+							if (_OLD_LANDLEVEL)
+							{
+								win = (!is_nan(_land_pitch) && _land_t > 0.0 ? smooth01((T.get("airAssistTime", 0.4) - _land_t) / 0.2) : land_prep);
+								hold_free = absf(_air_raw_y) > 0.1 ? 0.0 : 1.0;
+								ak = win * T.get("airLandAssist", 0.5) * hold_free;
+							}
+							else
+							{
+								// (user, 2026-11-30: landings 35-61 deg nose up on the back wheel, F8 ride_2026-11-30_11-22-13: the help let go the
+								// moment the stick was touched - even pushed FORWARD to bring the nose down. Now the stick only switches it off
+								// held AWAY from the landing; far off the slope (past ~20 deg) the rider levels it harder and from earlier:
+								// airLandHigh, the window x1.75. Real riders land rear-first ~10-20 deg; games ease it on, predictively.)
+								double err = need2 - air_tilt;
+								double big = smooth01((absf(err) - 0.35) / 0.4);
+								win = (!is_nan(_land_pitch) && _land_t > 0.0 ? smooth01((T.get("airAssistTime", 0.4) * (1.0 + 0.75 * big) - _land_t) / 0.2) : land_prep);
+								bool against = absf(_air_raw_y) > 0.1 && air_stick.y * err < 0.0;
+								hold_free = against ? 0.0 : 1.0;
+								ak = win * lerpf(T.get("airLandAssist", 0.5), T.get("airLandHigh", 0.9), big) * hold_free;
+							}
 							tgt = lerpf(tgt, lerpf(air_tilt, need2, ak), ar);
 							if (ak > 0.01) air_w *= 1.0 - minf(1.0, 4.0 * ak * h);   // (the assist also stops the turn it puts right)
 							kt_base = lerpf(kt_base, lerpf(6.0, 45.0, ak), ar);
@@ -4597,9 +4658,10 @@ namespace Runout.Sim
 					if (!was_air)
 					{
 						double rel = body_y - y;
-						if (rel < -T.f("legComp"))
+						double lcomp = T.f("legComp") + (_OLD_LANDSOFT ? 0.0 : T.get("landLegs", 0.08) * (1.0 - smooth01((since_land - 0.3) / 0.5)));   // (soaking a landing he squats deeper)
+						if (rel < -lcomp)
 						{
-							body_y = y - T.f("legComp");
+							body_y = y - lcomp;
 							if (body_v < vy && since_land < 0.6 && land_jolt >= 0)
 							{
 								land_jolt = maxf(land_jolt, vy - body_v);
@@ -5023,8 +5085,15 @@ namespace Runout.Sim
 					if (carve_k > 0.0 && !_graze && at > 0.1 && absf(v) > 3.0 && crash_pending == "" && (own_yaw || (absf(_air_steer_s + _air_aim_s) > 0.05 && signf(a_c) == signf(_air_steer_s + _air_aim_s))) && absf(a_c) < carve_max)
 					{
 						double turn_c = a_c * carve_k;
-						course += turn_c;
-						slip -= turn_c;
+						if (_OLD_LANDEASE)
+						{
+							course += turn_c;
+							slip -= turn_c;
+						}
+						else
+						{
+							_lc_left += turn_c;   // (eased in over the next steps: the tyres slide it round, _land_ease)
+						}
 						slip_w = 0.0;
 						v *= 1.0 - CARVE_COST * minf(1.0, absf(sin(turn_c)));
 						carve_now = turn_c;
@@ -5041,7 +5110,7 @@ namespace Runout.Sim
 					}
 					_air_steer_s = 0.0;
 					_air_aim_s = 0.0;
-					double a_y = wrapf(slip, -PI, PI);
+					double a_y = wrapf(slip - _lc_left, -PI, PI);   // (after the carve still to come)
 					double yaw_free = T.get("landYawFree", 0.12);
 					if (!_graze && at > 0.2 && absf(v) > 2.0 && absf(a_y) > yaw_free && absf(a_y) < 1.35 && crash_pending == "")
 					{
@@ -5053,8 +5122,15 @@ namespace Runout.Sim
 						land_yaw = v_lat - rem;
 						double a_new = signf(a_y) * (atan2(rem, maxf(v_lon, 0.1)) + yaw_free * minf(1.0, rem / 0.5));
 						v = signf(v) * sqrt(v_lon * v_lon + rem * rem);
-						course = heading - a_new;
-						slip = a_new;
+						if (_OLD_LANDEASE)
+						{
+							course = heading - a_new;
+							slip = a_new;
+						}
+						else
+						{
+							_lc_left += a_y - a_new;   // (the catch: the travel swings toward the heading over the next steps, not in one)
+						}
 						slip_w = 0.0;
 						shake = maxf(shake, minf(0.25, land_yaw * 0.035));
 						if (land_yaw > T.get("landYawCrash", 5.5))

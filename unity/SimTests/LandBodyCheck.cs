@@ -69,6 +69,7 @@ namespace Runout.Sim.Tests
                     }
                     if (!landed) continue;
                     double leg = p.body_y - p.y;
+                    if (Environment.GetEnvironmentVariable("LB_LEGS") is string lbl && lbl != "" && Math.Abs(hgt - double.Parse(lbl, System.Globalization.CultureInfo.InvariantCulture)) < 0.01 && t - tTd < 0.6 && (i % 3) == 0) Console.WriteLine($"   t {t - tTd:0.000} leg {leg * 100:0.0} cm  body_v {p.body_v:0.00} vy {p.vy:0.00} xF {p.dg_xF / p.dg_travel:0.00} xR {p.dg_xR / p.dg_travel:0.00}");
                     if (leg < legMin) { legMin = leg; tMin = t - tTd; }
                     if (rec < 0 && t - tTd > tMin + 0.05 && leg > legMin * 0.5) rec = t - tTd;
                     fold = Math.Max(fold, p.land_fold); heavy = Math.Max(heavy, p.land_heavy); jolt = Math.Max(jolt, p.land_jolt); rim = Math.Max(rim, p._rim_hit);
