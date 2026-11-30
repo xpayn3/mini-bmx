@@ -220,7 +220,7 @@ namespace Runout.Game
             foreach (var r in _rows)
             {
                 bool show = q.Length > 0
-                    ? r.def.label.ToLowerInvariant().Contains(q) || r.def.key.ToLowerInvariant().Contains(q) || r.def.group.ToLowerInvariant().Contains(q)
+                    ? r.def.label.ToLowerInvariant().Contains(q) || r.def.key.ToLowerInvariant().Contains(q.Replace(" ", "")) || r.def.group.ToLowerInvariant().Contains(q)
                     : r.def.group == _group;
                 if (!show) continue;
                 if (q.Length > 0 && r.def.group != lastGroup)
