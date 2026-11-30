@@ -576,6 +576,18 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       ride values for the wall sweep. Wall sweep (`WALLREPLAY_ONLY=1 WALL_SWEEP=1`): 0 crashes. Found doing it: the 16 m/s
       high line on wall berm s3725 (seed 4242) is a knife edge: bankLock 0.60 -> 0.62 alone crashes it (a flop of 0.05 at
       speed did too). Not ridden by the user yet; the Godot traces are unchanged by this (they ride no tilted ground).
+- [x] **Corner press, pad X** (2026-11-30, user: "hold X, he extends the legs in corners, resists the centrifugal force, pump a
+      little like a real rider"; "X on pads only, so we don't trigger a hop by accident"). On a pad X is no longer hop: it is the
+      `press` input (`InputReader`); the hop / pop on a pad is the right stick (pull back = load, snap forward = pop), keys keep Space.
+      `BikeSim.press_k` (eased over PUMP_STROKE_T) pushes the legs' stroke toward straight (`pleg` target max(stick forward, press))
+      and holds them against the turn's load (leg rest + `cornerPressExt` 0.08 m, stiffness x(1 + `cornerPressStiff` 2)); the legs'
+      pump now counts the turn's extra load (sqrt(g^2 + lat_a^2) - g, x `cornerPump` 1) on top of the ground's curve, so pushing as a
+      turn loads and letting go as it eases gains, a press held through a steady turn gains nothing (honest work, not a bonus). It
+      also feeds `bermPump`, tucks in the air (no hop buffered) and gets up after a crash. Never starts a hop. P panel group Balance &
+      pump (`cornerPress` 0 = off), `BMX_OLD_CORNERPRESS=1` = off. SimTests `PRESS_ONLY=1` (flat slalom, 6 turns at ~1 g from
+      36 km/h): legs mid-turn -3 cm hands off -> +7 cm pressed; end speed 16.43 hands off, 16.29 held, 16.68 km/h pumped; no air.
+      Full SimTests output identical with / without. Not ridden yet; Unity compile of InputReader not checked (dotnet builds Sim
+      only); the drawn rider shows it through body_y (no own pose yet); keyboard has no press key.
 - [x] **Video reference skeleton + dj_video re-measured** (2026-11-30). `tools/video_pose.py` (MediaPipe Pose, Apache 2.0;
       venv + `pose_landmarker_heavy.task` under `%LOCALAPPDATA%\RunoutTools`): video stretch or a contact sheet (`--grid c,r`)
       -> joints.csv, angles.csv (torso from upright, hip / knee / elbow, leg extension, head, feet->hands line), sheet.png,

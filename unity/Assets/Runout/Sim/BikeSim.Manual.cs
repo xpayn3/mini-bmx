@@ -80,7 +80,7 @@ namespace Runout.Sim
 			host.crash_body_step(this, dt, inp);   // (CrashBikeCs step when crash_sim is set, then the ragdoll's)
 			if (host.getup_anim != null)
 				return;   // already getting up
-			bool holding = crash_armed && inp.b("hop");
+			bool holding = crash_armed && (inp.b("hop") || inp.get("press", 0.0) > 0.5);
 			if (holding)
 				crash_hold += dt;
 			else

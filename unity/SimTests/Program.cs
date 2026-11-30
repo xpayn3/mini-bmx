@@ -24,6 +24,7 @@ namespace Runout.Sim.Tests
             if (Environment.GetEnvironmentVariable("MANUAL_ONLY") == "1") return ManualCheck.Run();
             if (Environment.GetEnvironmentVariable("SLIDE_ONLY") == "1") return SlideCheck.Run();
             if (Environment.GetEnvironmentVariable("CORNER_ONLY") == "1") return CornerCheck.Run();
+            if (Environment.GetEnvironmentVariable("PRESS_ONLY") == "1") return PressCheck.Run();
             if (Environment.GetEnvironmentVariable("BRAKE_ONLY") == "1") return BrakeCheck.Run();
             if (Environment.GetEnvironmentVariable("ROUGH_ONLY") == "1") return RoughCheck.Run();
             if (Environment.GetEnvironmentVariable("LAND_ONLY") == "1") return LandCheck.Run();

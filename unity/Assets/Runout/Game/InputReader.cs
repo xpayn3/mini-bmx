@@ -8,7 +8,7 @@ namespace Runout.Game
     /// arrows the rider's body (= the pad's right stick). Rebinding: InputActionRebindingExtensions later.
     public sealed class InputReader : MonoBehaviour
     {
-        InputAction _pedal, _brake, _brakeF, _brakeR, _steer, _hop, _sprint, _body, _gearEasier, _gearHarder;
+        InputAction _pedal, _brake, _brakeF, _brakeR, _steer, _hop, _press, _sprint, _body, _gearEasier, _gearHarder;
         bool _pad;
         /// the ride (its state shapes the controls as Godot's Game._read_input does: in the air, at a lip)
         [System.NonSerialized] public BikeSim sim;
@@ -24,7 +24,10 @@ namespace Runout.Game
             _brake = Axis("brake", "<Keyboard>/s", "<Gamepad>/leftTrigger");
             _brakeF = Axis("brakeFront", "<Keyboard>/ctrl", null);
             _brakeR = Axis("brakeRear", "<Keyboard>/alt", null);
-            _hop = Axis("hop", "<Keyboard>/space", "<Gamepad>/buttonWest");
+            // pad X = press (BikeSim press_k: legs pushed straight against a turn's load), never a hop: on a pad the hop / pop is the
+            // right stick (pull back = load, snap forward = pop), so leaning on the corner can't hop you by accident. Keys: Space = hop.
+            _hop = Axis("hop", "<Keyboard>/space", null);
+            _press = new InputAction("press", InputActionType.Value, "<Gamepad>/buttonWest");
             _sprint = Axis("sprint", "<Keyboard>/shift", "<Gamepad>/buttonSouth");
             // gears (Godot gear_easier / gear_harder): Q / LB = a bigger cog, E / RB = a smaller one
             _gearEasier = new InputAction("gear_easier", InputActionType.Button, "<Keyboard>/q");
@@ -42,7 +45,7 @@ namespace Runout.Game
                 .With("Left", "<Keyboard>/leftArrow").With("Right", "<Keyboard>/rightArrow");
             _body.AddBinding("<Gamepad>/rightStick");
 
-            foreach (var a in new[] { _pedal, _brake, _brakeF, _brakeR, _steer, _hop, _sprint, _body, _gearEasier, _gearHarder }) a.Enable();
+            foreach (var a in new[] { _pedal, _brake, _brakeF, _brakeR, _steer, _hop, _press, _sprint, _body, _gearEasier, _gearHarder }) a.Enable();
             InputSystem.onActionChange += (o, c) =>
             {
                 if (c == InputActionChange.ActionPerformed && o is InputAction act && act.activeControl != null)
@@ -102,6 +105,7 @@ namespace Runout.Game
             _inp.set("brake_rear", _brakeR.ReadValue<float>());
             _inp.set("steer", Mathf.Clamp(steer, -1f, 1f));
             _inp.set("hop", _hop.ReadValue<float>() > 0.5f);
+            _inp.set("press", _press.ReadValue<float>() > 0.5f ? 1.0 : 0.0);
             _inp.set("sprint", _sprint.ReadValue<float>() > 0.5f);
             _inp.set("body_fwd", bf);
             _inp.set("body_lean", bl);
@@ -124,7 +128,7 @@ namespace Runout.Game
 
         void OnDestroy()
         {
-            foreach (var a in new[] { _pedal, _brake, _brakeF, _brakeR, _steer, _hop, _sprint, _body, _gearEasier, _gearHarder }) a?.Dispose();
+            foreach (var a in new[] { _pedal, _brake, _brakeF, _brakeR, _steer, _hop, _press, _sprint, _body, _gearEasier, _gearHarder }) a?.Dispose();
         }
     }
 }
