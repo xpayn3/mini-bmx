@@ -459,6 +459,7 @@ namespace Runout.Game
         }
         static readonly System.Func<Runout.Sim.BikeSim, double>[] _ipGet = { s => s.air_k, s => s.air_pull, s => s.crouch, s => s.prep, s => s.pop_fx, s => s.squash_fx, s => s.squash, s => s.auto_absorb, s => s.land_fold, s => s.land_prep, s => s.land_reach, s => s.compress, s => s.body_y, s => s.hip_shift, s => s.body_in_s, s => s.air_tilt, s => s.air_tw, s => s.flick, s => s.pedal, s => s.speed_tuck, s => s.wheelie_up, s => s.yaw_rate, s => s.bike_lean, s => s.counter, s => s.lat_a, s => s.rock, s => s.flip_acc, s => s.air_w, s => s.spin_out_k, s => s.sprint };
         public static bool NoInterp;   // (tests: compare with the old per-step pose inputs)
+        public static bool OldAirPoseSnap = !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("BMX_OLD_AIRPOSESNAP"));   // (lock audit 6: the air pose targets zeroed on the touch-down frame)
         double _ip(int i, double cur) => _ipHave && !st.crash_on && !NoInterp ? _ipPrev[i] + (cur - _ipPrev[i]) * alpha : cur;
 
         public void Draw(float dt, float p_draw, float y_draw, float frame_y, float lean_c, float steer_c, Func<string, float, float, float> mcap)
@@ -542,9 +543,9 @@ namespace Runout.Game
             _turn_s += ((1f - ak) * (float)I_yaw_rate * Mathf.Clamp(Mathf.Abs((float)st.v) / 3f, 0.3f, 1f) - _turn_s) * (1f - Mathf.Exp(-dt * 5f));
             _aspin_s += (ak * (float)I_yaw_rate - _aspin_s) * ek;
             float stl = new Vector2((float)st.air_stick.x, (float)st.air_stick.y).magnitude;
-            _atilt_s += ((st.air ? (float)I_air_tilt * (float)T.get("stickBodyTilt", 0.6) * Mathf.Clamp(stl * 3f + Mathf.Abs((float)st.edge_s) * 2f, 0f, 1f) * ak : 0f) - _atilt_s) * ek;
-            _blat_s += (Mathf.Lerp((float)I_flick, st.air ? (float)st.air_stick.x : 0f, ak) - _blat_s) * ek;
-            _awhip_s += ((st.air ? (float)I_air_tw * ak : 0f) - _awhip_s) * (1f - Mathf.Exp(-dt * 16f));
+            _atilt_s += (((st.air || !OldAirPoseSnap) ? (float)I_air_tilt * (float)T.get("stickBodyTilt", 0.6) * Mathf.Clamp(stl * 3f + Mathf.Abs((float)st.edge_s) * 2f, 0f, 1f) * ak : 0f) - _atilt_s) * ek;
+            _blat_s += (Mathf.Lerp((float)I_flick, (st.air || !OldAirPoseSnap) ? (float)st.air_stick.x : 0f, ak) - _blat_s) * ek;
+            _awhip_s += (((st.air || !OldAirPoseSnap) ? (float)I_air_tw * ak : 0f) - _awhip_s) * (1f - Mathf.Exp(-dt * 16f));
             float pdt = Mathf.Min(dt, 0.05f);
 
             pi.Clear();
@@ -583,7 +584,7 @@ namespace Runout.Game
             double auto_pre = I_squash > 0.2 ? 0.0 : I_prep * T.f("autoPump") * (1.0 - I_auto_absorb);
             pi["preload"] = Math.Max(Math.Max(I_crouch, auto_pre), 0.85 * st.spring_push * (1.0 - st.spring_lean)) * (1.0 - ak);
             pi["popFx"] = Math.Max(I_pop_fx * Math.Min(1.0, st.pop_q) * (st.pro_flight ? 1.0 : 0.35), 0.6 * st.spring_fx * (1.0 - st.spring_lean));
-            pi["airPull"] = st.air ? I_air_pull : 0.0;
+            pi["airPull"] = (st.air || !OldAirPoseSnap) ? I_air_pull : 0.0;   // (lock audit 6: it dropped to 0 on the touch-down frame; the pose fades it with the air blend)
             pi["squash"] = Math.Max(Math.Max(I_squash, I_auto_absorb) * I_prep, I_squash_fx);
             pi["lipK"] = Math.Max(I_prep, (st.pop_wait > 0.0 || st.hop_t > 0.0) ? 1.0 : 0.0);
             pi["landFold"] = I_land_fold * (1.0 - ak);
