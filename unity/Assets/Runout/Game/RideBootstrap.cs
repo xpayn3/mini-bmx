@@ -24,6 +24,8 @@ namespace Runout.Game
         public TextAsset riderStyle;
         [Tooltip("the rider's helmet (Art/Models/Helmets: helmet_tld, helmet_6d_black, helmet_6d_silver), on the Head bone")]
         public GameObject helmetModel;
+        [Tooltip("RUNOUT / GRIPWELL lettering on the ride bike (as the garage's): tyre walls, rims, down tube")]
+        public bool logos = true;
         public Vector3 spawn = new Vector3(0f, 0f, 0f);
         [Tooltip("degrees: 0 = along +x (the sim's heading)")] public float heading = 0f;
 
@@ -79,6 +81,9 @@ namespace Runout.Game
                 rig = new BikeRig(model, bx);
                 if (rig.susp != null) host.drawnSusp = new SuspAdapter(rig.susp);
             }
+            // the same lettering as the garage's bike (tyre walls, rims, down tube), put on while the bike is still in
+            // its rest pose: the projectors are children of the wheels / frame, so they ride along from here
+            if (bikeObj != null && logos) BikeLogos.Apply(bikeObj, BikeLogos.Default("RUNOUT", Color.white));
             var extras = new GdDict();
             extras["wheelbase"] = bx.f("wheelbase", 1.2557); extras["wheelRadius"] = bx.f("wheelRadius", 0.374);
             extras["wheelRadiusRear"] = bx.f("wheelRadiusRear", 0.355); extras["bbToRearAxle"] = bx.f("bbToRearAxle", 0.4423);
