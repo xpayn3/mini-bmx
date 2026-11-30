@@ -588,7 +588,8 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       pump (`cornerPress` 0 = off), `BMX_OLD_CORNERPRESS=1` = off. SimTests `PRESS_ONLY=1` (flat slalom, 6 turns at ~1 g from
       36 km/h): legs mid-turn -3 cm hands off -> +7 cm pressed; end speed 16.43 hands off, 16.29 held, 16.68 km/h pumped; no air.
       Full SimTests output identical with / without. Not ridden yet; Unity compile of InputReader not checked (dotnet builds Sim
-      only); the drawn rider shows it through body_y (no own pose yet); keyboard has no press key.
+      only); drawn: the ready stance trail riders cruise / descend in (RiderPose pose input `press`: hips up `pressTall` 0.08 m and back
+      `pressBack` 0.03 m, chest up with them so the torso stays tipped forward, the corner crouch x0.2; P panel Corners: rider); keyboard has no press key.
 - [x] **Video reference skeleton + dj_video re-measured** (2026-11-30). `tools/video_pose.py` (MediaPipe Pose, Apache 2.0;
       venv + `pose_landmarker_heavy.task` under `%LOCALAPPDATA%\RunoutTools`): video stretch or a contact sheet (`--grid c,r`)
       -> joints.csv, angles.csv (torso from upright, hip / knee / elbow, leg extension, head, feet->hands line), sheet.png,

@@ -576,6 +576,7 @@ namespace Runout.Game
             pi["air"] = I_air_k;
             pi["compress"] = Math.Max(0.0, -I_compress);
             pi["extend"] = Math.Max(0.0, I_compress);
+            pi["press"] = st.press_k;
             double auto_pre = I_squash > 0.2 ? 0.0 : I_prep * T.f("autoPump") * (1.0 - I_auto_absorb);
             pi["preload"] = Math.Max(I_crouch, auto_pre) * (1.0 - ak);
             pi["popFx"] = I_pop_fx * Math.Min(1.0, st.pop_q) * (st.pro_flight ? 1.0 : 0.35);

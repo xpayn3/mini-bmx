@@ -252,6 +252,8 @@ namespace Runout.Config
             new TuneRow("Corners: rider", "cornerLatChest", "Right stick side: upper body leans to that side", 0.22, 0.0, 1.0, 0.01, "m"),
             new TuneRow("Corners: rider", "cornerLatDrop", "Right stick side: chest drops", 0.03, 0.0, 0.3, 0.005, "m"),
             new TuneRow("Corners: rider", "cornerHipSide", "Hips may slide out sideways at most", 0.22, 0.02, 1.0, 0.01, "m"),
+            new TuneRow("Corners: rider", "pressTall", "Leg press (pad X): stands up off the saddle by", 0.08, 0.0, 0.2, 0.005, "m"),
+            new TuneRow("Corners: rider", "pressBack", "Leg press: hips back over the cranks by", 0.03, 0.0, 0.12, 0.005, "m"),
             new TuneRow("Corners: rider", "cornerHipW", "Hips follow the lean this quickly", 8.0, 1.0, 40.0, 0.5, "rad/s"),
             new TuneRow("Corners: rider", "cornerHipZ", "Hips' follow damping (low = overshoot)", 0.55, 0.1, 2.4, 0.05, ""),
             new TuneRow("Corners: rider", "cornerChestW", "Chest follows the lean this quickly", 6.5, 1.0, 40.0, 0.5, "rad/s"),
