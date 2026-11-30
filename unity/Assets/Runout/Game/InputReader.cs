@@ -111,6 +111,12 @@ namespace Runout.Game
             _inp.set("body_lean", bl);
             _inp.set("left_back", g != null ? Mathf.Max(0f, -g.leftStick.ReadValue().y) : 0f);
             _inp.set("pad", _pad);
+            if (UiPointer.typing)
+            {
+                // (typing in the tuning panel's search / a number box: the letters are not riding keys)
+                foreach (var k in new[] { "throttle", "brake", "brake_front", "brake_rear", "steer", "press", "body_fwd", "body_lean", "left_back" }) _inp.set(k, 0.0);
+                _inp.set("hop", false); _inp.set("sprint", false);
+            }
             return _inp;
         }
 
@@ -121,6 +127,7 @@ namespace Runout.Game
         public int ShiftPressed()
         {
             int d = 0;
+            if (UiPointer.typing) return 0;
             if (_gearEasier != null && _gearEasier.WasPressedThisFrame()) d += 1;
             if (_gearHarder != null && _gearHarder.WasPressedThisFrame()) d -= 1;
             return d;

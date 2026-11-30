@@ -39,7 +39,7 @@ namespace Runout.Game
             if (_stepper == null || hold) return;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             // F8 / pad right stick click: save the ride log (the last 60 s, every physics step) to Logs/ridelogs
-            bool save = (UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.f8Key.wasPressedThisFrame)
+            bool save = (!UiPointer.typing && UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.f8Key.wasPressedThisFrame)
                      || (UnityEngine.InputSystem.Gamepad.current != null && UnityEngine.InputSystem.Gamepad.current.rightStickButton.wasPressedThisFrame);
             if (save)
             {

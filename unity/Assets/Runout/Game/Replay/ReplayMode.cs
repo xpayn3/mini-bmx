@@ -232,6 +232,7 @@ namespace Runout.Game
         static bool OpenPressed()
         {
             var kb = Keyboard.current;
+            if (UiPointer.typing) kb = null;   // (typing in the tuning panel)
             return kb != null && kb.iKey.wasPressedThisFrame;
         }
         bool PauseOpen() => Time.timeScale <= 0f;
@@ -552,6 +553,7 @@ namespace Runout.Game
         void Controls(float dt)
         {
             var kb = Keyboard.current;
+            if (UiPointer.typing) kb = null;   // (typing in the tuning panel)
             var gp = Gamepad.current;
             var ms = Mouse.current;
             bool K(Key k) => kb != null && kb[k].wasPressedThisFrame;

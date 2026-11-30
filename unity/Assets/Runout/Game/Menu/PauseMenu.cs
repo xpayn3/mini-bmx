@@ -60,6 +60,7 @@ namespace Runout.Game
         {
             if (doc == null || ReplayMode.Busy) return;
             var kb = Keyboard.current;
+            if (UiPointer.typing) kb = null;   // (typing in the tuning panel)
             var pad = Gamepad.current;
             bool toggle = (kb != null && kb.escapeKey.wasPressedThisFrame) || (pad != null && pad.startButton.wasPressedThisFrame);
             if (toggle) { SetOpen(!_open); return; }

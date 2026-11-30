@@ -224,6 +224,7 @@ namespace Runout.Game
             if (Sim == null) return;
             if (ReplayMode.Busy) { _bHeld = false; _bailHeld = -999f; return; }   // (the replay has the keys)
             var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (UiPointer.typing) kb = null;   // (typing in the tuning panel)
             var gp = UnityEngine.InputSystem.Gamepad.current;
             if (!Sim.crash_on) { _rideX = Sim.x; _rideZ = Sim.z; }
             // pad B: a tap = reset, held = bail. Keys: R = reset, F held = bail.
