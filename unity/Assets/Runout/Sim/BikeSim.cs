@@ -1393,6 +1393,12 @@ namespace Runout.Sim
 			if (air && air_lock_a)
 			{
 				roll_keys = steer_input * (1.0 - smooth01((air_time - AIR_LOCK_FROM) / AIR_LOCK_FADE));
+				if (!_OLD_STEERLOCK)
+				{
+					// (lock audit 7: a steer held from the ground faded out after 0.3-0.6 s of air - on a real jump it had to be pressed
+					// again. Games keep a held steer working in the air: airSteerHeld of it stays, 0 = the old fade.)
+					roll_keys = lerpf(roll_keys, steer_input, clampf(T.get("airSteerHeld", 1.0), 0.0, 1.0));
+				}
 			}
 			V3 f = fwd();
 			_step_ground(dt, f);
@@ -1640,7 +1646,7 @@ namespace Runout.Sim
 					}
 					else
 					{
-						y_new = stick_yaw * (1.0 - minf(1.0, T.get("airYawCarry", 1.0) * dt));
+						y_new = stick_yaw * (1.0 - minf(1.0, T.get("airYawCarry", 0.5) * dt));
 						// landing help, stick let go, last airAssistTime s: twisted straight by airLandAssist if it's close
 						double win = (!is_nan(_land_pitch) && _land_t > 0.0 ? smooth01((T.get("airAssistTime", 0.4) - _land_t) / 0.2) : land_prep);
 						double off = wrapf(slip, -PI, PI);
@@ -2293,6 +2299,7 @@ namespace Runout.Sim
 		// a crossed-up landing sort itself out over 0.15-0.3 s with the tyres scrubbing, Supercross was panned for snapping it).
 		// The landing carve / sideways catch used to turn the travel onto the heading in ONE step; now they hand the turn to
 		// _lc_left and the travel follows over `landEase` s (eased exponentially) while the bike slides on its tyres. BMX_OLD_LANDEASE=1 = the snap.
+		public static bool _OLD_STEERLOCK = Env.raw("BMX_OLD_STEERLOCK") != "";   // (a held steer faded out after 0.3-0.6 s of air)
 		public static bool _OLD_LANDSPINSTOP = Env.raw("BMX_OLD_LANDSPINSTOP") != "";   // (the landing help stopped all of the spin)
 		public static bool _OLD_LANDUPRIGHT = Env.raw("BMX_OLD_LANDUPRIGHT") != "";   // (the landing upright uncapped, airLandStraight 0.8)
 		public static bool _OLD_HANDSSPIN = Env.raw("BMX_OLD_HANDSSPIN") != "";   // (hands-off flights stop the lip's spin at airSpinStop)
@@ -2993,7 +3000,7 @@ namespace Runout.Sim
 				}
 				else
 				{
-					acc_r = -lean_v * T.get("airRollCarry", 1.0);
+					acc_r = -lean_v * T.get("airRollCarry", 0.5);
 				}
 				acc_l = lerpf(acc_l, acc_r, ar_r * (1.0 - land_st));
 			}
@@ -4405,7 +4412,7 @@ namespace Runout.Sim
 								double stop = T.f("airSpinStop");
 								if (!_OLD_HANDSSPIN)
 								{
-									stop = lerpf(stop, T.get("airPitchCarry", 1.0), clampf(T.get("airHandsCarry", 1.0), 0.0, 1.0));
+									stop = lerpf(stop, T.get("airPitchCarry", 0.5), clampf(T.get("airHandsCarry", 1.0), 0.0, 1.0));
 								}
 								air_w *= 1.0 - minf(1.0, stop * h) * arc;
 							}
@@ -4436,7 +4443,7 @@ namespace Runout.Sim
 							}
 							else
 							{
-								w_rate = air_w * (1.0 - minf(1.0, T.get("airPitchCarry", 1.0) * h));
+								w_rate = air_w * (1.0 - minf(1.0, T.get("airPitchCarry", 0.5) * h));
 							}
 							if (rate_on) air_w = lerpf(air_w, w_rate, ar);
 						}

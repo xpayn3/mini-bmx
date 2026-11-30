@@ -731,7 +731,15 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       carries a spin onto the landing). **6 air pose at touch-down** (done): RiderView zeroed the drawn tuck (`airPull`), the body's
       tilt / whip counter-twist (`_atilt_s`, `_awhip_s`) and the air lean (`_blat_s`) targets on the frame `st.air` cleared (the whip
       twist unwound in ~60 ms while the travel eases over landEase 0.22 s); they now fade with the air blend `ak` (air_k, ~0.25 s)
-      (`BMX_OLD_AIRPOSESNAP=1`). Drawing only; compile-checked in the editor only. To do: 3b hands-off / keys flights
+      (`BMX_OLD_AIRPOSESNAP=1`). Drawing only; compile-checked in the editor only. **7 held steer** (done): A / D or the left
+      stick held from the ground faded out after 0.3-0.6 s of air; now it keeps working (`airSteerHeld` 1, 0 = the fade;
+      `BMX_OLD_STEERLOCK=1`). **8 popped lip's nose-up spin**: left as it is on purpose (matched to the video: a popped lip goes
+      nose-down from the moment the rear leaves). **9 carry** (done): airPitchCarry / airRollCarry / airYawCarry 1 -> 0.5 /s (a let-go
+      spin keeps ~61 % after 1 s, was ~37 %). **10 ground** (done, defaults only): barSpeed 28 -> 45 (Tune.FOLLOW, follows steerEase),
+      turnWeight 0.09 -> 0.05, narrowLock 2 -> 1. CORNER_ONLY / AirCheck: no crashes, same turn rates; full SimTests unchanged. Left:
+      the camera's touch-down heading snap past 1.6 rad (ChaseCamera), BikeDraw _piv_c / _lift_s big-jump snaps, the hands-off float
+      spring (airFloatK x1.8 hands off: item 11).
+ hands-off / keys flights
       keep the lip's spin (airSpinStop), 4 the landing upright (land_st) not overriding a lay-over / rate-capped, 5 the landing help
       stopping only spin away from the landing, 6 RiderView air pose (airPull, _awhip_s, _atilt_s) easing off at touch-down; then
       7 held steer from the ground, 8 popped lip's nose-up spin, 9 carry drag 1 /s, 10 ground steering lag / narrowLock / camera.
