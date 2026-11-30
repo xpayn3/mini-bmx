@@ -321,7 +321,12 @@ namespace Runout.EditorTools
 
             Get<Vignette>(p).intensity.Override(0.1f);
             Get<ChromaticAberration>(p).intensity.Override(0f);
-            Get<MotionBlur>(p).intensity.Override(0.35f);
+            var mb = Get<MotionBlur>(p);
+            mb.intensity.Override(0.5f);
+            // Custom quality = our own sample count: the Medium preset's 8 samples split a long smear into visible
+            // copies (a double image); 24 make it one smooth streak
+            mb.quality.Override(ScalableSettingLevelParameter.LevelCount);
+            mb.sampleCount = 24;
             Get<WhiteBalance>(p).temperature.Override(0f);   // neutral: the sun's own colour decides
             var ca = Get<ColorAdjustments>(p);
             ca.contrast.Override(0f);

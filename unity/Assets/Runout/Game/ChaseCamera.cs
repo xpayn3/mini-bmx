@@ -216,9 +216,9 @@ namespace Runout.Game
         /// after the camera is aimed: the horizon tips the way the rider leans with speed, and hits turn the view
         /// (Eiserloh, GDC 2016: trauma = the physics' shake / 0.45, shake = trauma^2, yaw / pitch / roll on smooth noise)
         [Tooltip("motion blur shutter riding slow (Godot LightLab motion_blur 0.35 = the shutter open 35 % of a frame)")]
-        public float blurSlow = 0.2f;
+        public float blurSlow = 0.35f;
         [Tooltip("... and at full speed feel: the world smears more the faster you go (0 = HDRP's motion blur off)")]
-        public float blurFast = 0.6f;
+        public float blurFast = 1.0f;
         UnityEngine.Rendering.HighDefinition.MotionBlur _mb;
         bool _mbLooked;
 

@@ -346,10 +346,10 @@ MonoBehaviour:
   active: 1
   quality:
     m_OverrideState: 1
-    m_Value: 1
+    m_Value: 3
   intensity:
     m_OverrideState: 1
-    m_Value: 0.35
+    m_Value: 0.5
   maximumVelocity:
     m_OverrideState: 1
     m_Value: 200
@@ -364,19 +364,19 @@ MonoBehaviour:
     m_Value: 0
   cameraVelocityClamp:
     m_OverrideState: 1
-    m_Value: 0.05
+    m_Value: 0.15
   cameraTranslationVelocityClamp:
     m_OverrideState: 1
-    m_Value: 0.05
+    m_Value: 0.15
   cameraRotationVelocityClamp:
     m_OverrideState: 1
-    m_Value: 0.03
+    m_Value: 0.1
   depthComparisonExtent:
     m_OverrideState: 1
     m_Value: 1
   m_SampleCount:
     m_OverrideState: 1
-    m_Value: 8
+    m_Value: 24
 --- !u!114 &-4928497685111635281
 MonoBehaviour:
   m_ObjectHideFlags: 3
