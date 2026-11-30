@@ -53,6 +53,24 @@ namespace Runout.Sim.Tests
             foreach (var kv in (Environment.GetEnvironmentVariable("WALL_LAND") ?? "start_peak=0.2").Split(',', StringSplitOptions.RemoveEmptyEntries)) { var q = kv.Split('='); land[q[0]] = double.Parse(q[1], ci); }
             var world = WorldSetup.Build(seed, new Dictionary<string, double> { ["biome"] = biome }, land);
             var ground = new WorldGround(world.field);
+            if (Environment.GetEnvironmentVariable("WALL_ROCKS") is string wr && wr != "")
+            {
+                // (the game's rocks: RoadRocks' brink stones / boulders as RockDomes, tiles of 128 m in Unity space (z = -sim z) round
+                // WALL_ROCKS=simX,simZ, as WorldStreamer bakes them)
+                var q = wr.Split(',');
+                double sx = double.Parse(q[0], ci), sz = double.Parse(q[1], ci);
+                ground.rocks = new RockDomes();
+                int kx = (int)Math.Floor(sx / 128.0), kz = (int)Math.Floor(-sz / 128.0), nr = 0;
+                for (int ix = kx - 1; ix <= kx + 1; ix++)
+                    for (int iz = kz - 1; iz <= kz + 1; iz++)
+                    {
+                        var rl = new List<RoadRocks.Rock>();
+                        RoadRocks.Bake(world.field, ix * 128.0, iz * 128.0, 128.0, seed, rl, world.tables);
+                        ground.rocks.SetTile(ix, iz, rl, world.field);
+                        nr += rl.Count;
+                    }
+                Console.WriteLine($"ROCKS {nr} baked, {ground.rocks.Count} domes");
+            }
             var walls = new List<WallRide>();
             foreach (var d in world.tables.walls)
             {
@@ -108,6 +126,7 @@ namespace Runout.Sim.Tests
                 p.step(1.0 / 120.0, inp);
                 double stepMs = swp.Elapsed.TotalMilliseconds;
                 if (Environment.GetEnvironmentVariable("WALL_TIME") == "1") { Console.WriteLine($"  STEPMS t {t:0.000} {stepMs:0.00} ms tilt {p.frame_tilt:0.00} air {p.air}"); step++; continue; }
+                if (Environment.GetEnvironmentVariable("WALL_DBG") is string wd && wd != "" && t > double.Parse(wd.Split(',')[0], ci) && t < double.Parse(wd.Split(',')[1], ci)) Console.WriteLine($"  D {t:0.000} vy {p.vy:0.00} y {p.y:0.000} tyF {p.dg_tyF:0.0} tyR {p.dg_tyR:0.0} fF {p.dg_fF:0.0} vwF {p.vw_f:0.00} vwR {p.vw_r:0.00} xF {p.dg_xF / p.dg_travel:0.00} xR {p.dg_xR / p.dg_travel:0.00} sqF {p.dg_sqF:0.000} sqR {p.dg_sqR:0.000} botF {p.dg_botF} botR {p.dg_botR} fa {p.front_air} ra {p.rear_air} air {p.air} rim {p._rim_hit:0.00} spfx {p.spring_fx:0.00} pitch {p.pitch:0.00} legs {p.body_y - p.y:0.000}");
                 if (step % 3 == 0) Console.WriteLine($"  t {t:0.000} sim: y {p.y:0.00} gnd {ground.height(p.x, p.z):0.00} bank {p.bank:0.00} lean {p.bike_lean:0.00} v {p.v:0.0} vy {p.vy:0.0} tilt {p.frame_tilt:0.00} air {p.air} hd {p.heading:0.00} | log: y {D("y"):0.00} v {D("v"):0.0} vy {D("vy"):0.0} tilt {D("frame_tilt"):0.00} air {D("air")} | steer {D("in_steer"):0.00}");
                 step++;
             }

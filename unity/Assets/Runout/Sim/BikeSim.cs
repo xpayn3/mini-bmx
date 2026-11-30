@@ -3481,7 +3481,100 @@ namespace Runout.Sim
 					v *= exp(-3.6 * dt);
 				}
 			}
+			_rock_jolts(dt, f, near);
 			_body_hits(dt, f, near);
+		}
+
+		// ---- the middle tier of rocks (user, 2026-11-30: "do the middle tier like games"). Stones the wheels roll over (under
+		// CLIMB x RWF above their ground) are felt by the ground at a fraction of their height (the world's RockDomes.Soak); here
+		// each wheel crossing one gets the jolt instead of a launch: a little speed (rockLoss x how tall, at speed), a kick up that
+		// wheel (rockKick m/s for a 30 cm stone: the fork / shock take it, the frame a little), shake. Bigger ones stay walls
+		// (the obstacle step above). rockJolt 0 / BMX_OLD_ROCKSOAK=1 = off.
+		public static bool _OLD_ROCKSOAK = Env.raw("BMX_OLD_ROCKSOAK") != "";
+		public double rock_jolt = 0.0;   // 1 = a 30 cm stone just now, fading (drawn shake)
+		GdDict _rk_f, _rk_r;
+
+		private void _rock_jolts(double dt, V3 f, List<GdDict> near)
+		{
+			rock_jolt = maxf(0.0, rock_jolt - dt * 4.0);
+			double on = T.get("rockJolt", 1.0);
+			if (_OLD_ROCKSOAK || on <= 0.0 || dt <= 0.0)
+			{
+				return;
+			}
+			double fx = x + f.x * (L - BB_REAR), fz = z + f.z * (L - BB_REAR);
+			double rx = x - f.x * BB_REAR, rz = z - f.z * BB_REAR;
+			bool inF = false, inR = false;
+			for (int i = 0; i < near.Count; i++)
+			{
+				GdDict c = near[i];
+				if (!c.has("top") || !c.has("r"))
+				{
+					continue;
+				}
+				double h = c.f("top") - c.get_f("base", c.f("top"));
+				if (h < 0.05 || h > CLIMB * RWF)
+				{
+					continue;
+				}
+				double cx = c.f("x"), cz = c.f("z"), r = c.f("r");
+				for (int w = 0; w < 2; w++)
+				{
+					double wx = (w == 0 ? fx : rx), wz = (w == 0 ? fz : rz);
+					double dd = (wx - cx) * (wx - cx) + (wz - cz) * (wz - cz);
+					if (dd > (r * 0.75) * (r * 0.75))
+					{
+						continue;
+					}
+					if (w == 0)
+					{
+						inF = true;
+					}
+					else
+					{
+						inR = true;
+					}
+					bool down = (w == 0 ? !front_air : !rear_air) && !air;
+					if (!down || (w == 0 ? _rk_f == c : _rk_r == c))
+					{
+						continue;
+					}
+					if (w == 0)
+					{
+						_rk_f = c;
+					}
+					else
+					{
+						_rk_r = c;
+					}
+					double k = clampf(h / 0.3, 0.0, 1.5) * on;
+					double sp = clampf(absf(v) / 8.0, 0.0, 1.0);
+					v *= 1.0 - T.get("rockLoss", 0.03) * k * sp * (w == 0 ? 1.0 : 0.6);
+					double kick = T.get("rockKick", 1.0) * k * sp;
+					if (w == 0)
+					{
+						vw_f += kick;
+					}
+					else
+					{
+						vw_r += kick;
+					}
+					rock_jolt = maxf(rock_jolt, minf(1.0, k));
+					shake = maxf(shake, 0.12 * k);
+					if (absf(v) > 2.0 && w == 0)
+					{
+						host.rock_chips(c);
+					}
+				}
+			}
+			if (!inF)
+			{
+				_rk_f = null;
+			}
+			if (!inR)
+			{
+				_rk_r = null;
+			}
 		}
 
 		// ---- the rider's body against rocks, posts and the ground beside the trail (2026-11-29, user: "hit a rock with the head

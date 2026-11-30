@@ -61,7 +61,7 @@ namespace Runout.World
                 double d = drawn(x, z);
                 if (!double.IsNaN(d))
                 {
-                    if (rocks != null) { double r = rocks.height(x, z); if (r > d) d = r; }   // (the drawn rocks stick up out of it)
+                    if (rocks != null) { double r = rocks.FullHeight(x, z); if (r > d) d = r; }   // (the drawn rocks stick up out of it: the whole stone)
                     return Wall(x, z, d - Rut(x, z));
                 }
             }
