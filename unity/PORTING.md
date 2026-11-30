@@ -658,6 +658,15 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       stick's lift toward the loop-out (`manEdgeFade` 0.5), eased off / let go the rider catches it (`manCatch` 9), held full back at the
       edge he hangs it there `manEdgeHold` 1.5 s first. Full back 0.7 / 1 / 2.5 s: was LOOPED OUT, now held at ~50 deg; 3.5 s loops.
       MANUAL_ONLY: feather / tap unchanged, slowback no longer crashes. `BMX_OLD_MANCATCH=1` = before.
+      **Bumps spring by themselves too** (same day, user F8 ride_2026-11-30_10-58-57: keyboard, W / A D / Shift only, never the
+      body keys, "still stiff"; research: a lively rear rebound kicks a real bike up off bumps and lips (Fox / EMTB: "pogo
+      stick", "bucking"), and MX vs ATV / Trials give a small pop by themselves with the preload as the big one): hands off a
+      bump's face charges the springs at `springAuto` 0.25 of the push's weight and the rear springing back out past the crest
+      throws it (`_sp_auto`, no nose lift, no HUD cue). Not on built lips >= `FLIP_LIP_MIN` (they fly exactly as before), not
+      with the weight forward (soaks it), not in a wheelie; any lean while it loads makes it the player's move. SpringCheck
+      hands off: 25 cm @25 km/h 0.30 -> 0.36 m, 35 cm @32 0.70 -> 0.89, 50 cm @40 1.30 -> 1.64, 15 cm @43 0.17 -> 0.22; pushed
+      on the crest unchanged (0.90 / 1.67 / 1.59 / 1.19: on the 50 cm roller at 40 km/h hands off and pushed are now about the
+      same, the push there was always weak). `BMX_OLD_SPRINGAUTO=1` = none. Full SimTests: same failures as before.
 - [x] **Video reference skeleton + dj_video re-measured** (2026-11-30). `tools/video_pose.py` (MediaPipe Pose, Apache 2.0;
       venv + `pose_landmarker_heavy.task` under `%LOCALAPPDATA%\RunoutTools`): video stretch or a contact sheet (`--grid c,r`)
       -> joints.csv, angles.csv (torso from upright, hip / knee / elbow, leg extension, head, feet->hands line), sheet.png,

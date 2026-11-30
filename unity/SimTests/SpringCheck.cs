@@ -16,9 +16,9 @@ namespace Runout.Sim.Tests
             int bad = 0;
             var tune = Environment.GetEnvironmentVariable("SPRING_TUNE") ?? "";
             foreach (var (a, b, v) in new[] { (0.25, 2.5, 7.0), (0.35, 3.0, 9.0), (0.5, 4.0, 11.0), (0.15, 2.0, 12.0) })
-                foreach (string mode in new[] { "hands", "hold", "release", "crest", "late", "crest_old" })
+                foreach (string mode in new[] { "hands", "hands_auto0", "hold", "release", "crest", "late", "crest_old" })
                 {
-                    BikeSim._OLD_SPRING = mode.EndsWith("_old");
+                    BikeSim._OLD_SPRING = mode.EndsWith("_old"); BikeSim._OLD_SPRINGAUTO = mode == "hands_auto0";
                     var (h, p) = Make("bump", a, b, 15.0, tune);
                     double top = 0, at = 0, pitchTo = 0; bool wasAir = false, flown = false; int nThrow = 0; double lastSpring = 0; string at_x = "", thrAt = ""; bool popAt = false; double leanAt = 0, crAt = 0, flipAt = 0;
                     for (int i = 0; i < 480; i++)
@@ -31,7 +31,7 @@ namespace Runout.Sim.Tests
                         double sv = held && !(flown && !mode.StartsWith("hold")) ? -0.7 * Math.Min(1.0, Math.Max(0.0, (t - 0.1) / 0.5)) : 0.0;
                         if (!held && !mode.StartsWith("hold") && mode != "release" && p.x < relAt + v * 0.12) sv = 0.9;   // (pushed up out of the hold)
                         if (!held && mode == "release" && p.x < relAt + v * 0.07) sv = 0.35;   // (just let go: the stick springs past the middle)
-                        if (mode != "hands") inp.set("body_fwd", sv);
+                        if (!mode.StartsWith("hands")) inp.set("body_fwd", sv);
                         p.step(1.0 / 120.0, inp);
                         if (p.air) { at += 1 / 120.0; top = Math.Max(top, p.y - h.g.height(p.x, p.z)); }
                         if (p.air && !wasAir && !flown) { pitchTo = p.pitch; flown = true; popAt = p.pop_q > 0.05 && p.pop_fx > 0.5; leanAt = p.spring_lean; crAt = p.crouch; flipAt = p._flip_in; }
@@ -42,7 +42,7 @@ namespace Runout.Sim.Tests
                         if (p.crash_on) break;
                     }
                     Console.WriteLine($"SPRING bump {a:0.00}m/{b:0.0}m @{v * 3.6:0} km/h {mode,-8}: top {top:0.00} m, air {at:0.00} s, nose at take-off {pitchTo * 57.3:0} deg, throws {nThrow} ({lastSpring:0.00} m/s at{at_x}), jump pop {popAt} lean {leanAt:0.0} crouch {crAt:0.0} flip {flipAt:0.00}{thrAt}, crash={h.crash}");
-                    if (p.crash_on && mode != "hands" && !mode.EndsWith("_old")) { bad++; Console.WriteLine("  ^ crash"); }
+                    if (p.crash_on && !mode.StartsWith("hands") && !mode.EndsWith("_old")) { bad++; Console.WriteLine("  ^ crash"); }
                 }
             foreach (bool old in new[] { false, true })
             {
