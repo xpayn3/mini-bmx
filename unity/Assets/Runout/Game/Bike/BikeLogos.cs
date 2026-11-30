@@ -112,7 +112,7 @@ namespace Runout.Game
             p.size = size;
             p.fadeFactor = 1f;
             p.scaleMode = DecalScaleMode.InheritFromHierarchy;
-            p.decalLayerMask = (RenderingLayerMask)BIKE_LAYER;
+            p.decalLayerMask = (UnityEngine.Rendering.HighDefinition.RenderingLayerMask)BIKE_LAYER;
             return p;
         }
 
