@@ -659,3 +659,10 @@ dotnet run --project unity/SimTests
 # new reference traces from Godot (after a physics change on purpose)
 & "C:\Users\Luka\Godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe" --headless --path godot res://tools/port_trace.tscn -- out=<repo>/unity/SimTests/ref
 ```
+      **Steep-slope hitches** (same day, user: "on slopes or curves that are steep angle something is calculating"; F8 logs:
+      every 92-181 ms frame on a step with `frame_tilt` > 0): past 45 deg the ride reads the ground through `BikeSim.Frame`'s
+      FrameGround, and each of its ~92 reads a step walked 9 m down its tilted ray in 12 cm samples from 4 m up + 10 bisections
+      (~4,200 land samples a step, 32x a level step; Unity then ran extra steps to catch up). Now the walk starts just above
+      where the step's last read met the land (same sample grid) and the 12 cm bracket is closed by Illinois regula falsi to the
+      same 0.12 mm. SimTests `WALLREPLAY_ONLY=1 WALL_SWEEP=1` prints `STEPTIME`: tilted step 2.86 -> 0.52 ms (level 0.09), all
+      72 sweep runs identical; full SimTests identical except trace `drop` 0.02 mm. `WALL_TIME=1` = per-step ms of a log replay.

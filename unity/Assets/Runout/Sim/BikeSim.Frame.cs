@@ -237,6 +237,8 @@ namespace Runout.Sim
 			public IGround inner;
 			const double TOP = 4.0, REACH = 9.0, STEP = 0.12;
 			public FrameGround(BikeSim sim) { s = sim; }
+			/// where along the ray the last read met the land (this step's frame; NaN = start from the top)
+			public double lastT = double.NaN;
 
 			/// how far down the frame's up from (x, pivot + TOP, z) the surface is (NaN = nothing within reach)
 			double _down(double xf, double zf, bool land_only, out double wx, out double wz)
@@ -250,24 +252,40 @@ namespace Runout.Sim
 					var h = inner.cast(new V3(ox, oyw, oz), new V3(dx, dy, dz), REACH);
 					if (h.hit) best = h.distance;
 				}
-				// the land: march its height field (walls are cast() above; land_height leaves them out)
+				// the land: march its height field (walls are cast() above; land_height leaves them out). The march starts just above
+				// where the last read this step met the land (every read is round the bike, within a metre or two of it) and walks
+				// up or down from there: ~6 samples instead of ~45 from TOP each time (92 reads a tilted step: 4,200 land samples,
+				// 32x a level step; Unity then ran extra physics steps to catch up = the 50-180 ms frames on steep berms)
 				double lim = is_nan(best) ? REACH : best;
-				double t0 = 0.0;
-				for (double t = 0.0; t <= lim; t += STEP)
+				double t0 = is_nan(lastT) ? 0.0 : Math.Max(0.0, Math.Floor((lastT - 2.0 * STEP) / STEP) * STEP);
+				// above the land at t0? if not, back up the ray until it is (or to the top)
+				while (t0 > 0.0 && oyw + dy * t0 <= inner.land_height(ox + dx * t0, oz + dz * t0)) t0 = Math.Max(0.0, t0 - 4.0 * STEP);
+				double tp = t0;
+				for (double t = t0; t <= lim; t += STEP)
 				{
 					double px = ox + dx * t, py = oyw + dy * t, pz = oz + dz * t;
 					if (py <= inner.land_height(px, pz))
 					{
-						double lo = t0, hi = t;
-						for (int i = 0; i < 10; i++)
+						if (t == t0) { if (is_nan(best) || t < best) best = t; break; }   // (at the top already under the land)
+						// the crossing inside [tp, t]: regula falsi (Illinois) on the gap above the land, to the bisection's
+						// 0.12 mm (the land is smooth over 12 cm: ~3 samples instead of 10)
+						double lo = tp, hi = t;
+						double flo = oyw + dy * lo - inner.land_height(ox + dx * lo, oz + dz * lo), fhi = py - inner.land_height(px, pz);
+						int side = 0;
+						for (int i = 0; i < 12 && hi - lo > STEP / 1024.0; i++)
 						{
-							double mid = 0.5 * (lo + hi);
-							if (oyw + dy * mid <= inner.land_height(ox + dx * mid, oz + dz * mid)) hi = mid; else lo = mid;
+							double mid = flo - fhi > 1e-12 ? lo + (hi - lo) * flo / (flo - fhi) : 0.5 * (lo + hi);
+							mid = Math.Min(Math.Max(mid, lo + 1e-7), hi - 1e-7);
+							double fm = oyw + dy * mid - inner.land_height(ox + dx * mid, oz + dz * mid);
+							if (fm <= 0.0) { hi = mid; fhi = fm; if (side == -1) flo *= 0.5; side = -1; }
+							else { lo = mid; flo = fm; if (side == 1) fhi *= 0.5; side = 1; }
+							if (Math.Abs(fm) < 1e-6) { if (fm > 0.0) hi = mid; break; }
 						}
 						if (is_nan(best) || hi < best) best = hi;
+						lastT = hi;
 						break;
 					}
-					t0 = t;
+					tp = t;
 				}
 				double tb = is_nan(best) ? REACH : best;
 				wx = ox + dx * tb; wz = oz + dz * tb;
