@@ -738,7 +738,9 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       spin keeps ~61 % after 1 s, was ~37 %). **10 ground** (done, defaults only): barSpeed 28 -> 45 (Tune.FOLLOW, follows steerEase),
       turnWeight 0.09 -> 0.05, narrowLock 2 -> 1. CORNER_ONLY / AirCheck: no crashes, same turn rates; full SimTests unchanged. Left:
       the camera's touch-down heading snap past 1.6 rad (ChaseCamera), BikeDraw _piv_c / _lift_s big-jump snaps, the hands-off float
-      spring (airFloatK x1.8 hands off: item 11).
+      spring (airFloatK x1.8 hands off: item 11). **11 hands-off float** (done): the float spring was x1.8 stiffer hands off (on
+      rails); now x`airFloatHands` 1 (`BMX_OLD_FLOATSTIFF=1`). JumpCheck hands off: same landings (+-1-2 deg), mid-flight the bike lags
+      / swings more (50 %: dtable_36 3 -> 8 deg, dtable_43 12 -> 15, dtable_66 7 -> 12).
  hands-off / keys flights
       keep the lip's spin (airSpinStop), 4 the landing upright (land_st) not overriding a lay-over / rate-capped, 5 the landing help
       stopping only spin away from the landing, 6 RiderView air pose (airPull, _awhip_s, _atilt_s) easing off at touch-down; then

@@ -2299,6 +2299,7 @@ namespace Runout.Sim
 		// a crossed-up landing sort itself out over 0.15-0.3 s with the tyres scrubbing, Supercross was panned for snapping it).
 		// The landing carve / sideways catch used to turn the travel onto the heading in ONE step; now they hand the turn to
 		// _lc_left and the travel follows over `landEase` s (eased exponentially) while the bike slides on its tyres. BMX_OLD_LANDEASE=1 = the snap.
+		public static bool _OLD_FLOATSTIFF = Env.raw("BMX_OLD_FLOATSTIFF") != "";   // (hands-off float spring x1.8)
 		public static bool _OLD_STEERLOCK = Env.raw("BMX_OLD_STEERLOCK") != "";   // (a held steer faded out after 0.3-0.6 s of air)
 		public static bool _OLD_LANDSPINSTOP = Env.raw("BMX_OLD_LANDSPINSTOP") != "";   // (the landing help stopped all of the spin)
 		public static bool _OLD_LANDUPRIGHT = Env.raw("BMX_OLD_LANDUPRIGHT") != "";   // (the landing upright uncapped, airLandStraight 0.8)
@@ -4505,7 +4506,7 @@ namespace Runout.Sim
 							if (float_k > 0.0 && !pro_flight)
 							{
 								kt_base = maxf(kt_base, lerpf(kt_base, T.get("airFloatK", AIR_FLOAT_K), clampf(float_k, 0.0, 1.0)));   // (floating: it keeps up with the flight)
-								kt_base *= lerpf(1.0, 1.8, 1.0 - _air_own);   // (hands off it lagged the aim by ~15 deg all flight: a skilled rider keeps it on its line)
+								kt_base *= lerpf(1.0, (_OLD_FLOATSTIFF ? 1.8 : T.get("airFloatHands", 1.0)), 1.0 - _air_own);   // (lock audit 11: x1.8 hands off put it on rails; airFloatHands)   // (hands off it lagged the aim by ~15 deg all flight: a skilled rider keeps it on its line)
 							}
 						}
 						double scoop = SCOOP_TILT * (1.0 - _air_own);
