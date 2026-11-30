@@ -2284,6 +2284,7 @@ namespace Runout.Sim
 		// a crossed-up landing sort itself out over 0.15-0.3 s with the tyres scrubbing, Supercross was panned for snapping it).
 		// The landing carve / sideways catch used to turn the travel onto the heading in ONE step; now they hand the turn to
 		// _lc_left and the travel follows over `landEase` s (eased exponentially) while the bike slides on its tyres. BMX_OLD_LANDEASE=1 = the snap.
+		public static bool _OLD_WHIPSNAP = Env.raw("BMX_OLD_WHIPSNAP") != "";   // (a let-go whip cut to the new limit in one step)
 		public static bool _OLD_LANDSOFT = Env.raw("BMX_OLD_LANDSOFT") != "";   // (legs braced x5 after touch-down, 20 cm)
 		public static bool _OLD_LANDLEVEL = Env.raw("BMX_OLD_LANDLEVEL") != "";   // (the landing help off whenever the stick is touched)
 		public static bool _OLD_LANDEASE = Env.raw("BMX_OLD_LANDEASE") != "";
@@ -2857,6 +2858,13 @@ namespace Runout.Sim
 				double tw_lim = maxf(T.f("airTwist"), absf(whip_t) + absf(steered) + 0.05);
 				double ar_tw = (_OLD_AIRRATE || !_air_touch ? 0.0 : clampf(T.get("airRate", 1.0), 0.0, 1.0));   // (momentum: the hips don't hold the bike on the travel line)
 				double tw_t = clampf(-sys_slip * (1.0 - ar_tw) + whip_t + steered, -tw_lim, tw_lim);
+				if (!_OLD_WHIPSNAP)
+				{
+					// (lock audit 2026-11-30: letting go of a whip dropped tw_lim with whip_t in ONE step and the clamp below cut the
+					// twist to it with its speed zeroed (a 1.0 rad whip -> 0.45 in a tick). The target still comes back at once; the
+					// limit never sits inside where the twist is, so the hip spring (airWhipAccel / airWhipRate) unwinds it smoothly.)
+					tw_lim = maxf(tw_lim, absf(air_tw) + 0.01);
+				}
 				tw_t *= 1.0 - clampf(absf(stick_yaw) / 1.2, 0.0, 1.0);
 				bool back_tw = absf(tw_t) < absf(air_tw) - 0.02;
 				double k_tw = (back_tw ? lerpf(22.0, 70.0, land_w) : 60.0);

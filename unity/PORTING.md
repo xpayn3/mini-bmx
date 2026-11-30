@@ -710,6 +710,15 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       ~1.5-1.9 m/s into the rider ~0.07 s after touch-down (light frame between the suspension and the legs; neither rebound nor
       high-speed compression damping changes it much: springRebLand 2.0 / damperBlow 1.0 only to ~1.5). P panel group **Landing**.
       SimTests: same failures, one more Godot trace drifts (10). Not ridden yet.
+- [ ] **Lock audit** (2026-11-30, user: "anything left locking us, no smooth fluid air motion?"; research: MX vs ATV All Out / Trials:
+      the stick is a torque that carries, nothing snaps or overrides held input, assists only near the landing, the rider loose;
+      MXGP 26 / Supercross 25 reviewed as stiff, snapping out of scrubs / whips). Found 15, fixed one at a time (user tests each):
+      **1 whip let go** (done): letting go dropped `tw_lim` with `whip_t` in one step and the clamp cut the twist to it with its speed
+      zeroed; the limit now never sits inside the twist (`BMX_OLD_WHIPSNAP=1`). AirCheck new mode `whiplip` (+ `twistStep` = largest
+      one-step twist change): 6.9 -> 1.5 deg. To do: 2 one air-control threshold (0.15 vs 0.25) blended, 3 hands-off / keys flights
+      keep the lip's spin (airSpinStop), 4 the landing upright (land_st) not overriding a lay-over / rate-capped, 5 the landing help
+      stopping only spin away from the landing, 6 RiderView air pose (airPull, _awhip_s, _atilt_s) easing off at touch-down; then
+      7 held steer from the ground, 8 popped lip's nose-up spin, 9 carry drag 1 /s, 10 ground steering lag / narrowLock / camera.
 - [x] **Video reference skeleton + dj_video re-measured** (2026-11-30). `tools/video_pose.py` (MediaPipe Pose, Apache 2.0;
       venv + `pose_landmarker_heavy.task` under `%LOCALAPPDATA%\RunoutTools`): video stretch or a contact sheet (`--grid c,r`)
       -> joints.csv, angles.csv (torso from upright, hip / knee / elbow, leg extension, head, feet->hands line), sheet.png,
