@@ -5526,7 +5526,13 @@ namespace Runout.Sim
 				double tgt = 0.0;
 				double period = TAU;
 				double cl = bike_lean * 0.65;
-				if (cl > 0.12)
+				bool lvl = press_k > 0.3;   // pressing: cranks level (the attack stance both feet push from), leaned or not
+				if (lvl)
+				{
+					tgt = aL;
+					period = PI;
+				}
+				else if (cl > 0.12)
 				{
 					tgt = aR + PI / 2;
 				}
@@ -5540,7 +5546,7 @@ namespace Runout.Sim
 					period = PI;
 				}
 				tgt += period * round((crank - tgt) / period);
-				crank += (tgt - crank) * minf(1.0, dt * 3.5);
+				crank += (tgt - crank) * minf(1.0, dt * (lvl ? 7.0 : 3.5));
 			}
 			if (air)
 			{

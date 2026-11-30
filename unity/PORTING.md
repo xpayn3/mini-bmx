@@ -583,7 +583,8 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       and holds them against the turn's load (leg rest + `cornerPressExt` 0.08 m, stiffness x(1 + `cornerPressStiff` 2)); the legs'
       pump now counts the turn's extra load (sqrt(g^2 + lat_a^2) - g, x `cornerPump` 1) on top of the ground's curve, so pushing as a
       turn loads and letting go as it eases gains, a press held through a steady turn gains nothing (honest work, not a bonus). It
-      also feeds `bermPump`, tucks in the air (no hop buffered) and gets up after a crash. Never starts a hop. P panel group Balance &
+      works anywhere on the ground (rollers / dips pay by the same rule), puts the cranks level while held (attack stance, not
+      the outside pedal down), feeds `bermPump`, tucks in the air (no hop buffered) and gets up after a crash. Never starts a hop. P panel group Balance &
       pump (`cornerPress` 0 = off), `BMX_OLD_CORNERPRESS=1` = off. SimTests `PRESS_ONLY=1` (flat slalom, 6 turns at ~1 g from
       36 km/h): legs mid-turn -3 cm hands off -> +7 cm pressed; end speed 16.43 hands off, 16.29 held, 16.68 km/h pumped; no air.
       Full SimTests output identical with / without. Not ridden yet; Unity compile of InputReader not checked (dotnet builds Sim
