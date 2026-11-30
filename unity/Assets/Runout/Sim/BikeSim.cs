@@ -347,6 +347,15 @@ namespace Runout.Sim
 		// into, a whip, the bare rear lever locked, a sprint spin) keeps them out by reflexOwn. BMX_OLD_REFLEX=1 = before)
 		public static bool _OLD_REFLEX = Env.raw("BMX_OLD_REFLEX") != "";
 		public static bool _OLD_OVERCOOK = Env.raw("BMX_OLD_OVERCOOK") != "";
+		public static bool _OLD_OVERCOOKKEYS = Env.raw("BMX_OLD_OVERCOOKKEYS") != "";
+		/// how much of the overcook applies (user F8 ride_2026-11-30_12-50-48: two FRONT WASHED OUT at 39 / 58 km/h on berms on the
+		/// keyboard - A / D is always full lock, so every fast turn asked the front ~2x its grip: keys can't feather, so on keys the
+		/// turn is held to the grip as before overcook (overcookKeys of it), a pad's stick gets all of it)
+		double _overcook_k()
+		{
+			double oc = clampf(T.get("overcook", 1.0), 0.0, 1.0);
+			return (pad || _OLD_OVERCOOKKEYS) ? oc : oc * clampf(T.get("overcookKeys", 0.0), 0.0, 1.0);
+		}
 		public static bool _OLD_SKIPSTEER = Env.raw("BMX_OLD_SKIPSTEER") != "";
 		// (2026-11-29: the air limits (lay-over, hip twist, bike-vs-body tilt) stopped the move dead at the wall. Within airLimitSoft
 		// of a limit a move outward is eased off (airLimitEase /s), so it settles into it; the hard clamp stays as the last guard.
@@ -2501,7 +2510,7 @@ namespace Runout.Sim
 			{
 				double a_cmd = va * va * tan(absf(cmd)) / L;
 				double g_lim = maxf(1.0, (cmd >= 0.0 ? _amax : -_amin));
-				bal_s *= 1.0 - clampf(T.get("overcook", 1.0), 0.0, 1.0) * smooth01((a_cmd / g_lim - 1.05) / 0.2);
+				bal_s *= 1.0 - _overcook_k() * smooth01((a_cmd / g_lim - 1.05) / 0.2);
 			}
 			double steer_target = lerpf(cmd, steer_lean, bal_s) - ctr;
 			if (!_OLD_SELFSTEER)
@@ -2581,7 +2590,7 @@ namespace Runout.Sim
 				// (2026-11-29, user: overcook a corner: the turn was clamped to the grip before the front tyre was asked, so steering
 				// harder than it holds did nothing you could feel. Now the front tyre sees what the bars ask (overcook of it): past its
 				// grip it pushes wide (below) and scrubs speed (overcookScrub). BMX_OLD_OVERCOOK=1 = before)
-				double oc = (_OLD_OVERCOOK ? 0.0 : clampf(T.get("overcook", 1.0), 0.0, 1.0));
+				double oc = (_OLD_OVERCOOK ? 0.0 : _overcook_k());
 				double a_ask = lerpf(a_lat_t, clampf(v * yaw_use, -2.5 * G, 2.5 * G), oc);
 				double f_need = _fric(a_ask, cb, sb);
 				double share_raw = clampf(nF / maxf(0.1, n_tot), 0.05, 1.0);

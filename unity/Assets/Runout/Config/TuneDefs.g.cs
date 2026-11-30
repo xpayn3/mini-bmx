@@ -59,6 +59,7 @@ namespace Runout.Config
             new TuneRow("Front tyre", "frontWashAt", "Front washes out past", 1.7, 0.5, 5.0, 0.05, "× grip"),
             new TuneRow("Front tyre", "overcook", "Steer harder than the front tyre holds and it pushes wide + scrubs (0 = the turn just stops at the grip)", 1.0, 0.0, 1.0, 0.05, ""),
             new TuneRow("Front tyre", "overcookScrub", "Speed the pushing front scrubs off", 3.0, 0.0, 20.0, 0.25, "m/s2"),
+            new TuneRow("Front tyre", "overcookKeys", "Keyboard: share of the overcook (A / D is always full lock: 0 = the turn held to the grip, 1 = like a pad's stick)", 0.0, 0.0, 1.0, 0.05, "×"),
             new TuneRow("Front tyre", "overcookLoss", "Overcooked, the front plows: it turns this much less than right at the limit", 0.35, 0.0, 0.8, 0.05, ""),
             new TuneRow("Front tyre", "frontSkipSteer", "Rough ground: steering kept while the front skips for a moment (0 = none)", 0.4, 0.0, 1.0, 0.05, ""),
             new TuneRow("Front tyre", "frontSkipTime", "... for skips shorter than", 0.15, 0.0, 1.0, 0.01, "s"),
