@@ -974,7 +974,11 @@ namespace Runout.Levels
 				l.hip(1.5, 32, 4, 30, 20); l.hip(1.5, 32, 4, 30, 35);
 				l = _lane("designed", "DESIGNED JUMPS", -96.0);
 				l.flat(20.0); l.designed(new JumpParams { id = "double_s", name = "FREE-RIDE DOUBLE", kind = "gap", v = 10.5, lip_deg = 24.0, lip_g = 1.8, lip_t = 0.12, fill = 1.0, aim = 0.3, land_g = 2.2 });
-				l.flat(30.0); l.designed(new JumpParams { id = "dj_video", name = "VIDEO DIRT JUMP", v = 8.0, lip_deg = 42.0, height = 1.45, kind = "gap", land_h = 1.5 });
+				// measured off the video (hLL72gTTkqI 13:59, fixed side camera, wheel = 0.73 m scale, tools/video_pose.py):
+				// face curved all the way, from ~20 deg at its foot to 42 at a short plank lip 1.3 m up, 2.1 m long;
+				// 2.1 m lip -> knuckle; step-up landing mound 1.6 m, its face ~28 deg; run-out back at run-in level
+				l.flat(30.0); l.designed(new JumpParams { id = "dj_video", name = "VIDEO DIRT JUMP", v = 8.0, lip_deg = 42.0, height = 1.3,
+					face = "arc", base_deg = 20.0, lip_t = 0.04, kind = "gap", gap = 2.1, land_h = 1.6, land_deg = 28.0 });
 				foreach (var dj in new[] {
 					new JumpParams { v = 8.0, lip_deg = 22.0 }, new JumpParams { v = 10.0, lip_deg = 24.0 }, new JumpParams { v = 12.0, lip_deg = 26.0 },
 					new JumpParams { v = 13.5, lip_deg = 26.0 }, new JumpParams { v = 15.0, lip_deg = 25.0 }, new JumpParams { v = 11.0, lip_deg = 30.0, kind = "gap" },

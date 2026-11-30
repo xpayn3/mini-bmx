@@ -38,6 +38,19 @@ namespace Runout.Tests
             }
             return o;
         }
+        /// the drawn tyre's least clearance to the course ground (m; < 0 = inside it): its circle in the lane's x-y plane
+        static float _Gap(PlaygroundWorld w, Transform wheel, float r)
+        {
+            Vector3 c = wheel.position; float best = 9f;
+            for (int i = 0; i < 48; i++)
+            {
+                float a = i * Mathf.PI * 2f / 48f;
+                float px = c.x + r * Mathf.Sin(a), py = c.y - r * Mathf.Cos(a);
+                best = Mathf.Min(best, py - (float)w.Course.height_rocks(px, -c.z));
+            }
+            return best;
+        }
+
         static float _PoseRel(RiderView rv)
         {
             var d = rv.pose.J[1] - rv.pose.J[2];
@@ -191,7 +204,7 @@ namespace Runout.Tests
                         bool near = landed ? t - landT < 0.5f : (air && _landT_pred < 0.35f);
                         if (near) { landJerkHead = Mathf.Max(landJerkHead, d2h); landJerkHips = Mathf.Max(landJerkHips, d2p); }
                         else if (air) { airJerkHead = Mathf.Max(airJerkHead, d2h); airAcc.Add(d2h); }
-                        if (near) log.AppendLine($"LANDLOG t={(landed ? t - landT : -_landT_pred):0.000} landed={landed} acc_head={d2h:0} acc_hips={d2p:0} m/s2 dt={Time.deltaTime * 1000f:0}ms steps={host.Stepper.Steps - _stepsPrev} a={draw.AlphaNow:0.00} sy={sim.y:0.000} by={sim.body_y:0.000} hy={hb.y:0.000} py={pb.y:0.000} sf={sim.body_s_f:0.000} sr={sim.body_s_r:0.000} | phys y={sim.y:0.000} p={sim.pitch * 57.3:0.0} pd={sim.pitch_draw * 57.3:0.0} yd={sim.y_draw:0.000} cf={sim.c_f} cr={sim.c_r} air={sim.air} | draw y={draw.FollowPos.y:0.000} rigY={draw.rig.position.y:0.000} rigP={draw.rig.model.eulerAngles.z:0.0} hopN={sim.hop_nose * 57.3:0.0}");
+                        if (near) log.AppendLine($"LANDLOG t={(landed ? t - landT : -_landT_pred):0.000} landed={landed} acc_head={d2h:0} acc_hips={d2p:0} m/s2 dt={Time.deltaTime * 1000f:0}ms steps={host.Stepper.Steps - _stepsPrev} a={draw.AlphaNow:0.00} sy={sim.y:0.000} by={sim.body_y:0.000} hy={hb.y:0.000} py={pb.y:0.000} sf={sim.body_s_f:0.000} sr={sim.body_s_r:0.000} | phys y={sim.y:0.000} p={sim.pitch * 57.3:0.0} pd={sim.pitch_draw * 57.3:0.0} yd={sim.y_draw:0.000} cf={sim.c_f} cr={sim.c_r} air={sim.air} | draw y={draw.FollowPos.y:0.000} rigY={draw.rig.position.y:0.000} rigP={draw.rig.model.eulerAngles.z:0.0} hopN={sim.hop_nose * 57.3:0.0} | gapF={_Gap(world, draw.rig.wheel_f, draw.rig.wheel_rf):0.000} gapR={_Gap(world, draw.rig.wheel_r, draw.rig.wheel_rr):0.000} lift={draw.LiftS:0.000} airDy={draw.AirDlt.y:0.000} piv={draw.PivC:0.000}");
                     }
                     _hb2 = _hb1; _hb1 = hb; _pb2 = _pb1; _pb1 = pb; _hbN++; _dtPrev = Time.deltaTime; _stepsPrev = host.Stepper.Steps;
                     _landT_pred = (float)sim._land_t;

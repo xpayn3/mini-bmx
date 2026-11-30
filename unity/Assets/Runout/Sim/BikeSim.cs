@@ -481,6 +481,8 @@ namespace Runout.Sim
 		public const double SHORT_SPEED = 40.0;   // (short flights: when / how fast / how firmly he aims)
 		public bool _OLD_AIRFLOAT = Env.raw("BMX_OLD_AIRFLOAT") != "";
 		public bool _OLD_AIRSTYLE = Env.raw("BMX_OLD_AIRSTYLE") != "";
+		public bool _OLD_PROSPIN = Env.raw("BMX_OLD_PROSPIN") != "";   // (tests: a popped lip keeps the face's nose-up spin, soaks the nose-down)
+		public bool _OLD_TILTCAP =Env.raw("BMX_OLD_TILTCAP") != "";   // (tests: the air tilt's speed cap as a tanh every substep: acted as drag, ~0.9 of 2.2 rad/s)
 		public bool _OLD_AIRMOMENTUM = Env.raw("BMX_OLD_AIRMOMENTUM") != "";   // (tests: the bike-vs-body springs with no speed / acceleration limit)   // (tests: no hands-off lay-over / whip on plain jumps)
 		public const double STYLE_MIN_T = 0.45;   // s of flight below which there's no air style (skips, small hops)
 		public double _style_env, _style_s, _style_side = 1.0;   // air style: target (signed), eased, the side this flight
@@ -4261,11 +4263,21 @@ namespace Runout.Sim
 							double am = T.get("airTiltAccel", 25.0) * lerpf(1.0, 2.0, land_prep);
 							acc_t = clampf(acc_t, -am, am);
 						}
+						double rm_t = T.get("airTiltRate", 2.2) * lerpf(1.0, 1.6, land_prep);
+						if (!_OLD_AIRMOMENTUM && !_OLD_TILTCAP && acc_t * air_tilt_v > 0.0)
+						{
+							// speed cap: the push fades as the turn nears airTiltRate, no drag once it turns (a tanh of the speed
+							// every 480 Hz substep acted as drag and held it to ~0.9 of the 2.2 rad/s; the video jump turns ~1.6)
+							double q = air_tilt_v / rm_t;
+							acc_t *= maxf(0.0, 1.0 - q * q);
+						}
 						air_tilt_v += acc_t * h;
 						if (!_OLD_AIRMOMENTUM)
 						{
-							double rm = T.get("airTiltRate", 2.2) * lerpf(1.0, 1.6, land_prep);
-							air_tilt_v = rm * tanh(air_tilt_v / rm);
+							if (_OLD_TILTCAP)
+								air_tilt_v = rm_t * tanh(air_tilt_v / rm_t);
+							else
+								air_tilt_v = clampf(air_tilt_v, -rm_t, rm_t);
 						}
 						double t_lo = t_lim + scoop;
 						air_tilt_v = _cushion(air_tilt, air_tilt_v, t_lim, -t_lo, h);
@@ -4281,7 +4293,7 @@ namespace Runout.Sim
 						pitch_v = air_w + air_tilt_v;
 						if (_PULL_PROBE && Gd.to_i(air_time * 120.0) % 6 == 0)
 						{
-							host.log(Gd.fmt("PULLP t=%.2f pitch=%.1f tilt=%.2f tgt=%.2f air_w=%.2f pop=%.2f pro=%s flip=%.2f own=%.2f lp=%.2f airTilt=%.3f", air_time, rad_to_deg(pitch), air_tilt, tgt, air_w, _air_pop, pro_flight, flip_in, _air_own, land_prep, T.f("airTilt")));
+							host.log(Gd.fmt("PULLP t=%.2f pitch=%.1f tilt=%.2f tgt=%.2f tv=%.2f kt=%.1f zeta=%.2f h=%.4f air_w=%.2f pop=%.2f pro=%s flip=%.2f own=%.2f lp=%.2f airTilt=%.3f", air_time, rad_to_deg(pitch), air_tilt, tgt, air_tilt_v, kt, zeta, h, air_w, _air_pop, pro_flight, flip_in, _air_own, land_prep, T.f("airTilt")));
 						}
 					}
 					y += vy * h;
@@ -4694,7 +4706,10 @@ namespace Runout.Sim
 					air_w = (1 - sh) * pitch_v + sh * body_pw + throw_v;
 					if (pro_flight && absf(throw_v) < 0.05)
 					{
-						air_w = maxf(air_w, -0.15);
+						// a popped lip: the rider soaks the transition's nose-up rotation in his legs and arms, the bike goes
+						// nose-down from the moment the rear wheel leaves (video hLL72gTTkqI 13:59: 39 -> 13 deg in 0.23 s).
+						// (Godot-era: the nose-down kick was soaked instead and the nose-up kept)
+						air_w = _OLD_PROSPIN ? maxf(air_w, -0.15) : minf(air_w, 0.0);
 					}
 					air_tilt = 0.0;
 					air_tilt_v = sh * (pitch_v - body_pw);
