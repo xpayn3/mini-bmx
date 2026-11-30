@@ -542,6 +542,19 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       ever throws a rider, cap the wall face at 45 deg or keep the frame for cast surfaces only); the frame ride's mid-air
       speed jump itself (BikeSim.Frame.cs `_to_frame` back to the world) is not fixed (playground walls); the playground's
       walls still use Levels/WallRide.
+- [x] **Shorts, belt, bike pass** (2026-11-30, stand-ins until the user's Marvelous Designer cloth: the T-pose body for it is
+      exported to `marvelous/rider_tpose.fbx` / `.obj`). `Game/Rider/RiderPants.cs`: a second skinned mesh grown out of the
+      body's own lower half (same bones + weights: bends exactly with the legs, no sim), cut at the waist (hip joints + 0.12 m)
+      and just below the knee (`shorts`, `belowKnee`; off = trousers to the ankle), subdivided to ~1.5 cm, eased out along
+      the normals (baggy, flaring to the hem), drape-smoothed, irregular hanging folds; UVs per leg panel in metres; the
+      denim scan (Art/Textures, its normal maps now import as normal maps). `Game/Rider/RiderBelt.cs`: webbing belt fitted to
+      the waist's cross-section, skinned to the hips + spine only (the thighs' weights pulled a flap out when sitting),
+      buckle at the front (front from the feet), a carabiner on the right hip, a ball chain and a "RUNOUT BIKE PARK" season
+      pass (printed in code, Barlow): 7 Verlet points pinned to the belt each substep (240 Hz), quadratic drag through still
+      air + turbulence, kept out of the thigh / shorts, the card twists on a damped spring. At ~40 km/h the card streams
+      85-105 deg back and flaps. The belt is fitted snug to the torso's own shape at its top and bottom edges (on the skin, 2.5 mm; over shorts if worn). The shorts are OFF (user, same day: `RideBootstrap.pants` false, waiting for the Marvelous Designer cloth). RideBootstrap `pants` / `belt` toggles, `pantsFabric`, `pantsColour`. Tests `PantsTests`,
+      `BeltTests` (Logs/pants_*.png, belt_*.png). Not done: the denim reads darker where the two leg panels meet on the bum,
+      no collision with the bike / saddle, ragdoll not checked, not ridden by the user yet.
 - Note: keep the project on a short path (D:\Runout): deep paths hit Windows' 260-character limit in HDRP's import.
 
 ## Commands
