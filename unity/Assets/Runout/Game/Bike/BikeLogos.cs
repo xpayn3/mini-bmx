@@ -27,6 +27,10 @@ namespace Runout.Game
             rim = "RUNOUT  ROCKLINE 30",
         };
 
+        /// the rendering layer only the bike's own parts carry: its lettering paints only them (a projector's box is a few
+        /// cm deep, and the rider's shin passing the down tube took the logo; HDRP.asset supportDecalLayers on)
+        public const uint BIKE_LAYER = 1u << 1;
+
         const int RING = 1024;            // ring texture size (px) over the wheel's diameter
         static Font _font;
         static readonly Dictionary<string, Texture> _cache = new Dictionary<string, Texture>();
@@ -79,6 +83,9 @@ namespace Runout.Game
                         mid + up * 0.045f + lateral * side * 0.06f, f, up, new Vector3(len * 0.62f, len * 0.62f * 320f / 1024f, 0.12f));
                 }
             }
+            // the bike's parts take its lettering; anything else in a box (the rider's legs and shoes, the ground) doesn't
+            foreach (var r in bike.GetComponentsInChildren<Renderer>(true))
+                if (r.GetComponentInParent<Animator>() == null) r.renderingLayerMask |= BIKE_LAYER;
         }
 
         static bool Bounds(Transform t, out Bounds b)
@@ -105,6 +112,7 @@ namespace Runout.Game
             p.size = size;
             p.fadeFactor = 1f;
             p.scaleMode = DecalScaleMode.InheritFromHierarchy;
+            p.decalLayerMask = BIKE_LAYER;
             return p;
         }
 
