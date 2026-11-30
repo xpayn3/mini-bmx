@@ -110,7 +110,7 @@ float3 rd_relief(TEXTURE2D_PARAM(tx, smp), float2 p, float2 dx, float2 dy, float
     float2 b = float2(-a.y, a.x);
     float3 n = rd_read(TEXTURE2D_ARGS(tx, smp), p, dx, dy, a, inv).rgb;
     n.xy = n.xy * 2.0 - 1.0;
-    return float3(a * n.x - b * n.y, n.z);
+    return float3(a * n.x + b * n.y, n.z);   // (green = tilt toward +v: Unity samples images bottom-up; Godot top-down had -b)
 }
 // height blend: the share of b, w = how much b is wanted; the higher surface wins near the middle
 float rd_hb(float ha, float hb, float w)
