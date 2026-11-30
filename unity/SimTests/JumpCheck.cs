@@ -117,7 +117,7 @@ namespace Runout.Sim.Tests
                 var r = rows[Math.Min(rows.Count - 1, (int)Math.Round(q * (rows.Count - 1)))];
                 Console.WriteLine($"  {q * 100,3:0}%  bike {rad_to_deg(r.pitch),6:0.0}  tilt {rad_to_deg(r.tilt),6:0.0}  spin {r.w,5:0.00}  y {r.y:0.00}");
             }
-            foreach (var l in h.logs) if (l.StartsWith("PULLP")) Console.WriteLine("  " + l);
+            foreach (var l in h.logs) if (l.StartsWith("PULLP") || l.StartsWith("SPRING ")) Console.WriteLine("  " + l);
             return 0;
         }
     }

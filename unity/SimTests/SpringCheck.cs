@@ -1,0 +1,107 @@
+using System;
+using System.Collections.Generic;
+using Runout.Config;
+using Runout.Sim;
+
+namespace Runout.Sim.Tests
+{
+    /// SPRING_ONLY=1: the springs (BikeSim spring_*). (1) One roller bump (a high, b long) coasted at v: hands off vs the right
+    /// stick eased back (0.5 s, so no manual arms) vs the same with BMX_OLD_SPRING: highest over the ground, air time, nose up at
+    /// take-off. (2) A hop from flat at 6 m/s: hop held 0.5 s then let go: peak height, deepest rear compression. (3) Off a 1 m
+    /// ledge at 7 m/s, weight back: how often the rear springs back after touch-down (bounces), crash. SPRING_TUNE=k=v,... sets values.
+    static class SpringCheck
+    {
+        public static int Run()
+        {
+            int bad = 0;
+            var tune = Environment.GetEnvironmentVariable("SPRING_TUNE") ?? "";
+            foreach (var (a, b, v) in new[] { (0.25, 2.5, 7.0), (0.35, 3.0, 9.0), (0.5, 4.0, 11.0), (0.15, 2.0, 12.0) })
+                foreach (string mode in new[] { "hands", "back", "half", "back_old" })
+                {
+                    BikeSim._OLD_SPRING = mode == "back_old";
+                    var (h, p) = Make("bump", a, b, 6.0, tune);
+                    double top = 0, at = 0, pitchTo = 0; bool wasAir = false, flown = false; int nThrow = 0; double lastSpring = 0; string at_x = "";
+                    for (int i = 0; i < 360; i++)
+                    {
+                        double t = i / 120.0;
+                        var inp = new RideInput(); inp.set("pad", 1.0);
+                        if (t < 0.3) p.v = v;
+                        if (mode != "hands") inp.set("body_fwd", -Math.Min(1.0, Math.Max(0.0, (t - 0.1) / 0.5)) * (p.air || flown ? 0.0 : (mode == "half" ? 0.6 : 0.95)));
+                        p.step(1.0 / 120.0, inp);
+                        if (p.air) { at += 1 / 120.0; top = Math.Max(top, p.y - h.g.height(p.x, p.z)); }
+                        if (p.air && !wasAir && !flown) { pitchTo = p.pitch; flown = true; }
+                        wasAir = p.air;
+                        if (p._sp_cool_pub > 0.345) { nThrow++; lastSpring = p.spring_last; at_x += $" x{p.x - 6.0:0.0}"; }
+                        if (p.crash_on) break;
+                    }
+                    Console.WriteLine($"SPRING bump {a:0.00}m/{b:0.0}m @{v * 3.6:0} km/h {mode,-8}: top {top:0.00} m, air {at:0.00} s, nose at take-off {pitchTo * 57.3:0} deg, throws {nThrow} ({lastSpring:0.00} m/s at{at_x}), crash={h.crash}");
+                    if (p.crash_on && (mode == "back" || mode == "half")) bad++;
+                }
+            foreach (bool old in new[] { false, true })
+            {
+                BikeSim._OLD_SPRING = old;
+                var (h, p) = Make("flat", 0, 0, 0, tune);
+                double top = 0, deep = 0; bool wasAir = false; double peakPrev = 0;
+                for (int i = 0; i < 360; i++)
+                {
+                    double t = i / 120.0;
+                    var inp = new RideInput(); inp.set("pad", 1.0);
+                    if (t < 1.0) p.v = 6.0;
+                    inp.set("hop", t > 1.0 && t < 1.5);
+                    p.step(1.0 / 120.0, inp);
+                    if (t > 1.0 && t < 1.6) deep = Math.Max(deep, p.dg_xR / p.dg_travel - p.dg_sag_r / p.dg_travel);
+                    if (p.air) top = Math.Max(top, p.y - h.g.height(p.x, p.z));
+                    wasAir = p.air; peakPrev = top;
+                }
+                Console.WriteLine($"SPRING hop flat {(old ? "old" : "new")}: top {top:0.00} m, rear squat {deep * 100:0} % of travel past rest, crash={h.crash}");
+            }
+            foreach (bool old in new[] { false, true })
+            {
+                BikeSim._OLD_SPRING = old;
+                var (h, p) = Make("drop", 1.0, 0, 3.0, tune);
+                int bounces = 0; double prevVr = 0, maxUp = 0; bool landed = false; double tl = 0;
+                for (int i = 0; i < 480; i++)
+                {
+                    double t = i / 120.0;
+                    var inp = new RideInput(); inp.set("pad", 1.0);
+                    if (t < 0.2) p.v = 7.0;
+                    inp.set("body_fwd", p.air ? 0.0 : -0.6 * Math.Min(1.0, t / 0.5));
+                    p.step(1.0 / 120.0, inp);
+                    if (!p.air && p.since_land < 0.02 && t > 0.4) { landed = true; tl = t; }
+                    if (landed && t - tl < 1.0)
+                    {
+                        if (prevVr >= 0 && p.dg_vR < -0.2) bounces++;
+                        maxUp = Math.Max(maxUp, p.vy);
+                    }
+                    prevVr = p.dg_vR;
+                    if (p.crash_on) break;
+                }
+                Console.WriteLine($"SPRING ledge 1 m {(old ? "old" : "new")}: rear rebounds in 1 s {bounces}, most up speed after {maxUp:0.00} m/s, crash={h.crash}");
+                if (!old && p.crash_on) bad++;
+            }
+            BikeSim._OLD_SPRING = false;
+            Console.WriteLine(bad == 0 ? "SPRING PASS" : $"SPRING FAIL {bad}");
+            return bad;
+        }
+
+        static (TraceCompare.Host, BikeSim) Make(string kind, double a, double b, double x0, string tune)
+        {
+            var h = new TraceCompare.Host();
+            h.g.kind = kind; h.g.a = a; h.g.b = b; h.g.x0 = x0;
+            var rp = new RideParams();
+            var tn = new Tune().fill(rp);
+            foreach (var kv in tune.Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var s = kv.Split('='); rp.v[s[0]] = double.Parse(s[1], System.Globalization.CultureInfo.InvariantCulture);
+            }
+            var p = new BikeSim(h) { T = tn }; h.phys = p;
+            var mods = new GdDict(); mods.set("cogs", new List<double> { 11, 12, 14, 16, 18, 21, 24 }); mods["ring_k"] = 1.0;
+            mods.set("susp", SuspSetup.resolve(null, SuspSetup.DEFAULT_SHOCK, "air", null).to_sim());
+            var cfg = new GdDict(); cfg.set("geared", true); cfg.set("mods", mods);
+            var ex = new GdDict(); ex["wheelbase"] = 1.2557; ex["wheelRadius"] = 0.374; ex["wheelRadiusRear"] = 0.355; ex["bbToRearAxle"] = 0.4423;
+            p.setup(ex, cfg);
+            p.reset_at(0, 0, 0);
+            return (h, p);
+        }
+    }
+}

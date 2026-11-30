@@ -46,6 +46,8 @@ namespace Runout.Sim.Tests
                     case "rollers": return x < x0 ? 0.0 : a * (1.0 - cos(TAU * (x - x0) / b)) * 0.5;
                     case "washboard": return x < x0 ? 0.0 : a * sin(TAU * (x - x0) / b);
                     case "step": return b * clampf((x - x0) / 0.02, 0.0, 1.0);
+                    case "bump": return (x < x0 || x > x0 + b) ? 0.0 : a * (1.0 - cos(TAU * (x - x0) / b)) * 0.5;   // (SPRING_ONLY: one roller)
+                    case "drop": return x < x0 ? a : 0.0;   // (SPRING_ONLY: a ledge to land off)
                 }
                 return 0.0;
             }
@@ -85,7 +87,8 @@ namespace Runout.Sim.Tests
             public void on_landing(double air_time, double impact) { }
             public void on_bad_landing(double k) { }
             public void ride_fx(double dt, V3 f, double va, bool in_water) { }
-            public void log(string text) { }
+            public static bool echo = Environment.GetEnvironmentVariable("BMX_SPRING_PROBE") != null;
+            public void log(string text) { if (echo && text.StartsWith("SPRING")) Console.WriteLine("  " + text); }
             public void crashlog_note(string text) { }
             public void crash_body_step(BikeSim s, double dt, RideInput inp) { }
             public long get_ticks_usec() => 0;

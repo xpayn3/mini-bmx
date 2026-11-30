@@ -590,6 +590,25 @@ Graph / HLSL · glTFast (`.glb`) · Splines · Timeline · Test Framework · Ste
       Full SimTests output identical with / without. Not ridden yet; Unity compile of InputReader not checked (dotnet builds Sim
       only); drawn: the ready stance trail riders cruise / descend in (RiderPose pose input `press`: hips up `pressTall` 0.08 m and back
       `pressBack` 0.03 m, chest up with them so the torso stays tipped forward, the corner crouch x0.2; P panel Corners: rider); keyboard has no press key.
+- [x] **Springs: bumps eject you, hops and landings spring** (2026-11-30, user: "drive into a bump leaning back, it shoots you up
+      like a spring, so satisfying, we don't have this at all", "from flat the rider depresses the bike, the springs shoot him up",
+      "landing on the back tyre no springy", "all is stiff"; MX vs ATV preload, Trials' soft bike). `BikeSim` SPRINGS block
+      (`_spring_step` after the suspension substeps, `_spring_throw`): the rider presses the bike down into its suspension
+      (`spring_push` = weight back on the ground (right stick / arrows back) or a crouch, x `springPush` 0.9 g on the frame); what the
+      GROUND then presses the rear in past its rest while the rear wheel is being pushed up (a bump's face) or just after a landing is
+      stored; as the rear springs back out over the crest (or after the landing's squash) it comes back as one throw up for rider +
+      bike (`springKick` 3.5 m/s x how hard x how far back, max `springMax` 2.6), lifting the nose with the weight back
+      (`springNose`; not in a manual, the front is up already); off the ground before it sprang back = thrown at take-off; landings
+      give `springLand` 0.35 of it (the rear-wheel bounce). A hop from flat: the squat let go adds the springs' share to the legs'
+      push (`_sp_hop`). The throw adds lift without turning the speed upward; off a spotted built lip it goes along the take-off line;
+      built jumps taller than 0.6 m get no push (sized for the designed pop: dj_video at its 9.3 m/s design speed flies as before).
+      Weight back keeps the hands-off absorb of small lips out. Livelier suspension everywhere: rebound damping x `springRebound` 0.8,
+      x `springRebLand` 0.6 just after a landing. Drawn: the push as the squat (`preload`), the throw as the stretch / stand-tall
+      (`extend`, `popFx`). P panel group **Springs**; `BMX_OLD_SPRING=1` = none; `BMX_SPRING_PROBE=1` = `SPRING` lines. SimTests
+      `SPRING_ONLY=1` (`SpringCheck`; `SPRING_TUNE=k=v`): one roller, stick back vs hands off: 25 cm @25 km/h 0.32 -> 1.05 m high,
+      35 cm @32 0.71 -> 1.35, 50 cm @40 1.34 -> 2.3 (half back 3.2), 15 cm @43 0.17 -> 0.55; hop from flat 0.37 -> 0.52 m (rear squats
+      15 % of its travel first); 1 m ledge weight back: up speed after touch-down 1.3 -> 1.8 m/s, no crash. Every Godot reference trace
+      now differs a little (the rebound: 2-7 mm on flat runs), `washboard` too. Not ridden yet; Unity compile of RiderView not checked.
 - [x] **Video reference skeleton + dj_video re-measured** (2026-11-30). `tools/video_pose.py` (MediaPipe Pose, Apache 2.0;
       venv + `pose_landmarker_heavy.task` under `%LOCALAPPDATA%\RunoutTools`): video stretch or a contact sheet (`--grid c,r`)
       -> joints.csv, angles.csv (torso from upright, hip / knee / elbow, leg extension, head, feet->hands line), sheet.png,
